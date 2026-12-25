@@ -167,7 +167,7 @@ function ParagraphMenu({ at, block, close, connected, ...a }: { at: { top: numbe
     const list = menu.querySelector<HTMLElement>('.types') ?? menu
     const height = menu.offsetHeight + list.scrollHeight - list.clientHeight
     const up = height > below && above > below
-    setPlace({ up, room: Math.max(150, up ? above : below) })
+    setPlace({ up, room: Math.max(60, up ? above : below) })
   }, [types])
   const hit = findBlock(desk.state.doc, block.block)
   const now = hit?.node.type.name === 'div' ? blockType(hit.node.attrs.attrs) : null

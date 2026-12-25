@@ -16,6 +16,8 @@ async function open(app: App, page: Page, text: string) {
 
 /** ラベルのある囲みで、種類の一覧を開く。 */
 async function openAt(page: Page, label: string) {
+  // ラベルの一覧は、少し遅れて作り直される。
+  await page.waitForFunction((l) => window.__desk!.project.labels.has(l), label)
   await page.evaluate((l) => window.__desk!.caretIn(window.__desk!.project.labels.get(l)!.block), label)
   await page.locator('.grip.is-here').click()
   await menu(page).getByRole('menuitem', { name: 'ブロックの種類' }).click()
@@ -137,6 +139,107 @@ test('ふつうの段落のメニューには、種類を出さない', async ({
   await page.locator('.grip.is-here').click()
   await expect(menu(page)).toBeVisible()
   await expect(menu(page).getByRole('menuitem', { name: 'ブロックの種類' })).toHaveCount(0)
+})
+
+/** 見本の章の、ある所の前に文を加える。 */
+async function add(app: App, page: Page, text: string) {
+  await app.show(CONSENSUS)
+  await app.rewrite(CONSENSUS, '[@def-hb]で定めた', `${text}\n\n[@def-hb]で定めた`)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect.poll(() => page.evaluate((p) => window.__desk!.project.chapter(p).disk, CONSENSUS)).toContain(text)
+  return (await app.read(CONSENSUS))!
+}
+const retype = async (page: Page, label: string, name: string) => {
+  await openAt(page, label)
+  await pick(page, name)
+}
+
+test('自分のラベルを属性で参照していても、替えた種類が残る', async ({ app, page }) => {
+  const before = await add(app, page, '::: {#thm-self to="thm-self"}\n自分を指す定理．\n:::')
+  await retype(page, 'thm-self', '補題')
+  await app.save()
+  expect(await app.read(CONSENSUS)).toBe(before.replace('{#thm-self to="thm-self"}', '{#lem-self to="lem-self"}'))
+})
+
+test('証明にして参照先を失った参照を、名前の似た別の囲みに結び直さない', async ({ app, page }) => {
+  const other = '::: {#proof-flp .proof}\n別の証明．\n:::'
+  const before = await add(app, page, other)
+  await retype(page, 'thm-flp', '証明')
+  await app.save()
+  expect(await app.read(CONSENSUS)).toBe(before.replace('{#thm-flp', '{#proof-flp-2 .proof'))
+  // 別の証明を定理や補題にしても、参照は動かず、その囲みを指すこともない。
+  await retype(page, 'proof-flp', '補題')
+  await app.save()
+  expect(await app.read(CONSENSUS)).toBe(before.replace('{#thm-flp', '{#proof-flp-2 .proof').replace('{#proof-flp .proof}', '{#lem-flp}'))
+  await retype(page, 'lem-flp', '定理')
+  await app.save()
+  expect(await app.read(CONSENSUS)).toBe(before.replace('{#thm-flp', '{#proof-flp-2 .proof').replace('{#proof-flp .proof}', '{#thm-flp-2}'))
+  // もとの囲みは、もとのラベルに戻り、参照も結ばれる。
+  await retype(page, 'proof-flp-2', '定理')
+  await app.save()
+  expect(await app.read(CONSENSUS)).toBe(before.replace('{#proof-flp .proof}', '{#thm-flp-2}'))
+})
+
+test('接頭辞の違う同じ名前の囲みを両方とも証明にしても、参照は取り違えない', async ({ app, page }) => {
+  const before = await add(app, page, '::: {#lem-flp}\n補題．\n:::\n\n[@lem-flp]を使う．')
+  await retype(page, 'thm-flp', '証明')
+  await retype(page, 'lem-flp', '証明')
+  await retype(page, 'proof-flp-2', '定義')
+  await retype(page, 'proof-flp', '系')
+  await app.save()
+  expect(await app.read(CONSENSUS)).toBe(before.replaceAll('lem-flp', 'def-flp').replaceAll('thm-flp', 'cor-flp'))
+})
+
+test('OS の「取り消す」でも、別の章の参照がまとめて戻る', async ({ app, page }) => {
+  const [time, consensus] = [await app.read(TIME), await app.read(CONSENSUS)]
+  await retype(page, 'def-hb', '補題')
+  await app.save()
+  expect(await app.read(CONSENSUS)).not.toBe(consensus)
+  await page.evaluate(() => window.__desk!.view.dom.dispatchEvent(new InputEvent('beforeinput', { inputType: 'historyUndo', bubbles: true, cancelable: true })))
+  await app.save()
+  expect(await app.read(TIME)).toBe(time)
+  expect(await app.read(CONSENSUS)).toBe(consensus)
+})
+
+test('Tab で移った種類が、Enter で選ばれる', async ({ app, page }) => {
+  await openAt(page, 'thm-lamport')
+  await types(page).getByRole('menuitemradio', { name: '補足', exact: true }).focus()
+  await expect(types(page).locator('.is-on')).toHaveText('補足')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('ArrowDown')
+  await expect(types(page).getByRole('menuitemradio', { name: '注意', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('def-lamport')).toBeAttached()
+  await expect(app.manuscript.locator('.div-thm')).toHaveCount(0)
+})
+
+test('入力欄でいまの種類を選び直しても、続けて原稿に書ける', async ({ app, page }) => {
+  await app.manuscript.locator('.div-proof .div-label').click()
+  await page.getByRole('button', { name: '種類を変更…' }).click()
+  await pick(page, '証明')
+  await expect(field(page)).toBeHidden()
+  await expect(app.manuscript).toBeFocused()
+})
+
+test.describe('低い画面', () => {
+  test.use({ viewport: { width: 700, height: 250 } })
+  test('種類の一覧は、入力欄からも6点のメニューからも、画面に収まる', async ({ app, page }) => {
+    const fits = async (box: ReturnType<Page['locator']>) => {
+      const r = (await box.boundingBox())!
+      expect(r.y).toBeGreaterThanOrEqual(0)
+      expect(r.y + r.height).toBeLessThanOrEqual(250)
+    }
+    await app.manuscript.locator('.div-proof .div-label').click()
+    await page.getByRole('button', { name: '種類を変更…' }).click()
+    await fits(page.locator('.field'))
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await page.locator('.grip.is-here').click()
+    await fits(menu(page))
+    await menu(page).getByRole('menuitem', { name: 'ブロックの種類' }).click()
+    await fits(menu(page))
+  })
 })
 
 for (const [name, viewport] of [['iPhone', { width: 375, height: 812 }], ['iPad', { width: 834, height: 700 }]] as const)

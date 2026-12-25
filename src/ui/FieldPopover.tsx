@@ -70,6 +70,12 @@ function Cited({ raw }: { raw: string }) {
   })
 }
 
+/** 種類の一覧の高さ。欄の下に収める。狭すぎるときは欄が上へ動くので、画面の高さまで使う。 */
+const roomFor = (field: HTMLElement) => {
+  const { bottom, height } = field.getBoundingClientRect()
+  return Math.max(44, Math.min(400, tall() - height - 36, Math.max(200, tall() - bottom - 28)))
+}
+
 /** 数式の中身やラベルを直す入力欄。打つそばから原稿の表示が変わる。 */
 export function FieldPopover() {
   const desk = useDesk()
@@ -210,7 +216,7 @@ export function FieldPopover() {
               </button>
             )}
             {now && (
-              <button type="button" className="btn is-small" aria-haspopup="menu" aria-expanded={types > 0} onMouseDown={(e) => e.preventDefault()} onClick={() => setTypes(types ? 0 : Math.max(200, Math.min(400, tall() - box.current!.getBoundingClientRect().bottom - 28)))}>
+              <button type="button" className="btn is-small" aria-haspopup="menu" aria-expanded={types > 0} onMouseDown={(e) => e.preventDefault()} onClick={() => setTypes(types ? 0 : roomFor(box.current!))}>
                 {t('種類を変更…')}
               </button>
             )}

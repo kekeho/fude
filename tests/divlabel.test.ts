@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { blockTypes } from '../src/editor/extensions'
 import { blockType, divLabel, refKind, retype, typeName } from '../src/qmd/attrs'
+import { renameKey } from '../src/qmd/markdown'
 
 it('題の付いた囲みは、その題で見せる', () => {
   expect(divLabel('{.callout-tip title="fudeで開いて試す"}')).toEqual({ kind: 'callout', name: 'fudeで開いて試す', id: null })
@@ -43,4 +44,18 @@ it('種類を替えられる囲みだけを見分ける', () => {
 it('補足などのラベルも、参照できるものとして読む', () => {
   expect(divLabel('{#tip-a .callout-tip title="試す"}')).toEqual({ kind: 'callout', name: '試す', id: 'tip-a' })
   expect(refKind('nte-a')).toBe('補足')
+})
+
+it('引用符の中に波括弧があっても、種類が分かる', () => {
+  expect(blockType('{#thm-a name="集合 {x}"}')).toBe('thm')
+  expect(blockType("{.proof name='{x}'}")).toBe('proof')
+  expect(blockType('{.proof name=it\'s}')).toBe('proof')
+  expect(['{#thm-a} {.b}', '{#thm-a {x}}', '{#thm-a'].map(blockType)).toEqual([null, null, null])
+  expect(retype('{#thm-a name="集合 {x}"}', 'def')).toBe('{#def-a name="集合 {x}"}')
+})
+
+it('ラベルを替えるとき、波括弧で書いた参照も、全体が同じものだけを替える', () => {
+  expect(renameKey('[@{thm-a}; @thm-a, 3; -@thm-a-b]', 'thm-a', 'lem-a')).toBe('[@{lem-a}; @lem-a, 3; -@thm-a-b]')
+  expect(renameKey('[@{thm-a.}]', 'thm-a', 'lem-a')).toBe('[@{thm-a.}]')
+  expect(renameKey('[@{thm-a.}]', 'thm-a.', 'lem-a')).toBe('[@{lem-a}]')
 })

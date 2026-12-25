@@ -111,17 +111,18 @@ export const typeName = (key: string) => REF_KINDS[key] ?? DIV_CLASSES[key]
 /** 番号が付いて、`@` で参照できる種類か。 */
 export const isNumbered = (key: string) => THEOREMS.includes(key) || !!CLASSED[key]
 /** 種類を表す接頭辞を除いた、ラベルの名前。`thm-flp` は `flp`。ほかの付け方のラベルは null。 */
-export function bareName(label: string): string | null {
+function bareName(label: string): string | null {
   const m = /^([a-z]+)-(.*)$/.exec(label)
   return m && (THEOREMS.includes(m[1]) || CALLOUTS.has(m[1]) || CLASSED[m[1]] === null) ? m[2] : null
 }
 
 /** 接頭辞だけで、名前がまだないラベル（`{#thm-}`）か。 */
-export const isUnnamed = (raw: string) => /#[a-z]+-(?=[\s}])/.test(raw)
+export const isUnnamed = (raw: string) => /^[a-z]+-$/.test(parseAttrs(raw).id ?? '')
 
 /** 囲みの種類。図の囲みや段組みのように、種類を替えると意味がなくなるものは null。 */
 export function blockType(raw: string): string | null {
-  if (!/^\s*(\{[^{}]*\}|[^\s{}]+)\s*$/.test(raw)) return null
+  // 引用符の中の波括弧は、値の文字。
+  if (!/^\s*(\{[^{}]*\}|[^\s{}]+)\s*$/.test(raw.replace(/=(?:"[^"]*"|'[^']*')/g, '='))) return null
   const { id, classes } = parseAttrs(raw)
   const prefix = id && /^([a-z]+)-/.exec(id)?.[1]
   if (prefix && THEOREMS.includes(prefix)) return prefix
@@ -131,14 +132,14 @@ export function blockType(raw: string): string | null {
 
 /**
  * 囲みの種類を替えた属性。題とほかの属性は残し、ラベルは接頭辞だけを替える。
- * `taken` のラベルは避けて、`-2` などを付ける。
+ * `taken` のラベルは避けて、`-2` などを付ける。`was` は、番号の付かない種類にする前のラベル。
  */
-export function retype(raw: string, key: string, taken: (label: string) => boolean = () => false): string {
+export function retype(raw: string, key: string, taken: (label: string) => boolean = () => false, was = parseAttrs(raw).id): string {
   const body = raw.trim().startsWith('{') ? raw.trim().slice(1, -1) : raw.trim() && `.${raw.trim()}`
   const { id, values } = parseAttrs(raw)
-  const name = id && bareName(id)
-  let label = id
-  if (THEOREMS.includes(key)) label = `${key}-${name ?? id ?? ''}`
+  const name = was && bareName(was)
+  let label = was
+  if (THEOREMS.includes(key)) label = `${key}-${name ?? was ?? ''}`
   else if (name === '') label = null
   else if (name !== null) label = `${CLASSED[key] ?? key}-${name}`
   if (label && label !== id && !label.endsWith('-')) for (let n = 2, base = label; taken(label); n++) label = `${base}-${n}`

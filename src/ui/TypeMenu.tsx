@@ -11,6 +11,8 @@ export function TypeMenu({ now, room, pick, edit, close }: { now: string; room: 
   const rows = types.length + (edit ? 1 : 0)
   const [on, setOn] = useState(() => types.findIndex((x) => x.key === now))
   const box = useRef<HTMLDivElement>(null)
+  /** 開いたときに選ばれていたもの。ここに留まっているあいだは、Enter で一覧から選ぶ。 */
+  const home = useRef(document.activeElement)
   const run = (i: number) => (i < types.length ? pick(types[i].key) : edit?.())
 
   useKey((e) => {
@@ -19,7 +21,12 @@ export function TypeMenu({ now, room, pick, edit, close }: { now: string; room: 
     else if (e.key === 'ArrowUp') setOn((on - 1 + rows) % rows)
     else if (e.key === 'Home') setOn(0)
     else if (e.key === 'End') setOn(rows - 1)
-    else if (e.key === 'Enter') run(on)
+    else if (e.key === 'Enter') {
+      // Tab で一覧の外のボタンに移っていたら、そのボタンを押す。
+      const at = document.activeElement
+      if (at instanceof HTMLButtonElement && at !== home.current && !box.current!.contains(at)) return
+      run(on)
+    }
     else if (e.key === 'Escape') close()
     else return
     e.preventDefault()
@@ -28,7 +35,9 @@ export function TypeMenu({ now, room, pick, edit, close }: { now: string; room: 
   // `scrollIntoView` は、原稿まで動かすことがある。
   useLayoutEffect(() => {
     const list = box.current!
-    const row = list.querySelector('.is-on')!.getBoundingClientRect()
+    const button = list.querySelector<HTMLElement>('.is-on')!
+    if (list.contains(document.activeElement)) button.focus({ preventScroll: true })
+    const row = button.getBoundingClientRect()
     const { top, bottom } = list.getBoundingClientRect()
     list.scrollTop += Math.min(0, row.top - top) + Math.max(0, row.bottom - bottom)
   }, [on, room])
@@ -40,6 +49,7 @@ export function TypeMenu({ now, room, pick, edit, close }: { now: string; room: 
       role={checked === undefined ? 'menuitem' : 'menuitemradio'}
       aria-checked={checked}
       className={i === on ? 'is-on' : ''}
+      onFocus={() => setOn(i)}
       onMouseMove={() => !TOUCH && i !== on && setOn(i)}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => run(i)}

@@ -250,6 +250,7 @@ export class Desk {
     const marks = punctuate(editor.view, () => (settings.get().punctuation ? project.terms : []))
     editor.view.setProps({
       handleTextInput: (_view, from, to, text) => marks.typed(from, to, text),
+      handleDOMEvents: { beforeinput: (_view, e) => e.inputType === 'historyUndo' && !!this.crossing?.intact() && (e.preventDefault(), this.undo(), true) },
       handleKeyDown: (_view, e) => (e.key === 'Enter' && cmdKey(e) && !e.isComposing && !!this.twin && settle(this)) || e.key.toLowerCase() === 'z' && cmdKey(e) && !e.shiftKey && !e.altKey && !!this.crossing?.intact() && (this.undo(), true),
     })
     // 訳の枠のボタンを押しただけでは、書いている所を動かさない。動かすと、押したボタンが消える。
@@ -1454,7 +1455,9 @@ export class Desk {
     return this.amend(paths, (state, path) => {
       const tr = start(state, path)
       const set = (pos: number, node: Node, name: string, value: string) => value !== node.attrs[name] && tr.setNodeMarkup(pos, undefined, { ...node.attrs, [name]: value }, node.marks)
-      state.doc.descendants((node, pos) => {
+      // `start` が替えた属性を残すため、替えたあとのノードから読む。属性だけを替えるので、場所は動かない。
+      state.doc.descendants((old, pos) => {
+        const node = tr.doc.nodeAt(pos) ?? old
         if (node.type.name === 'cite') set(pos, node, 'raw', renameKey(node.attrs.raw, from, to))
         else if (node.type.name === 'rawBlock') set(pos, node, 'text', (node.attrs.text as string).replace(/\[[^\][]*@[^\][]*\]/g, (raw) => renameKey(raw, from, to)))
         else if (node.type.name === 'div' && parseAttrs(node.attrs.attrs).values.to === from) set(pos, node, 'attrs', node.attrs.attrs.replace(/(\bto=["']?)([^\s"'}]+)/, (_: string, head: string) => head + to))
