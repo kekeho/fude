@@ -49,35 +49,38 @@ function useRested<T>(value: T, key: string, ms: number): T {
   return ms && rested.key === key ? rested.value : value
 }
 
-/**
- * 縦書きで、書いている所を見せるために送る量。もう見えていれば 0。
- * 段落が枠に収まるなら全体を、収まらないなら、`part`（段落の頭からの割合）の所を見せる。段落の端に合わせると、長い段落では、送るたびに頭と終わりを行き来する。
- */
-export function follow(block: { left: number; right: number }, view: { left: number; right: number }, part: number): number {
+type Span = { left: number; right: number }
+/** 縦書きで、書いている所を見せるために送る量。もう見えていれば 0。段落 `block` が枠に収まるなら全体を、収まらないなら、書いている行 `line` を見せる。 */
+export function follow(block: Span, view: Span, line: () => Span | null): number {
   const edge = 24
   const room = view.right - view.left - 2 * edge
-  const fits = block.right - block.left <= room
-  const at = block.right - (block.right - block.left) * part
-  const [left, right] = fits ? [block.left, block.right] : [at - edge, at + edge]
+  // 長い段落の端に合わせると、送るたびに、頭と終わりを行き来する。
+  const show = block.right - block.left <= room ? block : line()
+  if (!show) return 0
   // 続きが見えるように、端から少し離して止める。
-  const gap = edge + Math.min((view.right - view.left) / 3, Math.max(0, room - (right - left)))
-  if (left < view.left + edge) return left - view.left - gap
-  if (right > view.right - edge) return right - view.right + gap
+  const gap = edge + Math.min((view.right - view.left) / 3, Math.max(0, room - (show.right - show.left)))
+  if (show.left < view.left + edge) return show.left - view.left - gap
+  if (show.right > view.right - edge) return show.right - view.right + gap
   return 0
 }
-
-/**
- * 段落 `bid` の中で、`pos` がどのあたりにあるか（0〜1）。書いている側の画面で、行の位置から測る。
- * 文字数では測れない。数式やルビは、1つで何字分もの場所を取る。
- */
-function partOf(desk: ReturnType<typeof useDesk>, bid: string, pos: number): number {
-  const box = desk.blockElement(bid)?.getBoundingClientRect()
-  if (!box?.height || !box.width || pos > desk.state.doc.content.size) return 0
-  const { top, bottom, left } = desk.view.coordsAtPos(pos)
-  const line = parseFloat(getComputedStyle(desk.view.dom).lineHeight) || bottom - top
-  const row = Math.floor(((top + bottom) / 2 - box.top) / line)
-  const along = Math.max(0, Math.min(1, (left - box.left) / box.width))
-  return Math.max(0, Math.min(1, ((row + along) * line) / box.height))
+/** 縦書きに描いた段落 `el` の中で、`node` の頭から `offset` までの続きがある行。そこまでを同じように描き、その字数で探す。 */
+function lineAt(el: Element, node: Node, offset: number): Span | null {
+  const head = document.createElement('template')
+  head.innerHTML = upright(nodeHtml(node.cut(0, Math.max(0, Math.min(offset, node.content.size)))))
+  let left = head.content.textContent!.length
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+  let last: DOMRect | null = null
+  while (walk.nextNode()) {
+    const text = walk.currentNode as Text
+    const range = document.createRange()
+    range.setStart(text, Math.max(0, Math.min(left, text.length) - 1))
+    range.setEnd(text, Math.max(Math.min(left, text.length), Math.min(1, text.length)))
+    const box = range.getBoundingClientRect()
+    // 読み上げ用の、見えない字は飛ばす。
+    if (box.width > 1 && box.height > 1) last = box
+    if ((left -= text.length) <= 0 && last) break
+  }
+  return last
 }
 
 /** 書いている章の横に、別の章を読むだけの形で出す。 */
@@ -114,7 +117,7 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
   useEffect(() => {
     const [el, view] = [here && box.current?.querySelector(`[data-block="${here}"]`), box.current]
     if (!el || !view || !vertical) return
-    const by = follow(el.getBoundingClientRect(), view.getBoundingClientRect(), partOf(desk, here!, at))
+    const by = follow(el.getBoundingClientRect(), view.getBoundingClientRect(), () => lineAt(el, now!.node, at - now!.pos - 1))
     if (by) view.scrollLeft += by
   }, [here, at, nodes, vertical, reach])
   // 参照の題が変わったときだけ、組み直す。

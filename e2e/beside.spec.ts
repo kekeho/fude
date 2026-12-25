@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { CONSENSUS, expect, test, TIME } from './app'
 
 test('別の章を横に出して読みながら書き、左右を入れ替える', async ({ app, page }) => {
@@ -155,6 +156,45 @@ test('縦書きで長い段落を書いても、画面は行き来せず、書�
   expect(new Set(lefts).size).toBe(1)
 })
 
+/** 「ここに書いた」の字が、縦書きの枠の中に見えているか。 */
+const wrote = (page: Page) =>
+  page.locator('.chapter-pane .is-vertical').evaluate((view) => {
+      const walk = document.createTreeWalker(view.querySelector('.is-now')!, NodeFilter.SHOW_TEXT)
+      while (walk.nextNode()) {
+        const text = walk.currentNode as Text
+        const i = text.data.indexOf('ここに書いた')
+        if (i < 0) continue
+        const range = document.createRange()
+        range.setStart(text, i)
+        range.setEnd(text, i + 6)
+        const [a, b] = [range.getBoundingClientRect(), view.getBoundingClientRect()]
+        return a.left >= b.left && a.right <= b.right
+      }
+      return false
+    })
+
+test('縦書きで、改行の多い長い段落でも、書いている所が見えている', async ({ app, page }) => {
+  // 縦書きでは、1行が2列に折り返す高さ。
+  await page.setViewportSize({ width: 1440, height: 520 })
+  await app.caretAfter('この章では，時刻のかわりに因果で順序を考える．')
+  // 長い行が続いたあとに、短い行が続く。
+  await page.evaluate(() => {
+    const d = window.__desk!
+    const { schema } = d.state
+    const at = d.state.selection.from
+    const lines = [...Array.from({ length: 14 }, () => '長い行の文字が続いていく．'.repeat(3)), ...Array.from({ length: 24 }, () => '短い行')]
+    d.view.dispatch(d.state.tr.insert(at, lines.flatMap((x) => [schema.nodes.hardBreak.create(), schema.text(x)])))
+    d.editor.commands.setTextSelection(at + 14 * (1 + '長い行の文字が続いていく．'.length * 3))
+  })
+  await page.keyboard.press('Alt+Meta+Digit5')
+  await expect(page.locator('.chapter-pane .is-now')).toBeVisible()
+  await page.keyboard.type('ここに書いた')
+  await expect(page.locator('.chapter-pane .is-now')).toContainText('ここに書いた')
+  await expect.poll(() => wrote(page)).toBe(true)
+  await page.waitForTimeout(400)
+  expect(await wrote(page)).toBe(true)
+})
+
 test('縦書きで、数式の多い長い段落でも、書いている所が見えている', async ({ app, page }) => {
   await app.caretAfter('この章では，時刻のかわりに因果で順序を考える．')
   // 前半は字だけ、後半は長い式だけの段落。境目に書く。
@@ -172,21 +212,7 @@ test('縦書きで、数式の多い長い段落でも、書いている所が�
   await expect(pane.locator('.is-now')).toBeVisible()
   await page.keyboard.type('ここに書いた')
   await expect(pane.locator('.is-now')).toContainText('ここに書いた')
-  const seen = () =>
-    pane.locator('.is-vertical').evaluate((view) => {
-      const walk = document.createTreeWalker(view.querySelector('.is-now')!, NodeFilter.SHOW_TEXT)
-      while (walk.nextNode()) {
-        const text = walk.currentNode as Text
-        const i = text.data.indexOf('ここに書いた')
-        if (i < 0) continue
-        const range = document.createRange()
-        range.setStart(text, i)
-        range.setEnd(text, i + 6)
-        const [a, b] = [range.getBoundingClientRect(), view.getBoundingClientRect()]
-        return a.left >= b.left && a.right <= b.right
-      }
-      return false
-    })
+  const seen = () => wrote(page)
   await expect.poll(seen).toBe(true)
   await page.waitForTimeout(400)
   expect(await seen()).toBe(true)
