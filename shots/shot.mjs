@@ -11,7 +11,7 @@ try {
   for (const [name, type] of [['webkit', webkit], ['chromium', chromium]]) {
     const browser = await type.launch()
     for (const colorScheme of ['light', 'dark']) {
-      const context = await browser.newContext({ viewport: { width: 1600, height: 1260 }, deviceScaleFactor: 2, locale: 'ja-JP', colorScheme })
+      const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2, locale: 'ja-JP', colorScheme })
       const page = await context.newPage()
       page.on('pageerror', (e) => console.log(label, name, 'error', e.message))
       await page.addInitScript({ path: 'site/book.js' })
@@ -19,7 +19,6 @@ try {
       await page.goto('http://localhost:5178')
       await page.waitForFunction(() => window.__desk)
       await page.waitForTimeout(3000)
-      await page.addStyleTag({ content: '.app { --pane: 583px !important }' })
       await page.keyboard.press('Meta+Alt+5')
       await page.locator('.is-vertical').waitFor()
       await page.waitForTimeout(3000)
@@ -33,7 +32,7 @@ try {
             const r = document.createRange()
             r.setStart(walk.currentNode, at); r.setEnd(walk.currentNode, at + 1)
             const [a, b] = [r.getBoundingClientRect(), view.getBoundingClientRect()]
-            view.scrollLeft += a.right - (b.right - 5)
+            view.scrollLeft += a.right - (b.right - 4)
             const c = document.querySelector('.chapter-pane').getBoundingClientRect()
             return { body: [b.x, b.y, b.width, b.height], pane: [c.x, c.y, c.width, c.height], font: getComputedStyle(view).font, size: [a.width, a.height] }
           }
