@@ -46,6 +46,11 @@ const KEYS: [string, Match][] = [
   ['beside', cmd('5')],
   ['twin', alted('KeyT')],
   ['tate', alted('Digit5')],
+  ['close-tab', cmd('w')],
+  ['new-tab', cmd('t')],
+  // ⇧ を押すと、括弧の形が変わって届く。⌃Tab は、どの OS でも ⌃ のまま。
+  ['tab-back', (e, apple) => cmd('{', { shift: true })(e, apple) || (e.key === 'Tab' && e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey)],
+  ['tab-next', (e, apple) => cmd('}', { shift: true })(e, apple) || (e.key === 'Tab' && e.ctrlKey && !e.shiftKey && !e.metaKey && !e.altKey)],
   ['back', cmd('[')],
   ['forward', cmd(']')],
   ['next-blank', cmd('j')],

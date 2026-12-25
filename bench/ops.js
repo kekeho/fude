@@ -28,7 +28,7 @@
       const left = chap[to], t = performance.now(), at = [0, 0, 0]
       // 描いた直後の時刻を取る約束を、切り替えより先に入れる。あとに入れると、右の章を組む時間まで左に数えてしまう。
       const frame = () => new Promise((r) => requestAnimationFrame(() => {
-        const seen = [d.main.path === left && has('.work > .sheet .manuscript > p'), !!d.twin.path && has('.twin-pane .manuscript > p'), !!d.twin.path && has('.twin-slot > *')]
+        const seen = [d.main.path === left && has('.work > .col > .sheet .manuscript > p'), !!d.twin.path && has('.twin-pane .manuscript > p'), !!d.twin.path && has('.twin-slot > *')]
         setTimeout(() => r(seen), 0)
       }))
       let next = frame()

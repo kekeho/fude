@@ -155,9 +155,9 @@ export function App({ backend }: { backend: Backend }) {
   }
   const update = useUpdates(backend, desk, restart)
 
-  useCommands(backend, { settings: () => setSetting((on) => !on), open: pick, manual, update, new: create, intake, book: desk?.project.info.quarto ? () => setAdjusting(true) : undefined }, (id) => id.startsWith('recent:') && recent(id.slice('recent:'.length)))
-
   const empty = desk && !desk.project.order.length
+  useCommands(backend, { 'close-tab': !desk || empty ? backend.closeWindow : undefined, settings: () => setSetting((on) => !on), open: pick, manual, update, new: create, intake, book: desk?.project.info.quarto ? () => setAdjusting(true) : undefined }, (id) => id.startsWith('recent:') && recent(id.slice('recent:'.length)))
+
   return (
     <>
       {!desk || empty ? (

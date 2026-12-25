@@ -99,5 +99,6 @@ export const tauriBackend: Backend = {
       if (await handler()) await getCurrentWindow().destroy()
     })
   },
+  closeWindow: () => void (!TOUCH && getCurrentWindow().close()),
   confirm: (message, ok) => ask(message, { title: 'fude', kind: 'warning', okLabel: ok, cancelLabel: t('キャンセル') }),
 }

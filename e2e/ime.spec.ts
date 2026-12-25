@@ -128,7 +128,7 @@ const MOVES: [string, boolean, (page: Page) => Promise<unknown>][] = [
   ['右の章を替える', true, (page) => page.evaluate((p) => window.__desk!.putBeside(p), 'index.qmd')],
   ['左右を入れ替える', true, (page) => page.evaluate(() => window.__desk!.swapBeside())],
   ['資料を開く', true, (page) => page.locator('.bar').getByRole('button', { name: '資料', exact: true }).evaluate((b: HTMLElement) => b.click())],
-  ['2分割を閉じる', true, (page) => page.locator('.split-pane > header').getByRole('button', { name: '閉じる' }).evaluate((b: HTMLElement) => b.click())],
+  ['2分割を閉じる', true, (page) => page.getByRole('button', { name: '右の列を閉じる' }).evaluate((b: HTMLElement) => b.click())],
 ]
 for (const [name, split, move] of MOVES)
   test(`変換の途中で${name}と、読みは打っていた章に残る`, async ({ app, page }) => {

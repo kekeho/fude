@@ -15,6 +15,7 @@ import { composing, useDesk, useOutside } from './hooks'
 import { Icon, type IconName } from './icons'
 import { HEIGHTS, isHit, progressOf, sectionAt, treeRows, type ChapterInfo, type Depth, type Only, type Row } from './tree'
 import { TOUCH } from '../platform/screen'
+import { cmdKey } from '../platform/keys'
 import { totalOf } from '../progress'
 import { getLang, t, keys } from '../i18n'
 
@@ -40,7 +41,7 @@ export const chapterInfo = (desk: ReturnType<typeof useDesk>) => (path: string):
 }
 
 /** 本全体の木。部、章、節、段落の一文目。まだ書いていない節には、何を書くかの覚え書きを出す。 */
-export function Sidebar({ style, head, foot, finding, done, over, openCover, note, beside, search: searchText }: { style: CSSProperties; head: ReactNode; foot: ReactNode; finding: number; openCover: () => void; done: () => void; over: boolean; note: () => void; search: (query: string) => void; beside: (path: string) => void }) {
+export function Sidebar({ style, head, foot, finding, done, over, openCover, note, beside, search: searchText, tabs }: { style: CSSProperties; head: ReactNode; foot: ReactNode; finding: number; openCover: () => void; done: () => void; over: boolean; note: () => void; search: (query: string) => void; tabs: boolean; beside: (path: string) => void }) {
   const desk = useDesk()
   const { project } = desk
   // 対訳を並べているときも、左の列の章を出す。右へ移るたびに言語が変わると、落ち着かない。
@@ -240,7 +241,12 @@ export function Sidebar({ style, head, foot, finding, done, over, openCover, not
     )
     if (row.kind === 'chapter') {
       const { path, title } = row
-      const side = item('half', t('横に表示'), () => (beside(path), done()), t('⌥クリック'))
+      const side = (
+        <>
+          {tabs && item('plus', t('新しいタブで開く'), () => (desk.openTab(path), done()), t('⌘クリック'))}
+          {item('half', t('横に表示'), () => (beside(path), done()), t('⌥クリック'))}
+        </>
+      )
       if (!isListed(quarto, own(path))) return <>{side}{item('plus', t('目次に追加'), () => void arrange((q) => insertChapter(q, own(path), lastBeside(q, own(path))!, 'after'), t('「{title}」を目次に追加しました', { title })))}</>
       const fixed = !placed(row)
       return (
@@ -379,6 +385,7 @@ export function Sidebar({ style, head, foot, finding, done, over, openCover, not
           const more = (e.target as HTMLElement).closest('.more')
           if (row.kind === 'part') return void (row.fold && change({ opened: { ...shape.opened, [UNLISTED]: !row.fold.open } }))
           if (e.altKey && row.kind === 'chapter') return beside(row.path)
+          if (cmdKey(e) && row.kind === 'chapter' && tabs) return (setChosen(row.key), desk.openTab(row.path))
           if (more) {
             const r = more.getBoundingClientRect()
             return void ask(row, r.right - 236, r.bottom + 4)

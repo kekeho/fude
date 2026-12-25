@@ -68,6 +68,46 @@ select, input[type='text'], textarea { border: 1px solid var(--line-strong); bor
 .main { background: var(--paper); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr); min-width: 0; min-height: 0; }
 .work { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
 .has-pane .work { grid-template-columns: minmax(0, 1fr) var(--pane); }
+/* 章のタブは、下の紙とつながって見えるように、紙と同じ色にする。 */
+.col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.col > .sheet { flex: 1; min-height: 0; }
+.has-tabs .bar { background: var(--bg); }
+.tabs { position: relative; flex: none; display: flex; align-items: end; height: 34px; padding: 0 8px 0 6px; background: var(--bg); -webkit-user-select: none; user-select: none; }
+.leaves { display: flex; align-items: end; min-width: 0; height: 100%; padding: 0 8px; overflow: auto hidden; scrollbar-width: none; }
+.leaf { position: relative; display: flex; align-items: center; flex: 0 1 auto; min-width: 76px; max-width: 230px; height: 32px; padding-right: 5px; border-radius: 8px 8px 0 0; color: var(--ink-2); }
+.leaf > [role='tab'] { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 7px; padding: 0 5px 0 12px; border-radius: inherit; }
+.leaf .num { color: var(--ink-3); }
+.leaf .name, .picker .name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.leaf.is-on { background: var(--paper); font-weight: 500; }
+.is-here > .leaves .leaf.is-on { color: var(--ink); }
+.leaf.is-glance, .is-here > .leaves .leaf.is-on.is-glance { font-weight: 400; color: var(--ink-3); }
+.is-here > .leaves .leaf.is-on.is-glance { color: var(--ink-2); }
+.leaf.is-on::before, .leaf.is-on::after { content: ''; position: absolute; bottom: 0; width: 8px; height: 8px; pointer-events: none; }
+.leaf.is-on::before { left: -8px; background: radial-gradient(circle at 0 0, transparent 7.5px, var(--paper) 8px); }
+.leaf.is-on::after { right: -8px; background: radial-gradient(circle at 100% 0, transparent 7.5px, var(--paper) 8px); }
+.leaf:not(.is-on) + .leaf:not(.is-on) > [role='tab'] { box-shadow: inset 1px 0 0 -0.5px var(--line-strong); border-radius: 0; clip-path: inset(9px 0); }
+.leaf.is-over > [role='tab'], .more-tabs.is-over { box-shadow: inset 2px 0 0 var(--accent); clip-path: none; border-radius: 0; }
+.leaf > .shut { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; color: var(--ink-3); opacity: 0; }
+.leaf > .shut svg { width: 11px; height: 11px; }
+.leaf:is(.is-on, :focus-within) > .shut { opacity: 1; }
+@media (hover: hover) {
+  .leaf:hover > .shut { opacity: 1; }
+  .leaf > .shut:hover { background: var(--fill-2); color: var(--ink); }
+  .leaf:not(.is-on):hover { color: var(--ink); background: var(--fill); }
+}
+.more-tabs { position: relative; flex: none; height: 32px; display: grid; place-items: center; }
+.tabs > .grow { flex: 1; }
+.tabs > :is(.btn, .icon, .lang) { flex: none; margin-bottom: 5px; }
+.tabs > .lang { padding: 0 8px; font-weight: 500; color: var(--ink-2); }
+.tabs > .pulldown { top: 32px; min-width: 220px; }
+.picker { top: 32px; left: 0; width: 320px; }
+.picker input { width: 100%; height: 30px; margin-bottom: 5px; }
+.picker .hits { max-height: min(56vh, 420px); overflow: auto; overscroll-behavior: contain; }
+.picker .num { flex: none; min-width: 22px; color: var(--ink-3); text-align: right; }
+.picker button { text-align: left; }
+.pulldown.picker button:is(:hover, :focus-visible) { background: none; }
+.pulldown.picker button[aria-selected='true'] { background: var(--fill-2); }
+.picker p { padding: 6px 9px; }
 
 .bar { display: flex; align-items: center; gap: 2px; padding: 0 12px 0 14px; -webkit-user-select: none; user-select: none; min-width: 0; }
 .app.is-app:not(.has-side) .bar { padding-left: 84px; }
@@ -919,6 +959,15 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 [data-touch] .icon.is-small { width: 36px; height: 36px; }
 [data-touch] .tab { height: 42px; padding: 0 11px; }
 [data-touch] .tab .news { right: 6px; top: 9px; }
+[data-touch] .tabs { height: 48px; }
+[data-touch] .leaf { height: 44px; min-width: 104px; padding-right: 2px; }
+[data-touch] .leaf > .shut { width: 38px; height: 44px; }
+[data-touch] .leaf > .shut svg { width: 14px; height: 14px; }
+[data-touch] .more-tabs { height: 44px; }
+[data-touch] .tabs > :is(.btn, .icon, .lang) { margin-bottom: 5px; }
+[data-touch] .tabs > .pulldown, [data-touch] .picker { top: 46px; }
+[data-touch] .picker input { height: 42px; font-size: 16px; }
+[data-touch] .has-tabs:not(.has-low-pane) .twin-pane > header { height: 48px; }
 [data-touch] .btn { height: 38px; padding: 0 14px; border-radius: 9px; }
 [data-touch] .btn.is-small { height: 34px; padding: 0 10px; }
 [data-touch] .cited header .btn { height: 44px; padding: 0 16px; }
@@ -1069,17 +1118,8 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 .ask-ai .pulldown { right: 0; top: calc(100% + 4px); min-width: 250px; }
 .ask-ai .pulldown .quiet { padding: 6px 12px 8px; font-size: calc(12px * var(--ui)); line-height: 1.6; white-space: normal; }
 .twin-sheet { flex: 1; min-height: 0; }
-/* 左右の列の上端をそろえる。左にも、右と同じ高さの見出しを置く。 */
-.work:has(> .twin-head) { position: relative; }
-.work > .twin-head { position: absolute; left: 0; top: 0; height: 44px; padding: 0 16px; line-height: 44px; font-weight: 500; color: var(--ink-2); }
-.work > .twin-head + .sheet { margin-top: 44px; }
-.work > .twin-head ~ .side-pane .pane > header { height: 44px; flex-wrap: nowrap; }
-/* 2分割。カーソルのある列の題を濃くする。 */
-.work:has(.split-pane) > .twin-head { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.work:has(.split-pane) > .twin-head .num { margin-right: 8px; font-weight: 400; color: var(--ink-3); }
-.split-pane > header select { flex: 1; min-width: 0; height: 28px; font-weight: 500; }
-.work:has(.split-pane) > .twin-head, .split-pane > header select { color: var(--ink-3); }
-.work > .twin-head.is-here, .split-pane.is-here > header select { color: var(--ink); }
+/* 左の列のタブと、高さをそろえる。 */
+.has-tabs:not(.has-low-pane) .twin-pane > header { height: 34px; min-height: 0; padding-block: 0; flex-wrap: nowrap; background: var(--bg); }
 .twin-sheet.is-empty > .page { visibility: hidden; height: 0; min-height: 0; overflow: hidden; }
 .no-chapter { display: grid; justify-items: center; gap: 14px; padding: 22vh 24px 0; color: var(--ink-2); text-align: center; }
 .app:has(.twin-pane) .page { grid-template-columns: 48px minmax(0, var(--measure)) minmax(28px, 1fr); }

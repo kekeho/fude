@@ -142,7 +142,7 @@ test('アウトラインで選んだ章は、カーソルのある列に開く�
   await row(page, CONSENSUS).click({ modifiers: ['Alt'] })
   expect(await sides(page)).toEqual([TIME, CONSENSUS])
   expect(await path(page)).toBe(TIME)
-  await pane(page).getByRole('combobox', { name: '横に表示する章' }).selectOption('index.qmd')
+  await row(page, 'index.qmd').click({ modifiers: ['Alt'] })
   expect(await sides(page)).toEqual([TIME, 'index.qmd'])
   // 戻る、進むは、左右のどちらの章へも届く
   await app.caretAfter('少しずつ離れていく．')
@@ -253,7 +253,7 @@ test('メモ、検索、縦書きは、カーソルのある章に付く', async
 test('左と同じ章は、右に読むだけの形で映す', async ({ app, page }) => {
   await open(page)
   await app.caretAfter('少しずつ離れていく．')
-  await pane(page).getByRole('combobox', { name: '横に表示する章' }).selectOption(TIME)
+  await row(page, TIME).click({ modifiers: ['Alt'] })
   await expect(pane(page).locator('.reading').first()).toContainText('時間と順序')
   await expect(right(page)).toHaveCount(0)
   await app.caretAfter('少しずつ離れていく．')

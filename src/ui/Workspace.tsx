@@ -23,7 +23,7 @@ import { ofBook, useGit } from './useGit'
 import { useProblems } from './useProblems'
 import { Icon, type IconName } from './icons'
 import { Reasons } from './Reasons'
-import { SplitPane } from './SplitPane'
+import { SplitPane, SplitTools } from './SplitPane'
 import { Gutter, type Picking, type Opened as LinkOpened } from './Links'
 import { LogicPane } from './LogicPane'
 import { Lost, Margin, SectionNotes } from './Margin'
@@ -37,6 +37,7 @@ import { ReferenceDialog, type Citing } from './References'
 import { ReviewPane, type Range as ReviewRange } from './ReviewPane'
 import { chapterInfo, Sidebar } from './Sidebar'
 import { SourcesPane, type Opened } from './SourcesPane'
+import { Tabs } from './Tabs'
 import { SuggestMenu } from './SuggestMenu'
 import { RivalBanner, useShared, useSync } from './Sync'
 import { TermDialog, TermMarks, useVariants } from './Terms'
@@ -83,7 +84,9 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   const [finding, setFinding] = useState(0)
   const [panel, setPane] = useState<Exclude<Pane, 'chapter'> | null>(null)
   /** 別の章を横に出しているか。ほかの欄を開いているあいだは隠れ、閉じると戻る。 */
-  const [split, setSplit] = useState(false)
+  const [split, setSplit] = useState(desk.splitting)
+  /** 章を選ぶ一覧を、どちらの列のタブの横に出しているか。 */
+  const [choosing, setChoosing] = useState<Column | null>(null)
   const [tate, setTate] = useStored('beside:tate', false)
   const pane: Pane | null = panel ?? (split && project.chapters.has(desk.aside) ? 'chapter' : null)
   const [zen, setZen] = useState(false)
@@ -137,6 +140,8 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   /** 対訳と2分割は、左右を同じ幅で並べる。サイドバーを出しても狭くならないときだけ、出したままにする。 */
   const half = double && !zen && !slim && !low
   const wide = pane === 'logic' && table
+  /** 章のタブを出すか。iPhone は幅が足りず、Zen では本文だけにする。 */
+  const tabbed = !slim && !zen
   const paneWidth = half ? Math.floor((width - (side && width >= sideWidth + 2 * COLUMN ? sideWidth : 0)) / 2) : pane && !zen && !slim && !low ? wide ? Math.max(440, Math.min(720, width - measure - EDGES)) : Math.max(380, Math.min(480, beside >= 400 ? beside : width - measure - EDGES)) : 0
   // 右の欄を開いて狭くなるあいだは、サイドバーを畳む。本文の幅はいつも変えない。
   const docked = side && !zen && width >= sideWidth + (half ? 2 * COLUMN : paneWidth + measure + EDGES)
@@ -147,6 +152,8 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   // 2分割にしたり戻したりすると、行の折り返しが変わる。左の列の上端にある段落は動かさない。
   const splitting = pane === 'chapter' && !mirror && !zen
   const wasSplitting = useRef(splitting)
+  useLayoutEffect(() => void (desk.still = pane === 'chapter' && mirror), [desk, pane, mirror])
+  useEffect(() => desk.setSplitting(split), [desk, split])
   useLayoutEffect(() => {
     if (wasSplitting.current !== splitting) desk.settle(desk.main)
     wasSplitting.current = splitting
@@ -467,6 +474,16 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     if (!drawing) (activeElement as HTMLElement | null)?.blur()
     ;(drawing?.store ?? cover)?.[which]()
   }
+  /** タブを閉じる。最後の1つなら、窓を閉じる。押し続けたときに、窓まで閉じてしまわないようにする。 */
+  const shutAt = useRef(0)
+  const closeTab = () => {
+    if (document.querySelector('.dialog')) return
+    const now = performance.now()
+    if (!slim && desk.closable) desk.closeTab()
+    else if (now - shutAt.current > 600) backend.closeWindow()
+    shutAt.current = now
+    desk.focusSoon()
+  }
   const commands: Commands = {
     undo: step('undo'),
     redo: step('redo'),
@@ -502,6 +519,13 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     down: () => shift(1),
     back: desk.back,
     forward: desk.forward,
+    'new-tab': slim ? undefined : () => {
+      if (zen) toggleZen(false)
+      setChoosing(desk.split ? desk.on : desk.main)
+    },
+    'close-tab': closeTab,
+    'tab-back': slim ? undefined : () => desk.turnTab(-1),
+    'tab-next': slim ? undefined : () => desk.turnTab(1),
     'next-blank': nextBlank,
     note,
     evidence,
@@ -547,6 +571,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
           side: toggleSide,
           cover: () => (drawing ? openCover() : undefined),
           back: desk.closeCover.bind(desk),
+          'close-tab': desk.closeCover.bind(desk),
           ...Object.fromEntries(['find-book', 'find-all', 'beside', 'export', 'zen', 'sources', 'logic', 'design', 'review', 'history', 'record', 'next-blank', 'twin', 'language', 'lift-drafts', 'lower-drafts'].filter((id) => commands[id]).map((id) => [id, out(commands[id]!)])),
         }
       : commands,
@@ -585,8 +610,8 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     </button>
   )
   const withMargin = zen ? zenNotes : roomy
-  /** 2分割で、右の列にカーソルがあるか。メモなど、いまの章のものはカーソルのある列に出す。 */
   const [left, right] = [desk.main, desk.split ? desk.twin : null]
+  /** 2分割で、右の列にカーソルがあるか。メモなど、いまの章のものはカーソルのある列に出す。 */
   const onRight = !!right && desk.on === right
   const clash = status.kind === 'conflict' && (
     <div className="banner is-warning" role="alert">
@@ -620,6 +645,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
       if (at) choose(at.inside >= 0 ? at.inside : at.pos)
     },
   }
+  const tabs = (col: Column, end: ReactNode) => <Tabs col={col} picking={choosing === col} setPicking={(on) => setChoosing(on ? col : null)} beside={showBeside} end={end} />
   // 検索の欄は、カーソルのある列の上に出す。列を移っても、入れた文字と打鍵を残す。
   const [finder] = useState(() => Object.assign(document.createElement('div'), { className: 'finder-seat' }))
   useLayoutEffect(() => {
@@ -634,7 +660,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   const widths = { '--side': `${docked ? sideWidth : 0}px`, '--pane': `${paneWidth}px`, '--side-open': `${sideWidth}px` } as React.CSSProperties
   return (
     <div
-      className={`app is-${backend.kind}${zen ? ' is-zen' : ''}${picking ? ' is-picking' : ''}${paneWidth ? ' has-pane' : ''}${low && pane && !zen ? ' has-low-pane' : ''}${withMargin ? ' has-margin' : ''}${docked ? ' has-side' : ''}${slim ? ' is-slim' : ''}${desk.reading ? ' is-reading' : ''}`}
+      className={`app is-${backend.kind}${zen ? ' is-zen' : ''}${picking ? ' is-picking' : ''}${paneWidth ? ' has-pane' : ''}${low && pane && !zen ? ' has-low-pane' : ''}${tabbed ? ' has-tabs' : ''}${withMargin ? ' has-margin' : ''}${docked ? ' has-side' : ''}${slim ? ' is-slim' : ''}${desk.reading ? ' is-reading' : ''}`}
       style={widths}
     >
       <Before change={splitting} run={desk.brace} />
@@ -646,6 +672,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
           openCover={openCover}
           note={note}
           beside={showBeside}
+          tabs={!slim}
           search={(query) => (desk.closeCover(), find(false, true, query))}
           done={() => setPeek(false)}
           head={
@@ -738,13 +765,8 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
         )}
 
         <div className="work" style={widths} inert={covering}>
-          {half && pane === 'twin' && <div className="twin-head">{languageName(project.editionOf(left.path).lang)}</div>}
-          {half && pane === 'chapter' && (
-            <div className={`twin-head${onRight ? '' : ' is-here'}`} style={{ right: paneWidth + 12 }}>
-              {number.has(left.path) && <span className="num">{number.get(left.path)}</span>}
-              {project.title(left.path)}
-            </div>
-          )}
+          <div className="col">
+          {tabbed && tabs(left, pane === 'twin' && <span className="lang">{languageName(project.editionOf(left.path).lang)}</span>)}
           <main className="sheet" ref={sheet}>
             {search && createPortal(<FindBar finding={search} close={() => setSearch(null)} />, finder)}
             {!clashRight && clash}
@@ -781,6 +803,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
             {!zen && (!desk.twin || desk.split) && !onRight && <Lost />}
             {!TOUCH && !zen && (!pane || desk.split) && !roomy && !onRight && notes && <SectionNotes openEvidence={openEvidence} />}
           </main>
+          </div>
           {!zen && pane && (
             <aside className={`side-pane${slim ? ' is-cover' : low ? ' is-bottom' : ''}`}>
               {(slim || low) && !double && (
@@ -797,8 +820,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
               {pane === 'chapter' && mirror && <ChapterPane path={desk.aside} set={(path) => desk.putBeside(path)} tate={tate} setTate={setTate} />}
               {pane === 'chapter' && !mirror && (
                 <SplitPane
-                  close={closeBeside}
-                  setTate={setTate}
+                  tabs={right && tabs(right, <SplitTools close={closeBeside} setTate={setTate} />)}
                   onPage={onPage}
                   top={clashRight && clash}
                   foot={
