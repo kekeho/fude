@@ -7,7 +7,7 @@ fude is an editor for writing long books. To any sentence in the manuscript you 
 ![The fude window, with the outline of the book on the left, the manuscript in the center, and notes in the margin on the right](site/img/en-try-light.webp)
 
 - Try fude in your browser on the [product page](https://fude.kekeho.net/#en), with nothing to install.
-- Read the [manual](https://kekeho.github.io/fude/manual-en/) on the web, which is also available from the Help menu in the app.
+- Read the [manual](https://fude.kekeho.net/manual-en/) on the web, which is also available from the Help menu in the app.
 
 ## Download
 

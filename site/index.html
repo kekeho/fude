@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="en" data-lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>fude 製品ページ</title>
+<title>fude: an editor for writing long books</title>
 <meta name="claude:search" content="長い本を書くためのエディタ fude の製品ページ（日本語と英語）。原稿の一文に手書きのメモ、根拠、前提、過去の表現を結び付けられることを、実際の画面で紹介する。日本語版と英語版などを並べて書く対訳、図と表の編集、縦書き、表紙と書き出し、機能の索引もあり、ページの中で試用版に触れる。Product page of fude, an editor for writing long books, in Japanese and English.">
 <meta name="description" content="長い本を書くためのエディタ。An editor for writing long books, where every sentence remembers why you wrote it.">
-<script>{ const h = location.hash.slice(1), l = h === 'ja' || h === 'en' ? h : /^ja/i.test(navigator.language) ? 'ja' : 'en'; document.documentElement.lang = l; document.documentElement.dataset.lang = l }</script>
+<script>{ const h = location.hash.slice(1), own = (navigator.languages || [navigator.language]).map((x) => x.slice(0, 2).toLowerCase()).find((x) => x === 'ja' || x === 'en'), l = h === 'ja' || h === 'en' ? h : own || 'en'; document.documentElement.lang = document.documentElement.dataset.lang = l; if (l === 'ja') document.title = 'fude: 長い本を書くためのエディタ' }</script>
 <link rel="icon" href="img/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -230,7 +230,7 @@ small a + i { display: inline-block; width: 1.4em }
 .colophon dt { color: #aab1bf }
 
 /* ───── 英語の組み ───── */
-:root[data-lang=en] .page[lang=ja], :root:not([data-lang=en]) .page[lang=en] { display: none }
+:root[data-lang=ja] .page[lang=en], :root:not([data-lang=ja]) .page[lang=ja] { display: none }
 .page[lang=en] { font-family: Figtree, system-ui, sans-serif; line-height: 1.62; font-size: 17px; --mincho: Newsreader, Georgia, serif }
 .page[lang=en] :is(h1, h2, h3) { font-feature-settings: normal; font-weight: 600; letter-spacing: -.015em; text-wrap: balance; word-break: normal }
 .page[lang=en] h2 { font-size: clamp(33px, 4.2vw, 58px); line-height: 1.08; letter-spacing: -.022em }
@@ -328,10 +328,128 @@ small a + i { display: inline-block; width: 1.4em }
 @keyframes fall { from { clip-path: inset(-10% -10% 100% -10%) } to { clip-path: inset(-10% -10% -10% -10%) } }
 @media (prefers-reduced-motion: reduce) { .art .tie { animation: none } .quote p, .quote mark { transition: none } }
 </style>
-<!-- JavaScript がないときは、日本語版の下に英語版も続けて出す -->
+<!-- JavaScript がないときは、英語版の下に日本語版も続けて出す -->
 <noscript><style>:root .page.page.page { display: block !important } .lang, .after { display: none }</style></noscript>
 </head>
 <body>
+
+<div class="page" lang="en">
+<header class="hero">
+  <div class="logo"><img src="img/logo-icon.webp" width="240" height="240" alt="" loading="lazy"><span>fude</span></div>
+  <a class="lang" href="#ja" lang="ja">日本語</a>
+  <div class="say">
+    <h1><span>Every sentence remembers</span> <span>why you wrote it</span></h1>
+    <p class="lead">fude is an editor for writing long books. Attach your handwritten notes, the source behind a claim, and your earlier wordings to the exact sentence they belong to.</p>
+    <div class="do"><a class="btn dl" href="https://github.com/kekeho/fude/releases/tag/latest" data-os="Download for {os}">Download</a><a class="btn go sub" href="demo/en.html">Try it here</a><small><span>macOS, Windows, Linux,</span> <span>Android, and iOS (in development)</span><br><a href="https://github.com/kekeho/fude/releases/tag/latest">All downloads</a><i></i><a href="manual-en/index.html">Manual</a></small></div>
+  </div>
+  <div class="art" role="img" aria-label="A book drawn in brush strokes. On the left page is a paragraph of the manuscript, on the right a handwritten note on graph paper, and a red line joins one sentence to the formula in the note"><picture class="l book"><source media="(max-width: 760px)" srcset="img/art-book-s-light.webp" width="960" height="721"><img src="img/art-book-light.webp" width="1480" height="1112" alt="" loading="lazy"></picture><picture class="k book"><source media="(max-width: 760px)" srcset="img/art-book-s-dark.webp" width="960" height="721"><img src="img/art-book-dark.webp" width="1480" height="1112" alt="" loading="lazy"></picture><div class="ms"><picture class="l"><img src="img/en-art-ms-light.webp" width="1000" height="831" alt="" loading="lazy"></picture><picture class="k"><img src="img/en-art-ms-dark.webp" width="1000" height="831" alt="" loading="lazy"></picture></div><div class="note"><img src="img/en-art-note.webp" width="760" height="946" alt="" loading="lazy"></div><img class="tie wide" src="img/en-art-line-wide.webp" width="522" height="127" alt="" loading="lazy" style="left:36.65%;top:62.051%;width:26.1%"><img class="tie tall" src="img/en-art-line-tall.webp" width="209" height="974" alt="" loading="lazy" style="left:77.25%;top:37.552%;width:17.417%"></div>
+</header>
+
+<main>
+<section class="ask band"><div class="wrap">
+  <div class="head"><h2><span>Six months from now,</span> <span>the sentence answers</span> <span>your questions</span></h2><p>On a long book, even the author forgets the reasons. Four questions come up whenever you reread a sentence. fude keeps the answers attached to it.</p></div>
+  <div class="rows">
+    <blockquote class="quote"><p>Computers therefore set their clocks by asking a time server, using NTP (the Network Time Protocol). By the time the server’s answer arrives, it is out of date by the network delay. NTP can measure only the round trip, so it <mark class="a">assumes that the outbound and return delays are equal</mark> and corrects for half of the total. When the assumption fails, <mark class="b">half the difference between the two delays remains as error</mark>.</p><footer><small>A paragraph from the sample book, <i>Time and Consensus</i></small></footer></blockquote>
+    <div class="answers">
+      <div data-of="a" data-at=".56"><h3>Why did I write it this way?</h3><p>Keep your doubts and your to-dos as notes in the margin. They never appear in the exported book.</p><figure class="pane"><picture class="l"><img src="img/en-why-memo-light.webp" width="1100" height="441" alt="An assumption in the manuscript is marked, and a note in the margin reads: Add a case where this assumption fails. If the two directions take different routes, only one of them may be congested" loading="lazy"></picture><picture class="k"><img src="img/en-why-memo-dark.webp" width="1100" height="441" alt="An assumption in the manuscript is marked, and a note in the margin reads: Add a case where this assumption fails. If the two directions take different routes, only one of them may be congested" loading="lazy"></picture></figure></div>
+      <div data-of="b" data-at=".82"><h3>What is it based on?</h3><p>Open the handwritten page you photographed, or the exact passage in a PDF, straight from the sentence.</p><figure class="pane"><picture class="l"><img src="img/en-why-source-light.webp" width="1040" height="1311" alt="A photo of a handwritten page is open in the Sources panel, with the formula error = (d1 − d2) / 2 boxed" loading="lazy"></picture><picture class="k"><img src="img/en-why-source-dark.webp" width="1040" height="1311" alt="A photo of a handwritten page is open in the Sources panel, with the formula error = (d1 − d2) / 2 boxed" loading="lazy"></picture></figure></div>
+      <div data-of="c" data-at=".3"><h3>What does it rely on?</h3><p>Follow the arrows back to the paragraphs it builds on. Rewrite one of those, and fude lists the paragraphs to check again.</p><figure class="pane"><picture class="l"><img src="img/en-why-logic-light.webp" width="1040" height="903" alt="A diagram of paragraphs, with arrows running down from premises to conclusions" loading="lazy"></picture><picture class="k"><img src="img/en-why-logic-dark.webp" width="1040" height="903" alt="A diagram of paragraphs, with arrows running down from premises to conclusions" loading="lazy"></picture></figure></div>
+      <div data-of="d" data-at=".42"><h3>How did I put it before?</h3><p>Compare past wordings with the current one. Restore a whole paragraph, or just the part that changed.</p><figure class="pane"><picture class="l"><img src="img/en-why-past-light.webp" width="1040" height="948" alt="A past wording of the paragraph, with the differences marked and a Restore button under it" loading="lazy"></picture><picture class="k"><img src="img/en-why-past-dark.webp" width="1040" height="948" alt="A past wording of the paragraph, with the differences marked and a Restore button under it" loading="lazy"></picture></figure></div>
+    </div>
+    <svg class="tied" aria-hidden="true"></svg>
+  </div>
+</div></section>
+
+<section class="live band"><div class="wrap">
+  <div class="head"><h2>Rewrite this manuscript, right here</h2><p>This is the real fude, running inside this page. Your edits disappear when you close the page. AI features, export, and cover design work only in the app.</p></div>
+  <div class="stage"><a href="demo/en.html" data-wait="Loading…" data-back="Back to your manuscript" data-title="fude trial"><picture class="l"><source media="(max-width: 760px)" srcset="img/en-try-s-light.webp" width="700" height="1360"><img src="img/en-try-light.webp" width="2000" height="1219" alt="The fude window, with the book’s outline on the left, the manuscript in the middle, and notes and sources in the margin" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/en-try-s-dark.webp" width="700" height="1360"><img src="img/en-try-dark.webp" width="2000" height="1219" alt="The fude window, with the book’s outline on the left, the manuscript in the middle, and notes and sources in the margin" loading="lazy"></picture><span class="btn">Edit this manuscript</span></a></div>
+  <div class="after"><button type="button" hidden>Close the trial</button></div>
+</div></section>
+
+<section class="plan band"><div class="wrap two">
+  <div><h2>See the bones of a chapter</h2><p>fude lists the one sentence in each paragraph that makes its point. Read down the list, and the jumps and the repetitions stand out.</p><p>Use it before you write, too. List what you want to say, one sentence at a time, and each becomes the start of a paragraph.</p></div>
+  <figure class="pane"><picture class="l"><img src="img/en-plan-light.webp" width="1440" height="1321" alt="A table with one row for each paragraph of the chapter, showing its topic sentence, its role, and how many sentences and sources support it" loading="lazy"></picture><picture class="k"><img src="img/en-plan-dark.webp" width="1440" height="1321" alt="A table with one row for each paragraph of the chapter, showing its topic sentence, its role, and how many sentences and sources support it" loading="lazy"></picture></figure>
+</div></section>
+
+<section class="make band"><div class="wrap">
+  <div class="head"><h2>Make figures and tables where you write</h2><p>Math, citations, and footnotes take their finished shape as you type. You never have to leave the manuscript to draw a figure or lay out a table.</p></div>
+  <div class="set">
+    <figure class="fig"><div class="pane"><picture class="l"><img src="img/en-draw-light.webp" width="1856" height="1440" alt="The figure editor, showing the steps from writing to publishing, drawn with symbols and arrows" loading="lazy"></picture><picture class="k"><img src="img/en-draw-dark.webp" width="1856" height="1440" alt="The figure editor, showing the steps from writing to publishing, drawn with symbols and arrows" loading="lazy"></picture></div><figcaption><h3>Arrows stay attached when you move things</h3><p>Start from a flowchart, an architecture diagram, or a timeline. There are over 100 symbols, from people and buildings to devices and nature.</p></figcaption></figure>
+    <figure class="tall"><div class="pane"><picture class="l"><source media="(max-width: 760px)" srcset="img/en-type-s-light.webp" width="760" height="844"><img src="img/en-type-light.webp" width="860" height="1662" alt="A page of the manuscript with a pseudocode listing, a theorem with a displayed inequality, and its proof" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/en-type-s-dark.webp" width="760" height="844"><img src="img/en-type-dark.webp" width="860" height="1662" alt="A page of the manuscript with a pseudocode listing, a theorem with a displayed inequality, and its proof" loading="lazy"></picture></div><figcaption><h3>Theorems and pseudocode, typeset on the page</h3><p>Type standard Quarto markup, or pick from the insert menu. The result appears right where you typed it.</p></figcaption></figure>
+    <figure class="low"><div class="pane"><picture class="l"><img src="img/en-table-light.webp" width="1400" height="811" alt="Editing a table cell in place, with buttons for rows and columns above the table" loading="lazy"></picture><picture class="k"><img src="img/en-table-dark.webp" width="1400" height="811" alt="Editing a table cell in place, with buttons for rows and columns above the table" loading="lazy"></picture></div><figcaption><h3>To fill in a table, click a cell and type</h3><p>Paste tables from Excel, too. There are no Markdown pipes to line up.</p></figcaption></figure>
+  </div>
+</div></section>
+
+<section class="twin band"><div class="wrap">
+  <div class="facing">
+    <h2 class="big" lang="en"><span>Write in two languages,</span> <span>side by side</span></h2><p class="big" lang="ja"><span>日本語版と英語版を、</span><span>並べて書く</span></p>
+    <p lang="en">Matching paragraphs line up across the page. Where there is no translation yet, the original shows faintly. Click it and start writing.</p><p lang="ja">左右の同じ段落が、同じ高さにそろいます。まだ訳のない所には原文が薄く出て、そこを押すと訳を書き始められます。</p>
+    <p lang="en"><u>Rewrite the original</u>, and the paragraphs whose <u>translation is now outdated</u> are marked.</p><p lang="ja"><u>原文を書き換えると</u>、訳の<u>更新が必要な段落</u>に印が付きます。</p>
+    <p lang="en">AI can draft the translation. Drafts stay out of the manuscript until you accept them.</p><p lang="ja">AI に訳案を作らせることもできます。訳案は、「反映」を押すまで原稿に入りません。</p>
+    <p lang="en">Add an edition in any language you need.</p><p lang="ja">英語に限らず、必要な言語の版を加えられます。</p>
+    <svg class="tied" aria-hidden="true"></svg>
+  </div>
+  <figure class="pane"><picture class="l"><source media="(max-width: 760px)" srcset="img/en-twin-s-light.webp" width="960" height="1280"><img src="img/en-twin-light.webp" width="2300" height="1420" alt="The English and Japanese editions of a chapter side by side, with matching paragraphs aligned" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/en-twin-s-dark.webp" width="960" height="1280"><img src="img/en-twin-dark.webp" width="2300" height="1420" alt="The English and Japanese editions of a chapter side by side, with matching paragraphs aligned" loading="lazy"></picture></figure>
+</div></section>
+
+<section class="press band"><div class="wrap">
+  <div class="head"><h2>From novels to textbooks</h2><p>Choose a title, a kind of book, and a trim size, and start writing. The book is ready to export from the first day, as a PDF, EPUB, website, or Word file.</p></div>
+  <div class="shelf">
+    <figure class="cover"><div class="pane"><picture class="l"><img src="img/en-cover-c-light.webp" width="968" height="1360" alt="The cover editor, with a line pattern on navy and the title Time and Consensus selected" loading="lazy"></picture><picture class="k"><img src="img/en-cover-c-dark.webp" width="968" height="1360" alt="The cover editor, with a line pattern on navy and the title Time and Consensus selected" loading="lazy"></picture></div><figcaption>Design the cover in fude, too, for the PDF, the website, and the EPUB.</figcaption></figure>
+    <figure class="novel"><div class="paper"><img src="img/en-story-1.webp" width="840" height="1298" alt="The first page of a novel, titled The Closing Bell" loading="lazy"></div><figcaption>A novel. Books in Japanese can also be set vertically, with ruby and emphasis dots.</figcaption></figure>
+    <figure class="tech"><div class="paper"><img src="img/en-tech.webp" width="840" height="1260" alt="A page from a technical book, with numbered sections, an equation, and a figure" loading="lazy"></div><figcaption>A technical book. Both are pages from PDFs of fude’s starter books.</figcaption></figure>
+  </div>
+</div></section>
+
+<section class="away"><div class="wrap">
+  <div class="text"><h2>Write on your Mac, reread on your iPad</h2><p>Keep the book’s folder in iCloud Drive and open it on any of your devices, or clone it from GitHub or another Git host.</p><p>On iPhone the book opens ready to read. When a sentence bothers you on the train, leave a note on it and fix it later.</p></div>
+  <div class="dev"><div><picture class="l"><source media="(max-width: 760px)" srcset="img/en-pad-s-light.webp" width="660" height="894"><img src="img/en-pad-light.webp" width="980" height="1328" alt="The manuscript open on iPad" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/en-pad-s-dark.webp" width="660" height="894"><img src="img/en-pad-dark.webp" width="980" height="1328" alt="The manuscript open on iPad" loading="lazy"></picture></div><div><picture class="l"><img src="img/en-phone-light.webp" width="560" height="1142" alt="The manuscript open on iPhone" loading="lazy"></picture><picture class="k"><img src="img/en-phone-dark.webp" width="560" height="1142" alt="The manuscript open on iPhone" loading="lazy"></picture></div></div>
+</div></section>
+
+<section class="own band"><div class="wrap two">
+  <div><h2>Your manuscript stays an ordinary file</h2>
+    <ul><li><b>Only standard Quarto markup goes into the file</b><span>Notes and evidence are kept in separate files, and history is kept in Git.</span></li><li><b>A paragraph you don’t touch doesn’t change</b><span>Opening and saving a file never rewraps your lines or rewrites your markup.</span></li><li><b>AI suggestions go in only when you press Apply</b><span>Choose the AI you use: the Claude Code, Codex, or Antigravity command, or the Anthropic, OpenAI, or Google API.</span></li><li><b>Stop using fude, and keep writing</b><span>The same files open as they are in any text editor, and in Quarto.</span></li></ul>
+  </div>
+  <div>
+    <div class="pair pane"><pre><i>::: {#def-hb}</i>
+<i>##</i> Happened-before
+
+For events <i>$e$</i> and <i>$e'$</i>, we say that <i>$e$</i> <i>**</i>happened before<i>**</i> <i>$e'$</i>, written <i>$e \to e'$</i>, if any of the following holds.
+…
+<i>:::</i></pre><picture class="l"><img src="img/en-def-light.webp" width="1304" height="514" alt="In fude, the markup above appears as a definition with typeset math" loading="lazy"></picture><picture class="k"><img src="img/en-def-dark.webp" width="1304" height="514" alt="In fude, the markup above appears as a definition with typeset math" loading="lazy"></picture></div>
+    <figure class="apply pane"><picture class="l"><img src="img/en-apply-light.webp" width="1100" height="514" alt="AI review findings, with the original wording struck through and the suggested wording after it, each with Apply and Dismiss buttons" loading="lazy"></picture><picture class="k"><img src="img/en-apply-dark.webp" width="1100" height="514" alt="AI review findings, with the original wording struck through and the suggested wording after it, each with Apply and Dismiss buttons" loading="lazy"></picture></figure>
+  </div>
+</div></section>
+
+<section class="index band"><div class="wrap in">
+  <h2>An index of everything else</h2>
+  <dl>
+      <div class="g" data-k="B"><div><dt>Bibliography</dt><dd>Find a paper by title, DOI, or arXiv number, and cite it in one step. The list of references is added for you</dd></div></div>
+      <div class="g" data-k="C"><div><dt>Color themes</dt><dd>Six of them, for light mode and dark mode</dd></div></div>
+      <div class="g" data-k="D"><div><dt>Drawn sources</dt><dd>Sketch a diagram to think with, and attach it as evidence</dd></div></div>
+      <div class="g" data-k="F"><div><dt>Find and replace</dt><dd>Replace across the whole book, and undo it all at once</dd></div></div>
+      <div class="g"><div><dt>Footnotes</dt><dd>Type / where you want one</dd></div></div>
+      <div class="g" data-k="G"><div><dt>Goals and deadlines</dt><dd>See how much to write each day to finish on time</dd></div></div>
+      <div class="g" data-k="H"><div><dt>History</dt><dd>Snapshots are taken as you write, and you can commit to Git</dd></div></div>
+      <div class="g" data-k="I"><div><dt>Images</dt><dd>Drop in or paste SVG, PNG, JPEG, and other files</dd></div></div>
+      <div class="g"><div><dt>Import</dt><dd>Turn a Word or plain-text manuscript into chapters</dd></div></div>
+      <div class="g"><div><dt>Index</dt><dd>Select the terms, and an index with page numbers goes at the end of the book</dd></div></div>
+      <div class="g" data-k="M"><div><dt>Manual</dt><dd>Written in fude, and yours to edit as you learn</dd></div></div>
+      <div class="g"><div><dt>Moving sections</dt><dd>Send a section to another chapter, notes and evidence included</dd></div></div>
+      <div class="g" data-k="R"><div><dt>Read aloud</dt><dd>Listen to a chapter to catch awkward sentences</dd></div></div>
+      <div class="g"><div><dt>Reference checks</dt><dd>Broken labels, missing figures, and empty footnotes are flagged for you</dd></div></div>
+      <div class="g" data-k="S"><div><dt>Style rules</dt><dd>Catch terms that stray from the ones you chose, and fix them together</dd></div></div>
+      <div class="g" data-k="T"><div><dt>Tracked changes</dt><dd>Bring back your editor’s Word file, and apply the changes one by one</dd></div></div>
+      <div class="g" data-k="Z"><div><dt>Zen Mode</dt><dd>Hide everything except the manuscript, and focus on one paragraph</dd></div></div>
+  </dl>
+</div></section>
+</main>
+
+<footer class="colophon"><div class="wrap in">
+  <div><div class="logo"><img src="img/logo-icon.webp" width="240" height="240" alt="" loading="lazy"><span>fude</span></div><a class="btn dl" href="https://github.com/kekeho/fude/releases/tag/latest" data-os="Download for {os}">Download</a><a class="btn go sub" href="demo/en.html">Try it here</a><small><span>macOS, Windows, Linux,</span> <span>Android, and iOS (in development)</span><br><a href="https://github.com/kekeho/fude/releases/tag/latest">All downloads</a><i></i><a href="manual-en/index.html">Manual</a></small></div>
+  <dl><div><dt>Runs on</dt><dd>macOS 15 or later, and iOS 18 or later (iOS so far tested only in the simulator)<br>Windows, Linux, and Android: automated development builds, not yet tested by hand</dd></div><div><dt>Interface</dt><dd>English and Japanese</dd></div><div><dt>Desktop only</dt><dd>Preview and export</dd></div><div><dt>Also needed</dt><dd>Preview and export: Quarto<br>AI review and translation: the Claude Code, Codex, or Antigravity command (desktop only), or an Anthropic, OpenAI, or Google API key</dd></div><div><dt>On this page</dt><dd>The book, notes, and review findings shown are samples.</dd></div></dl>
+</div></footer>
+</div>
 
 <div class="page" lang="ja">
 <header class="hero">
@@ -452,124 +570,6 @@ small a + i { display: inline-block; width: 1.4em }
 </div></footer>
 </div>
 
-<div class="page" lang="en">
-<header class="hero">
-  <div class="logo"><img src="img/logo-icon.webp" width="240" height="240" alt="" loading="lazy"><span>fude</span></div>
-  <a class="lang" href="#ja" lang="ja">日本語</a>
-  <div class="say">
-    <h1><span>Every sentence remembers</span> <span>why you wrote it</span></h1>
-    <p class="lead">fude is an editor for writing long books. Attach your handwritten notes, the source behind a claim, and your earlier wordings to the exact sentence they belong to.</p>
-    <div class="do"><a class="btn dl" href="https://github.com/kekeho/fude/releases/tag/latest" data-os="Download for {os}">Download</a><a class="btn go sub" href="demo/en.html">Try it here</a><small><span>macOS, Windows, Linux,</span> <span>Android, and iOS (in development)</span><br><a href="https://github.com/kekeho/fude/releases/tag/latest">All downloads</a><i></i><a href="manual-en/index.html">Manual</a></small></div>
-  </div>
-  <div class="art" role="img" aria-label="A book drawn in brush strokes. On the left page is a paragraph of the manuscript, on the right a handwritten note on graph paper, and a red line joins one sentence to the formula in the note"><picture class="l book"><source media="(max-width: 760px)" srcset="img/art-book-s-light.webp" width="960" height="721"><img src="img/art-book-light.webp" width="1480" height="1112" alt="" loading="lazy"></picture><picture class="k book"><source media="(max-width: 760px)" srcset="img/art-book-s-dark.webp" width="960" height="721"><img src="img/art-book-dark.webp" width="1480" height="1112" alt="" loading="lazy"></picture><div class="ms"><picture class="l"><img src="img/en-art-ms-light.webp" width="1000" height="831" alt="" loading="lazy"></picture><picture class="k"><img src="img/en-art-ms-dark.webp" width="1000" height="831" alt="" loading="lazy"></picture></div><div class="note"><img src="img/en-art-note.webp" width="760" height="946" alt="" loading="lazy"></div><img class="tie wide" src="img/en-art-line-wide.webp" width="522" height="127" alt="" loading="lazy" style="left:36.65%;top:62.051%;width:26.1%"><img class="tie tall" src="img/en-art-line-tall.webp" width="209" height="974" alt="" loading="lazy" style="left:77.25%;top:37.552%;width:17.417%"></div>
-</header>
-
-<main>
-<section class="ask band"><div class="wrap">
-  <div class="head"><h2><span>Six months from now,</span> <span>the sentence answers</span> <span>your questions</span></h2><p>On a long book, even the author forgets the reasons. Four questions come up whenever you reread a sentence. fude keeps the answers attached to it.</p></div>
-  <div class="rows">
-    <blockquote class="quote"><p>Computers therefore set their clocks by asking a time server, using NTP (the Network Time Protocol). By the time the server’s answer arrives, it is out of date by the network delay. NTP can measure only the round trip, so it <mark class="a">assumes that the outbound and return delays are equal</mark> and corrects for half of the total. When the assumption fails, <mark class="b">half the difference between the two delays remains as error</mark>.</p><footer><small>A paragraph from the sample book, <i>Time and Consensus</i></small></footer></blockquote>
-    <div class="answers">
-      <div data-of="a" data-at=".56"><h3>Why did I write it this way?</h3><p>Keep your doubts and your to-dos as notes in the margin. They never appear in the exported book.</p><figure class="pane"><picture class="l"><img src="img/en-why-memo-light.webp" width="1100" height="441" alt="An assumption in the manuscript is marked, and a note in the margin reads: Add a case where this assumption fails. If the two directions take different routes, only one of them may be congested" loading="lazy"></picture><picture class="k"><img src="img/en-why-memo-dark.webp" width="1100" height="441" alt="An assumption in the manuscript is marked, and a note in the margin reads: Add a case where this assumption fails. If the two directions take different routes, only one of them may be congested" loading="lazy"></picture></figure></div>
-      <div data-of="b" data-at=".82"><h3>What is it based on?</h3><p>Open the handwritten page you photographed, or the exact passage in a PDF, straight from the sentence.</p><figure class="pane"><picture class="l"><img src="img/en-why-source-light.webp" width="1040" height="1311" alt="A photo of a handwritten page is open in the Sources panel, with the formula error = (d1 − d2) / 2 boxed" loading="lazy"></picture><picture class="k"><img src="img/en-why-source-dark.webp" width="1040" height="1311" alt="A photo of a handwritten page is open in the Sources panel, with the formula error = (d1 − d2) / 2 boxed" loading="lazy"></picture></figure></div>
-      <div data-of="c" data-at=".3"><h3>What does it rely on?</h3><p>Follow the arrows back to the paragraphs it builds on. Rewrite one of those, and fude lists the paragraphs to check again.</p><figure class="pane"><picture class="l"><img src="img/en-why-logic-light.webp" width="1040" height="903" alt="A diagram of paragraphs, with arrows running down from premises to conclusions" loading="lazy"></picture><picture class="k"><img src="img/en-why-logic-dark.webp" width="1040" height="903" alt="A diagram of paragraphs, with arrows running down from premises to conclusions" loading="lazy"></picture></figure></div>
-      <div data-of="d" data-at=".42"><h3>How did I put it before?</h3><p>Compare past wordings with the current one. Restore a whole paragraph, or just the part that changed.</p><figure class="pane"><picture class="l"><img src="img/en-why-past-light.webp" width="1040" height="948" alt="A past wording of the paragraph, with the differences marked and a Restore button under it" loading="lazy"></picture><picture class="k"><img src="img/en-why-past-dark.webp" width="1040" height="948" alt="A past wording of the paragraph, with the differences marked and a Restore button under it" loading="lazy"></picture></figure></div>
-    </div>
-    <svg class="tied" aria-hidden="true"></svg>
-  </div>
-</div></section>
-
-<section class="live band"><div class="wrap">
-  <div class="head"><h2>Rewrite this manuscript, right here</h2><p>This is the real fude, running inside this page. Your edits disappear when you close the page. AI features, export, and cover design work only in the app.</p></div>
-  <div class="stage"><a href="demo/en.html" data-wait="Loading…" data-back="Back to your manuscript" data-title="fude trial"><picture class="l"><source media="(max-width: 760px)" srcset="img/en-try-s-light.webp" width="700" height="1360"><img src="img/en-try-light.webp" width="2000" height="1219" alt="The fude window, with the book’s outline on the left, the manuscript in the middle, and notes and sources in the margin" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/en-try-s-dark.webp" width="700" height="1360"><img src="img/en-try-dark.webp" width="2000" height="1219" alt="The fude window, with the book’s outline on the left, the manuscript in the middle, and notes and sources in the margin" loading="lazy"></picture><span class="btn">Edit this manuscript</span></a></div>
-  <div class="after"><button type="button" hidden>Close the trial</button></div>
-</div></section>
-
-<section class="plan band"><div class="wrap two">
-  <div><h2>See the bones of a chapter</h2><p>fude lists the one sentence in each paragraph that makes its point. Read down the list, and the jumps and the repetitions stand out.</p><p>Use it before you write, too. List what you want to say, one sentence at a time, and each becomes the start of a paragraph.</p></div>
-  <figure class="pane"><picture class="l"><img src="img/en-plan-light.webp" width="1440" height="1321" alt="A table with one row for each paragraph of the chapter, showing its topic sentence, its role, and how many sentences and sources support it" loading="lazy"></picture><picture class="k"><img src="img/en-plan-dark.webp" width="1440" height="1321" alt="A table with one row for each paragraph of the chapter, showing its topic sentence, its role, and how many sentences and sources support it" loading="lazy"></picture></figure>
-</div></section>
-
-<section class="make band"><div class="wrap">
-  <div class="head"><h2>Make figures and tables where you write</h2><p>Math, citations, and footnotes take their finished shape as you type. You never have to leave the manuscript to draw a figure or lay out a table.</p></div>
-  <div class="set">
-    <figure class="fig"><div class="pane"><picture class="l"><img src="img/en-draw-light.webp" width="1856" height="1440" alt="The figure editor, showing the steps from writing to publishing, drawn with symbols and arrows" loading="lazy"></picture><picture class="k"><img src="img/en-draw-dark.webp" width="1856" height="1440" alt="The figure editor, showing the steps from writing to publishing, drawn with symbols and arrows" loading="lazy"></picture></div><figcaption><h3>Arrows stay attached when you move things</h3><p>Start from a flowchart, an architecture diagram, or a timeline. There are over 100 symbols, from people and buildings to devices and nature.</p></figcaption></figure>
-    <figure class="tall"><div class="pane"><picture class="l"><source media="(max-width: 760px)" srcset="img/en-type-s-light.webp" width="760" height="844"><img src="img/en-type-light.webp" width="860" height="1662" alt="A page of the manuscript with a pseudocode listing, a theorem with a displayed inequality, and its proof" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/en-type-s-dark.webp" width="760" height="844"><img src="img/en-type-dark.webp" width="860" height="1662" alt="A page of the manuscript with a pseudocode listing, a theorem with a displayed inequality, and its proof" loading="lazy"></picture></div><figcaption><h3>Theorems and pseudocode, typeset on the page</h3><p>Type standard Quarto markup, or pick from the insert menu. The result appears right where you typed it.</p></figcaption></figure>
-    <figure class="low"><div class="pane"><picture class="l"><img src="img/en-table-light.webp" width="1400" height="811" alt="Editing a table cell in place, with buttons for rows and columns above the table" loading="lazy"></picture><picture class="k"><img src="img/en-table-dark.webp" width="1400" height="811" alt="Editing a table cell in place, with buttons for rows and columns above the table" loading="lazy"></picture></div><figcaption><h3>To fill in a table, click a cell and type</h3><p>Paste tables from Excel, too. There are no Markdown pipes to line up.</p></figcaption></figure>
-  </div>
-</div></section>
-
-<section class="twin band"><div class="wrap">
-  <div class="facing">
-    <h2 class="big" lang="en"><span>Write in two languages,</span> <span>side by side</span></h2><p class="big" lang="ja"><span>日本語版と英語版を、</span><span>並べて書く</span></p>
-    <p lang="en">Matching paragraphs line up across the page. Where there is no translation yet, the original shows faintly. Click it and start writing.</p><p lang="ja">左右の同じ段落が、同じ高さにそろいます。まだ訳のない所には原文が薄く出て、そこを押すと訳を書き始められます。</p>
-    <p lang="en"><u>Rewrite the original</u>, and the paragraphs whose <u>translation is now outdated</u> are marked.</p><p lang="ja"><u>原文を書き換えると</u>、訳の<u>更新が必要な段落</u>に印が付きます。</p>
-    <p lang="en">AI can draft the translation. Drafts stay out of the manuscript until you accept them.</p><p lang="ja">AI に訳案を作らせることもできます。訳案は、「反映」を押すまで原稿に入りません。</p>
-    <p lang="en">Add an edition in any language you need.</p><p lang="ja">英語に限らず、必要な言語の版を加えられます。</p>
-    <svg class="tied" aria-hidden="true"></svg>
-  </div>
-  <figure class="pane"><picture class="l"><source media="(max-width: 760px)" srcset="img/en-twin-s-light.webp" width="960" height="1280"><img src="img/en-twin-light.webp" width="2300" height="1420" alt="The English and Japanese editions of a chapter side by side, with matching paragraphs aligned" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/en-twin-s-dark.webp" width="960" height="1280"><img src="img/en-twin-dark.webp" width="2300" height="1420" alt="The English and Japanese editions of a chapter side by side, with matching paragraphs aligned" loading="lazy"></picture></figure>
-</div></section>
-
-<section class="press band"><div class="wrap">
-  <div class="head"><h2>From novels to textbooks</h2><p>Choose a title, a kind of book, and a trim size, and start writing. The book is ready to export from the first day, as a PDF, EPUB, website, or Word file.</p></div>
-  <div class="shelf">
-    <figure class="cover"><div class="pane"><picture class="l"><img src="img/en-cover-c-light.webp" width="968" height="1360" alt="The cover editor, with a line pattern on navy and the title Time and Consensus selected" loading="lazy"></picture><picture class="k"><img src="img/en-cover-c-dark.webp" width="968" height="1360" alt="The cover editor, with a line pattern on navy and the title Time and Consensus selected" loading="lazy"></picture></div><figcaption>Design the cover in fude, too, for the PDF, the website, and the EPUB.</figcaption></figure>
-    <figure class="novel"><div class="paper"><img src="img/en-story-1.webp" width="840" height="1298" alt="The first page of a novel, titled The Closing Bell" loading="lazy"></div><figcaption>A novel. Books in Japanese can also be set vertically, with ruby and emphasis dots.</figcaption></figure>
-    <figure class="tech"><div class="paper"><img src="img/en-tech.webp" width="840" height="1260" alt="A page from a technical book, with numbered sections, an equation, and a figure" loading="lazy"></div><figcaption>A technical book. Both are pages from PDFs of fude’s starter books.</figcaption></figure>
-  </div>
-</div></section>
-
-<section class="away"><div class="wrap">
-  <div class="text"><h2>Write on your Mac, reread on your iPad</h2><p>Keep the book’s folder in iCloud Drive and open it on any of your devices, or clone it from GitHub or another Git host.</p><p>On iPhone the book opens ready to read. When a sentence bothers you on the train, leave a note on it and fix it later.</p></div>
-  <div class="dev"><div><picture class="l"><source media="(max-width: 760px)" srcset="img/en-pad-s-light.webp" width="660" height="894"><img src="img/en-pad-light.webp" width="980" height="1328" alt="The manuscript open on iPad" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/en-pad-s-dark.webp" width="660" height="894"><img src="img/en-pad-dark.webp" width="980" height="1328" alt="The manuscript open on iPad" loading="lazy"></picture></div><div><picture class="l"><img src="img/en-phone-light.webp" width="560" height="1142" alt="The manuscript open on iPhone" loading="lazy"></picture><picture class="k"><img src="img/en-phone-dark.webp" width="560" height="1142" alt="The manuscript open on iPhone" loading="lazy"></picture></div></div>
-</div></section>
-
-<section class="own band"><div class="wrap two">
-  <div><h2>Your manuscript stays an ordinary file</h2>
-    <ul><li><b>Only standard Quarto markup goes into the file</b><span>Notes and evidence are kept in separate files, and history is kept in Git.</span></li><li><b>A paragraph you don’t touch doesn’t change</b><span>Opening and saving a file never rewraps your lines or rewrites your markup.</span></li><li><b>AI suggestions go in only when you press Apply</b><span>Choose the AI you use: the Claude Code, Codex, or Antigravity command, or the Anthropic, OpenAI, or Google API.</span></li><li><b>Stop using fude, and keep writing</b><span>The same files open as they are in any text editor, and in Quarto.</span></li></ul>
-  </div>
-  <div>
-    <div class="pair pane"><pre><i>::: {#def-hb}</i>
-<i>##</i> Happened-before
-
-For events <i>$e$</i> and <i>$e'$</i>, we say that <i>$e$</i> <i>**</i>happened before<i>**</i> <i>$e'$</i>, written <i>$e \to e'$</i>, if any of the following holds.
-…
-<i>:::</i></pre><picture class="l"><img src="img/en-def-light.webp" width="1304" height="514" alt="In fude, the markup above appears as a definition with typeset math" loading="lazy"></picture><picture class="k"><img src="img/en-def-dark.webp" width="1304" height="514" alt="In fude, the markup above appears as a definition with typeset math" loading="lazy"></picture></div>
-    <figure class="apply pane"><picture class="l"><img src="img/en-apply-light.webp" width="1100" height="514" alt="AI review findings, with the original wording struck through and the suggested wording after it, each with Apply and Dismiss buttons" loading="lazy"></picture><picture class="k"><img src="img/en-apply-dark.webp" width="1100" height="514" alt="AI review findings, with the original wording struck through and the suggested wording after it, each with Apply and Dismiss buttons" loading="lazy"></picture></figure>
-  </div>
-</div></section>
-
-<section class="index band"><div class="wrap in">
-  <h2>An index of everything else</h2>
-  <dl>
-      <div class="g" data-k="B"><div><dt>Bibliography</dt><dd>Find a paper by title, DOI, or arXiv number, and cite it in one step. The list of references is added for you</dd></div></div>
-      <div class="g" data-k="C"><div><dt>Color themes</dt><dd>Six of them, for light mode and dark mode</dd></div></div>
-      <div class="g" data-k="D"><div><dt>Drawn sources</dt><dd>Sketch a diagram to think with, and attach it as evidence</dd></div></div>
-      <div class="g" data-k="F"><div><dt>Find and replace</dt><dd>Replace across the whole book, and undo it all at once</dd></div></div>
-      <div class="g"><div><dt>Footnotes</dt><dd>Type / where you want one</dd></div></div>
-      <div class="g" data-k="G"><div><dt>Goals and deadlines</dt><dd>See how much to write each day to finish on time</dd></div></div>
-      <div class="g" data-k="H"><div><dt>History</dt><dd>Snapshots are taken as you write, and you can commit to Git</dd></div></div>
-      <div class="g" data-k="I"><div><dt>Images</dt><dd>Drop in or paste SVG, PNG, JPEG, and other files</dd></div></div>
-      <div class="g"><div><dt>Import</dt><dd>Turn a Word or plain-text manuscript into chapters</dd></div></div>
-      <div class="g"><div><dt>Index</dt><dd>Select the terms, and an index with page numbers goes at the end of the book</dd></div></div>
-      <div class="g" data-k="M"><div><dt>Manual</dt><dd>Written in fude, and yours to edit as you learn</dd></div></div>
-      <div class="g"><div><dt>Moving sections</dt><dd>Send a section to another chapter, notes and evidence included</dd></div></div>
-      <div class="g" data-k="R"><div><dt>Read aloud</dt><dd>Listen to a chapter to catch awkward sentences</dd></div></div>
-      <div class="g"><div><dt>Reference checks</dt><dd>Broken labels, missing figures, and empty footnotes are flagged for you</dd></div></div>
-      <div class="g" data-k="S"><div><dt>Style rules</dt><dd>Catch terms that stray from the ones you chose, and fix them together</dd></div></div>
-      <div class="g" data-k="T"><div><dt>Tracked changes</dt><dd>Bring back your editor’s Word file, and apply the changes one by one</dd></div></div>
-      <div class="g" data-k="Z"><div><dt>Zen Mode</dt><dd>Hide everything except the manuscript, and focus on one paragraph</dd></div></div>
-  </dl>
-</div></section>
-</main>
-
-<footer class="colophon"><div class="wrap in">
-  <div><div class="logo"><img src="img/logo-icon.webp" width="240" height="240" alt="" loading="lazy"><span>fude</span></div><a class="btn dl" href="https://github.com/kekeho/fude/releases/tag/latest" data-os="Download for {os}">Download</a><a class="btn go sub" href="demo/en.html">Try it here</a><small><span>macOS, Windows, Linux,</span> <span>Android, and iOS (in development)</span><br><a href="https://github.com/kekeho/fude/releases/tag/latest">All downloads</a><i></i><a href="manual-en/index.html">Manual</a></small></div>
-  <dl><div><dt>Runs on</dt><dd>macOS 15 or later, and iOS 18 or later (iOS so far tested only in the simulator)<br>Windows, Linux, and Android: automated development builds, not yet tested by hand</dd></div><div><dt>Interface</dt><dd>English and Japanese</dd></div><div><dt>Desktop only</dt><dd>Preview and export</dd></div><div><dt>Also needed</dt><dd>Preview and export: Quarto<br>AI review and translation: the Claude Code, Codex, or Antigravity command (desktop only), or an Anthropic, OpenAI, or Google API key</dd></div><div><dt>On this page</dt><dd>The book, notes, and review findings shown are samples.</dd></div></dl>
-</div></footer>
-</div>
-
 <script>
 {
   const root = document.documentElement, still = matchMedia('(prefers-reduced-motion: reduce)')
@@ -672,7 +672,9 @@ For events <i>$e$</i> and <i>$e'$</i>, we say that <i>$e$</i> <i>**</i>happened 
   // #ja と #en で言語を替える。ほかの画面に行かないので、見ていた高さも変わらない。
   addEventListener('hashchange', () => {
     const l = location.hash.slice(1)
-    if (l === 'ja' || l === 'en') root.lang = root.dataset.lang = l
+    if (l !== 'ja' && l !== 'en') return
+    root.lang = root.dataset.lang = l
+    document.title = l === 'ja' ? 'fude: 長い本を書くためのエディタ' : 'fude: an editor for writing long books'
   })
 }
 </script>

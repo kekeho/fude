@@ -16,8 +16,8 @@ fn silent() -> bool {
 /// 新しい版があれば取り込み、その番号を返す。
 #[tauri::command]
 pub async fn update_fetch(app: AppHandle) -> Result<Option<String>, String> {
-    // 開発中のアプリは、配布版に置き換えない。
-    if cfg!(debug_assertions) {
+    // 開発中のアプリは、配布版に置き換えない。`FUDE_UPDATE` は、更新そのものを試すとき。
+    if cfg!(debug_assertions) && std::env::var_os("FUDE_UPDATE").is_none() {
         return Ok(None);
     }
     let why = |e: tauri_plugin_updater::Error| e.to_string();

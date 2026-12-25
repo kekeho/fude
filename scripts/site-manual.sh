@@ -10,11 +10,11 @@ for BOOK in manual manual-en; do
   # Web 版だけの見た目。本の設定（_quarto.yml）は変えない。
   cat > "$WORK/book/_quarto-web.yml" <<YML
 book:
-  site-url: https://kekeho.github.io/fude/$BOOK/
+  site-url: https://fude.kekeho.net/$BOOK/
   navbar:
     title: fude
     left:
-      - { text: "$HOME_NAME", href: "https://kekeho.github.io/fude/#$HASH" }
+      - { text: "$HOME_NAME", href: "https://fude.kekeho.net/#$HASH" }
     right:
       - { icon: github, href: "https://github.com/kekeho/fude", aria-label: GitHub }
 format:
