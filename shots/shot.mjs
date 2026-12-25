@@ -11,7 +11,7 @@ try {
   for (const [name, type] of [['webkit', webkit], ['chromium', chromium]]) {
     const browser = await type.launch()
     for (const colorScheme of ['light', 'dark']) {
-      const context = await browser.newContext({ viewport: { width: 1920, height: 1050 }, deviceScaleFactor: 2, locale: 'ja-JP', colorScheme })
+      const context = await browser.newContext({ viewport: { width: 1920, height: 1050 }, deviceScaleFactor: 4, locale: 'ja-JP', colorScheme })
       const page = await context.newPage()
       page.on('pageerror', (e) => console.log(label, name, 'error', e.message))
       await page.addInitScript({ path: 'site/book.js' })
@@ -46,8 +46,8 @@ try {
       if (colorScheme === 'light') await shoot('イベント', 'def')
       await context.close()
     }
-    if (label === 'after' && process.env.EPUB) {
-      const page = await browser.newPage({ viewport: { width: 700, height: 600 }, deviceScaleFactor: 2 })
+    if (false) {
+      const page = await browser.newPage({ viewport: { width: 700, height: 600 }, deviceScaleFactor: 4 })
       await page.goto(pathToFileURL(process.env.EPUB).href)
       await page.screenshot({ path: `${out}/epub-${name}.png` })
     }
