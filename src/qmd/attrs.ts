@@ -33,7 +33,7 @@ export function parseAttrs(raw: string): Attrs {
   return out
 }
 
-/** 相互参照の種類。接頭辞は Quarto の決まり。使うときに、本の言語に直す。 */
+/** 相互参照の種類。接頭辞は Quarto の決まり。使うときに、本の言語に直す。囲みの名前は、Quarto が本に印刷するものに合わせる。 */
 export const REF_KINDS: Record<string, string> = {
   thm: '定理',
   lem: '補題',
@@ -42,9 +42,9 @@ export const REF_KINDS: Record<string, string> = {
   cnj: '予想',
   def: '定義',
   exm: '例',
-  exr: '演習',
+  exr: '練習',
   sol: '解答',
-  rem: '注意|所見',
+  rem: '注釈|所見',
   alg: 'アルゴリズム',
   fig: '図',
   tbl: '表',
@@ -80,9 +80,8 @@ const DIV_CLASSES: Record<string, string> = {
   memo: '構想メモ',
   todo: '未決事項',
   proof: '証明',
-  remark: '注意|所見',
+  remark: '注釈|所見',
   solution: '解答',
-  // `callout-*` の名前は、Quarto が題のない囲みに印刷するものに合わせる。
   'callout-note': 'ノート',
   'callout-tip': 'ヒント',
   'callout-warning': '警告',

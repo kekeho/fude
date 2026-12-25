@@ -61,20 +61,34 @@ it('ラベルを替えるとき、波括弧で書いた参照も、全体が同�
   expect(renameKey('[@{thm-a.}]', 'thm-a.', 'lem-a')).toBe('[@{lem-a}]')
 })
 
-// quarto-cli の `src/resources/language/_language-ja.yml` と `_language.yml` にある `callout-*-title`。
-const PRINTED = {
-  'callout-note': ['nte', 'ノート', 'Note'],
-  'callout-tip': ['tip', 'ヒント', 'Tip'],
-  'callout-warning': ['wrn', '警告', 'Warning'],
-  'callout-important': ['imp', '重要', 'Important'],
-  'callout-caution': ['cau', '注意', 'Caution'],
-}
-it.each(Object.entries(PRINTED))('%s は、Quarto が本に印刷するのと同じ名前で呼ぶ', (key, [prefix, ja, en]) => {
+// quarto-cli の `src/resources/language/_language-ja.yml` と `_language.yml` にある、`callout-*-title`、`crossref-*-title`、`environment-*-title`。
+const PRINTED: [raw: string, ref: string | null, ja: string, en: string][] = [
+  ['{.callout-note}', 'nte-a', 'ノート', 'Note'],
+  ['{.callout-tip}', 'tip-a', 'ヒント', 'Tip'],
+  ['{.callout-warning}', 'wrn-a', '警告', 'Warning'],
+  ['{.callout-important}', 'imp-a', '重要', 'Important'],
+  ['{.callout-caution}', 'cau-a', '注意', 'Caution'],
+  ['{#thm-a}', 'thm-a', '定理', 'Theorem'],
+  ['{#lem-a}', 'lem-a', '補題', 'Lemma'],
+  ['{#cor-a}', 'cor-a', '系', 'Corollary'],
+  ['{#prp-a}', 'prp-a', '命題', 'Proposition'],
+  ['{#cnj-a}', 'cnj-a', '予想', 'Conjecture'],
+  ['{#def-a}', 'def-a', '定義', 'Definition'],
+  ['{#exm-a}', 'exm-a', '例', 'Example'],
+  ['{#exr-a}', 'exr-a', '練習', 'Exercise'],
+  ['{.proof}', null, '証明', 'Proof'],
+  ['{.remark}', null, '注釈', 'Remark'],
+  ['{#rem-a}', 'rem-a', '注釈', 'Remark'],
+  ['{.solution}', null, '解答', 'Solution'],
+  ['{#sol-a}', 'sol-a', '解答', 'Solution'],
+]
+it.each(PRINTED)('%s は、Quarto が本に印刷するのと同じ名前で呼ぶ', (raw, ref, ja, en) => {
   for (const [lang, name] of [['ja', ja], ['en', en]] as const)
     withBookLang(lang, () => {
-      expect(divLabel(`{.${key}}`).name).toBe(name)
-      expect(refKind(`${prefix}-a`)).toBe(name)
+      expect(divLabel(raw).name).toBe(name)
+      if (ref) expect(refKind(ref)).toBe(name)
     })
   // `/` の一覧と、種類の一覧。
+  const key = blockType(raw)!
   for (const { name } of [...INSERTS, ...blockTypes(key)].filter((x) => x.key === key)) expect([inBook(name, {}, 'ja'), inBook(name, {}, 'en')]).toEqual([ja, en])
 })

@@ -274,3 +274,21 @@ for (const [name, viewport] of [['iPhone', { width: 375, height: 812 }], ['iPad'
       expect(await app.read(TIME)).toBe(before)
     })
   })
+
+test('`/` の一覧は、前の版での名前でも見つかる', async ({ app, page }) => {
+  await app.caretAfter('逆は成り立たない．')
+  await page.keyboard.press('End')
+  await page.evaluate(() => {
+    const { view, state } = window.__desk!
+    const at = state.selection.$from.after()
+    view.dispatch(state.tr.insert(at, state.schema.node('paragraph')))
+    window.__desk!.editor.commands.setTextSelection(at + 1)
+  })
+  const list = page.getByRole('listbox', { name: '挿入' })
+  await page.keyboard.type('/')
+  for (const [old, name] of [['演習', '練習'], ['補足', 'ノート'], ['注意', '警告']]) {
+    await page.keyboard.insertText(old)
+    await expect(list.getByRole('option')).toHaveText([name])
+    for (const _ of old) await page.keyboard.press('Backspace')
+  }
+})
