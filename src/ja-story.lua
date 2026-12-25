@@ -15,10 +15,12 @@ local function vertical(meta)
   end
   return quarto.doc.is_format('epub') and meta['page-progression-direction'] ~= nil and pandoc.utils.stringify(meta['page-progression-direction']) == 'rtl'
 end
+-- %w はロケールによって日本語のバイトにも一致するので、英数字は範囲で書く。
+local RUN = "[0-9A-Za-z%.,/:%%%+%-!%?']+"
 -- 和文に接しているものだけ。「3.5」や「2026」や英文の中の数字は、そのままにする。
 local function upright(el)
   local text, at, out = el.text, 1, pandoc.Inlines({})
-  local from, to = text:find("[%w%.,/:%%%+%-!%?']+")
+  local from, to = text:find(RUN)
   while from do
     local run = text:sub(from, to)
     local beside = (text:byte(from - 1) or 0) > 127 or (text:byte(to + 1) or 0) > 127
@@ -31,7 +33,7 @@ local function upright(el)
       end
       at = to + 1
     end
-    from, to = text:find("[%w%.,/:%%%+%-!%?']+", to + 1)
+    from, to = text:find(RUN, to + 1)
   end
   if at == 1 then return nil end
   if at <= #text then out:insert(pandoc.Str(text:sub(at))) end
