@@ -18,7 +18,7 @@
     await op('開く: 対訳', () => key('t', { altKey: true, code: 'KeyT' }), () => $('.twin-pane .manuscript > p'), () => key('t', { altKey: true, code: 'KeyT' }))
     key('t', { altKey: true, code: 'KeyT' }); await wait(1200)
     await op('対訳のまま章を切り替え', (i) => d.show(chap[6 + i]))
-    await op('　対応の印が付くまで', (i) => d.show(chap[3 + i]), () => $('.twin-pane .twin-slot > *, .work .twin-slot > *'))
+    await op('　右の列と、対応の印が付くまで', (i) => d.show(chap[3 + i]), () => d.twin.path && $('.twin-pane .twin-slot > *, .work .twin-slot > *'))
     key('t', { altKey: true, code: 'KeyT' }); await wait(600)
   }
   await op('サイドバーを隠す', () => key('\\'), () => true, () => key('\\'))

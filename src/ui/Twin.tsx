@@ -7,7 +7,7 @@ import { offTerms } from '../editions/glossary'
 import { hasWords, leftOf } from '../editions/pairs'
 import { accept, confirm, decoOf, goNext, hereIn, join, paint, pairNow, remove, slotsOf, write, type Pair, type Slot } from '../editions/twins'
 import { legible } from '../history/diff'
-import { TOUCH } from '../platform/screen'
+import { afterPaint, TOUCH } from '../platform/screen'
 import type { Proposal } from '../sidecar/types'
 import { Pieces } from './Diff'
 import { fillImages, useDesk, useGrowing, useOutside } from './hooks'
@@ -37,8 +37,7 @@ export function TwinPane({ folder, close, glossary, survey }: { folder: string; 
   const ready = shownFor === both
   useEffect(() => {
     if (ready) return
-    const timer = setTimeout(() => setShownFor(both), 0)
-    return () => clearTimeout(timer)
+    return afterPaint(() => setShownFor(both))
   }, [both, ready])
   const p = ready ? pairNow(desk) : null
   const slots = p ? desk.columns.map((col) => ({ col, slots: slotsOf(desk, p, col) })) : []
@@ -122,7 +121,7 @@ export function TwinPane({ folder, close, glossary, survey }: { folder: string; 
       )}
       <main className={`sheet twin-sheet${twin?.path ? '' : ' is-empty'}`} ref={sheet} lang={shown}>
         <div className="page" ref={page} />
-        {twin && !twin.path && <NoChapter lang={shown} />}
+        {twin && !twin.path && !desk.arriving && <NoChapter lang={shown} />}
       </main>
       {off.length > 0 && <OffTerms desk={desk} p={p!} list={off} />}
       {slots.map(({ col, slots }) => {

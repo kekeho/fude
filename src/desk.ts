@@ -41,7 +41,7 @@ import { ready } from './ai'
 import { newId } from './editor/ids'
 import { designJobs, readDesign, rowsOf } from './topics'
 import { choose, pictures, ready as prepared } from './platform/files'
-import { TOUCH, typing } from './platform/screen'
+import { afterPaint, TOUCH, typing } from './platform/screen'
 
 const AUTOSAVE = 2000
 const MIME: Record<string, string> = { svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
@@ -354,6 +354,7 @@ export class Desk {
 
   show(path: string) {
     if (path === this.path) return
+    this.landed()
     const there = this.columnOf(path)
     if (there) return this.enter(there)
     const { twin, main, project } = this
@@ -366,7 +367,24 @@ export class Desk {
     if (this.on !== col) this.leaveColumn()
     this.on = col
     this.load(col, path)
-    this.load(other, project.counterpart(path, right ? project.editionOf(main.path).folder : this.twinFolder))
+    const peer = project.counterpart(path, right ? project.editionOf(main.path).folder : this.twinFolder)
+    if (other !== twin || !peer) return this.load(other, peer)
+    // 2つの章を続けて組むと待たせるので、右の列は、左が画面に出てから組む。それまでは、章のない列として扱う。
+    this.load(twin, null)
+    this.arriving = afterPaint(() => {
+      this.arriving = null
+      if (this.twin === twin && !twin.path && main.path === path) this.load(twin, peer)
+    })
+  }
+  /** 右の列に、これから章が来るところか。 */
+  arriving: (() => void) | null = null
+  /** 待っている章があれば、いま出す。列そのものを替える前に呼ぶ。 */
+  private landed() {
+    if (!this.arriving) return
+    this.arriving()
+    this.arriving = null
+    const { twin, main, project } = this
+    if (twin && !twin.path) this.load(twin, project.counterpart(main.path, this.twinFolder))
   }
   /** 列に章を出す。null なら空にする。 */
   private load(col: Column, path: string | null) {
@@ -417,6 +435,7 @@ export class Desk {
   }
   /** 右の列に、対になる章を出す。左の列は、いつも元の本（`folder` が空なら、右が元の本）。 */
   openTwin(folder: string) {
+    this.landed()
     const { project, main } = this
     this.twinFolder = folder
     void this.readGlossary().catch(() => {})
@@ -437,6 +456,7 @@ export class Desk {
   }
   /** 左右の版を入れ替える。カーソルのある章は、そのまま。 */
   swapTwin() {
+    this.landed()
     const { main, twin, project } = this
     if (!twin?.path) return
     const [left, right, here] = [main.path, twin.path, this.path]
@@ -588,6 +608,7 @@ export class Desk {
 
   /** 右の列を閉じる。`stay` なら、書いていたほうの章を左に残す。 */
   closeTwin(stay = false) {
+    this.landed()
     const { twin, main } = this
     if (!twin) return
     const path = stay && this.on === twin ? twin.path : ''
@@ -1524,6 +1545,7 @@ export class Desk {
   }
 
   destroy() {
+    this.arriving?.()
     this.unsubscribe()
     this.remember()
     this.cover?.destroy()
