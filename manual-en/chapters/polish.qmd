@@ -40,6 +40,6 @@ Press ⌘F to search the chapter, or ⇧⌘F to search the whole book. A replace
 
 ## References and index {#sec-references}
 
-You can search for published works online and add them to your references. Type `@` and part of a title, then choose to search for it. A DOI also works. Only the title or number you typed is sent. The works you cite are listed at the end of the exported book. To include that list in the table of contents, open References in the Sources panel and click Add a References Page.
+To cite a published work, type `/` and choose Reference. You can filter and pick from your saved references, or type part of a title or a DOI to search online and add it. You can also enter a reference manually or import a `.bib` file. Only the title or number you typed is sent when searching. The works you cite are listed at the end of the exported book. To include that list in the table of contents, open References in the Sources panel and click Add a References Page.
 
 To build an index, select a word, click …, and choose Add to Index. Then open Index in the Sources panel and click Add an Index Page. The words are listed in alphabetical order, with page numbers in the PDF and links to the chapters in the EPUB and the website.
