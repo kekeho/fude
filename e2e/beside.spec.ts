@@ -154,3 +154,40 @@ test('縦書きで長い段落を書いても、画面は行き来せず、書�
   }
   expect(new Set(lefts).size).toBe(1)
 })
+
+test('縦書きで、数式の多い長い段落でも、書いている所が見えている', async ({ app, page }) => {
+  await app.caretAfter('この章では，時刻のかわりに因果で順序を考える．')
+  // 前半は字だけ、後半は長い式だけの段落。境目に書く。
+  await page.evaluate(() => {
+    const d = window.__desk!
+    const { schema } = d.state
+    const at = d.state.selection.from
+    const formulas = Array.from({ length: 110 }, (_, i) => schema.nodeFromJSON({ type: 'mathInline', attrs: { tex: `x_{${i}} + y_{${i}} + z_{${i}} \\leq a_{${i}} + b_{${i}} + c_{${i}}` } }))
+    d.view.dispatch(d.state.tr.insert(at, [schema.text('字だけの文が続いていく．'.repeat(42)), ...formulas]))
+    const caret = at + '字だけの文が続いていく．'.repeat(42).length
+    d.editor.commands.setTextSelection(caret)
+  })
+  await page.keyboard.press('Alt+Meta+Digit5')
+  const pane = page.locator('.chapter-pane')
+  await expect(pane.locator('.is-now')).toBeVisible()
+  await page.keyboard.type('ここに書いた')
+  await expect(pane.locator('.is-now')).toContainText('ここに書いた')
+  const seen = () =>
+    pane.locator('.is-vertical').evaluate((view) => {
+      const walk = document.createTreeWalker(view.querySelector('.is-now')!, NodeFilter.SHOW_TEXT)
+      while (walk.nextNode()) {
+        const text = walk.currentNode as Text
+        const i = text.data.indexOf('ここに書いた')
+        if (i < 0) continue
+        const range = document.createRange()
+        range.setStart(text, i)
+        range.setEnd(text, i + 6)
+        const [a, b] = [range.getBoundingClientRect(), view.getBoundingClientRect()]
+        return a.left >= b.left && a.right <= b.right
+      }
+      return false
+    })
+  await expect.poll(seen).toBe(true)
+  await page.waitForTimeout(400)
+  expect(await seen()).toBe(true)
+})

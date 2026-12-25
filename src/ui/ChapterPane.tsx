@@ -66,6 +66,20 @@ export function follow(block: { left: number; right: number }, view: { left: num
   return 0
 }
 
+/**
+ * 段落 `bid` の中で、`pos` がどのあたりにあるか（0〜1）。書いている側の画面で、行の位置から測る。
+ * 文字数では測れない。数式やルビは、1つで何字分もの場所を取る。
+ */
+function partOf(desk: ReturnType<typeof useDesk>, bid: string, pos: number): number {
+  const box = desk.blockElement(bid)?.getBoundingClientRect()
+  if (!box?.height || !box.width || pos > desk.state.doc.content.size) return 0
+  const { top, bottom, left } = desk.view.coordsAtPos(pos)
+  const line = parseFloat(getComputedStyle(desk.view.dom).lineHeight) || bottom - top
+  const row = Math.floor(((top + bottom) / 2 - box.top) / line)
+  const along = Math.max(0, Math.min(1, (left - box.left) / box.width))
+  return Math.max(0, Math.min(1, ((row + along) * line) / box.height))
+}
+
 /** 書いている章の横に、別の章を読むだけの形で出す。 */
 export function ChapterPane({ path, set }: { path: string; set: (path: string) => void }) {
   const desk = useDesk()
@@ -96,13 +110,13 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
   const { selection } = desk.state
   const now = path === desk.path ? blockAt(desk.state.doc, selection.from) : null
   const here = now?.node.attrs.bid
-  const part = now ? Math.round((20 * (selection.from - now.pos)) / now.node.nodeSize) / 20 : 0
+  const at = now ? selection.from : -1
   useEffect(() => {
     const [el, view] = [here && box.current?.querySelector(`[data-block="${here}"]`), box.current]
     if (!el || !view || !vertical) return
-    const by = follow(el.getBoundingClientRect(), view.getBoundingClientRect(), part)
+    const by = follow(el.getBoundingClientRect(), view.getBoundingClientRect(), partOf(desk, here!, at))
     if (by) view.scrollLeft += by
-  }, [here, part, nodes, vertical, reach])
+  }, [here, at, nodes, vertical, reach])
   // 参照の題が変わったときだけ、組み直す。
   const stamp = useMemo(() => [...project.labels.values()].map((l) => `${l.label} ${l.title}`).join('\n'), [project.version])
   // 書いている段落のまわりから描き、残りは画面に出たあとで足す。
