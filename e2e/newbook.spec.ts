@@ -82,3 +82,29 @@ test('履歴を残さないことも選べる', async ({ app, page }) => {
   await expect(app.manuscript.locator('h1')).toContainText('第一章')
   expect(await kept()).toBe(false)
 })
+
+test('本を切り替えたあとに前の本が動いても、参照先が混ざらない', async ({ app, page }) => {
+  await expect(app.manuscript).toBeVisible()
+  await page.evaluate(() => Object.assign(window, { __old: window.__desk }))
+  await page.keyboard.press('Meta+Shift+n')
+  await page.getByLabel('書名').fill('夜の図書館')
+  await page.getByRole('radio', { name: /実用書/ }).click()
+  await page.getByRole('button', { name: '保存場所を選択…' }).click()
+  await expect(page.getByRole('button', { name: '本のフォルダを開く：夜の図書館' })).toBeVisible()
+  await app.manuscript.locator('h1').waitFor()
+  // 章の題にラベルを付けて、自分の章を参照する。
+  await page.evaluate(async () => {
+    const d = window.__desk!, path = d.path, b = d.project.backend
+    await d.save()
+    const text = (await b.readText(path))!
+    await b.writeText(path, text.replace(/^(# [^\n{]*?)\s*(?:\{[^}]*\})?\n/m, '$1 {#sec-own}\n') + '\n[@sec-own]を読む。\n', text)
+    await d.reload(path)
+  })
+  const ref = app.manuscript.locator('p', { hasText: 'を読む' })
+  await expect(ref).toContainText('章')
+  const good = await ref.innerText()
+  // 前の本に、遅れて知らせが届く（窓に戻ったときの読み直しなど）。
+  await page.evaluate(() => (window as never as { __old: NonNullable<Window['__desk']> }).__old.project.changed())
+  await page.waitForTimeout(200)
+  expect(await ref.innerText()).toBe(good)
+})

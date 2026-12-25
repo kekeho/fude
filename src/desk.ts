@@ -163,6 +163,8 @@ export class Desk {
     this.view.dispatch(this.state.tr.setSelection(TextSelection.create(this.state.doc, selection.to)))
   }
 
+  /** 参照先の一覧（`refs`）は、開いている本で共有する。閉じた本が書き換えないよう、知らせを止める。 */
+  private unsubscribe: () => void
   private constructor(readonly project: Project) {
     this.places = remember<Places>(`places:${project.info.path}`, { last: '', at: {} })
     this.spots = this.places.get().at
@@ -173,7 +175,7 @@ export class Desk {
       const col = this.columnOf(path)
       if (col) this.syncPins(col)
     }
-    project.subscribe(() => {
+    this.unsubscribe = project.subscribe(() => {
       if (project.dirty) this.schedule()
       refs.update({ labels: project.labels, bib: project.bib })
       this.changed()
@@ -1504,6 +1506,7 @@ export class Desk {
   }
 
   destroy() {
+    this.unsubscribe()
     this.remember()
     this.cover?.destroy()
     clearTimeout(this.timer)
