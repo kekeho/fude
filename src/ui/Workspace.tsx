@@ -1,3 +1,4 @@
+import { cmdKey } from '../platform/keys'
 import { TextSelection } from '@tiptap/pm/state'
 import { createPortal } from 'react-dom'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
@@ -706,7 +707,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
                   desk.activate(finding)
                   if (!pane && !zen) setPane('review')
                 }
-                const source = (e.metaKey || e.ctrlKey) && project.chapter(path).sidecar.evidence.find((x) => x.id === id('evidence'))
+                const source = cmdKey(e) && project.chapter(path).sidecar.evidence.find((x) => x.id === id('evidence'))
                 if (source) openEvidence(source)
               }}
               onMouseDownCapture={(e) => {

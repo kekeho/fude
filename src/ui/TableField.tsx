@@ -1,3 +1,4 @@
+import { cmdKey } from '../platform/keys'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { closeField, editField, setFieldValue } from '../editor/field'
 import { addCol, addRow, dropCol, dropRow, fromTabs, getCell, moveCol, moveRow, pour, setAlign, setCell, writeTable, type Align, type Table } from '../qmd/table'
@@ -160,7 +161,7 @@ export function TableField({ table, pos, cell, source }: { table: Table; pos: nu
               if (composing(e)) return
               const el = e.currentTarget
               const [a, b] = [el.selectionStart, el.selectionEnd]
-              if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) close()
+              if (e.key === 'Escape' || (e.key === 'Enter' && cmdKey(e))) close()
               else if (e.key === 'Tab') step(e.shiftKey ? -1 : 1)
               else if (e.key === 'Enter') row === last ? close() : go(row + 1, col)
               else if (e.key === 'ArrowUp' && row > 0) go(row - 1, col)

@@ -1,3 +1,4 @@
+import { cmdKey } from '../platform/keys'
 import type { Node } from '@tiptap/pm/model'
 import type { NodeViewConstructor } from '@tiptap/pm/view'
 import { isComment, divLabel, parseAttrs } from '../qmd/attrs'
@@ -64,7 +65,7 @@ const atom =
       // 表や図の説明の中の参照は、押したものへ移る。指の端末には ⌘ がないので、押すだけで移る。
       const inside = (e.target as HTMLElement).closest<HTMLElement>('[data-ref]')?.dataset.ref
       if (TOUCH && inside && refs.labels.has(inside)) return refs.go(inside)
-      if (e.metaKey || e.ctrlKey) {
+      if (cmdKey(e)) {
         const label = inside ?? (current.type.name === 'cite' ? parseCite(current.attrs.raw).items.find((i) => refs.labels.has(i.key))?.key : undefined)
         if (label) return refs.go(label)
       }

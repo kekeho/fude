@@ -1,3 +1,4 @@
+import { cmdKey } from '../platform/keys'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { closeField, editField, MAIN, setFieldValue, stripGloss } from '../editor/field'
 import { editing } from '../editor/extensions'
@@ -182,7 +183,7 @@ export function FieldPopover() {
             }}
             onKeyDown={(e) => {
               if (composing(e) || hints.key(e)) return
-              if (e.key === 'Escape' || (e.key === 'Enter' && (inline || e.metaKey || e.ctrlKey))) {
+              if (e.key === 'Escape' || (e.key === 'Enter' && (inline || cmdKey(e)))) {
                 e.preventDefault()
                 e.stopPropagation()
                 close()

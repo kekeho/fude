@@ -1,5 +1,6 @@
 /** 画面の言葉と、原稿の中の言葉。日本語の文がそのまま見出しで、英語は対訳表を引く。 */
 import { EN } from './en'
+import { APPLE } from './platform/keys'
 
 export type Lang = 'ja' | 'en'
 export type Vars = Record<string, string | number>
@@ -16,7 +17,6 @@ export const getBookLang = () => book
 /** 端末の言語から選ぶ。日本語でなければ英語。製品ページの試用版では、ページの言語に合わせる。 */
 export const systemLang = (): Lang => (globalThis as { __fudeLang?: Lang }).__fudeLang ?? ((typeof navigator === 'undefined' ? 'ja' : navigator.language).toLowerCase().startsWith('ja') ? 'ja' : 'en')
 
-const APPLE = typeof navigator === 'undefined' || !/Windows|Linux|Android/.test(navigator.userAgent)
 const PC: Record<string, string> = { '⌃': 'Ctrl', '⌥': 'Alt', '⇧': 'Shift', '⌘': 'Ctrl' }
 /** キーの書き方。Windows と Linux では「⇧⌘M」を「Ctrl+Shift+M」にする。 */
 export const keys = (text: string, apple = APPLE) =>
