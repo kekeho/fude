@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import './app'
 
 /** 長い章。遠い段落は、近づくまで組まない（`src/editor/near.ts`）。 */
@@ -18,4 +18,71 @@ test('検索の色は、遠い段落には付けず、近づいたら付ける',
   expect(first).not.toContain(199)
   await page.evaluate(() => { const s = document.querySelector('.sheet')!; s.scrollTop = s.scrollHeight })
   await expect.poll(colored).toContain(199)
+})
+
+const open = async (page: Page, files: Record<string, string>) => {
+  await page.addInitScript((files) => (window.__fudeBook = { name: '長い本', files }), files)
+  await page.goto('/')
+  await page.waitForFunction(() => window.__desk)
+  await page.evaluate(() => document.fonts.ready.then(() => {}))
+}
+const MATH = `# 長い章\n\n${Array.from({ length: 120 }, (_, i) => `第${i}段落．${'続きの文が入る．'.repeat(8)}\n\n$$\nx_{${i}} = 1\n$$`).join('\n\n')}\n`
+
+test('遠い数式を選んだまま近づけても、選んだ印が残る', async ({ page }) => {
+  await open(page, { 'a.qmd': MATH })
+  const selected = await page.evaluate(async () => {
+    const d = window.__desk!
+    const math = d.state.doc.children.filter((n) => n.type.name === 'mathBlock').at(-5)!
+    const dom = d.blockElement(math.attrs.bid)!
+    const late = dom.classList.contains('is-late')
+    d.reveal(d.path, { block: math.attrs.bid, quote: null })
+    // 滑らかに送り終わって、組まれるまで待つ。
+    for (let i = 0; i < 100 && dom.classList.contains('is-late'); i++) await new Promise((r) => setTimeout(r, 50))
+    return { late, now: dom.classList.contains('is-late'), selected: dom.classList.contains('is-selected') }
+  })
+  expect(selected).toEqual({ late: true, now: false, selected: true })
+})
+
+test('窓を縦に広げると、送らなくても、見えた数式が組まれる', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 300 })
+  await open(page, { 'a.qmd': MATH })
+  await page.waitForTimeout(300)
+  await page.setViewportSize({ width: 1200, height: 1400 })
+  await expect
+    .poll(() => page.evaluate(() => [...document.querySelectorAll('.manuscript .is-late')].filter((e) => e.getBoundingClientRect().top < innerHeight).length))
+    .toBe(0)
+})
+
+const YML = (lang: string) => `project:\n  type: book\nlang: ${lang}\nbook:\n  title: 本\n  chapters:\n    - a.qmd\n    - b.qmd\n`
+const BOTH = { '_quarto.yml': YML('ja'), 'a.qmd': LONG, 'b.qmd': LONG, 'en/_quarto.yml': YML('en'), 'en/a.qmd': LONG, 'en/b.qmd': LONG }
+
+test('章の途中で対訳を開くと、原稿に焦点がなくても、右も同じ段落まで送る', async ({ page }) => {
+  await open(page, BOTH)
+  await page.evaluate(() => {
+    const sheet = document.querySelector('.sheet')!
+    sheet.scrollTop = sheet.scrollHeight / 2
+    ;(document.activeElement as HTMLElement | null)?.blur()
+  })
+  await page.waitForTimeout(300)
+  await page.keyboard.press('Meta+Alt+t')
+  await expect.poll(() => page.evaluate(() => document.querySelector('.twin-sheet')?.scrollTop ?? 0)).toBeGreaterThan(1000)
+})
+
+test('右の章が画面に出る前に保存しても、その章の記法が変わることを知らせる', async ({ page }) => {
+  await open(page, BOTH)
+  await page.keyboard.press('Meta+Alt+t')
+  await expect(page.locator('.twin-pane .manuscript > p').first()).toBeVisible()
+  const status = await page.evaluate(async () => {
+    const d = window.__desk!
+    const real = d.project.faithful.bind(d.project)
+    d.project.faithful = (path) => path !== 'en/b.qmd' && real(path)
+    d.show('b.qmd')
+    const waiting = !!d.arriving
+    const saving = d.save()
+    // 保存が先に終わるように、右の章が来るのを止めておく。
+    d.arriving?.()
+    await saving
+    return { waiting, unfaithful: d.status.unfaithful }
+  })
+  expect(status).toEqual({ waiting: true, unfaithful: true })
 })

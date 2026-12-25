@@ -349,6 +349,8 @@ function useAligned(desk: Desk, p: Pair | null) {
   const pair = useRef(p)
   pair.current = p
   const { main, twin } = desk
+  // 対応は、左右の本文より遅れて分かる。分かったときに、もう一度合わせる。
+  const paired = !!p
   useEffect(() => {
     if (!twin) return
     const cols = [main, twin]
@@ -385,7 +387,7 @@ function useAligned(desk: Desk, p: Pair | null) {
     })
     const start = requestAnimationFrame(() => follow())
     return () => (offs.forEach((f) => f()), stop(), cancelAnimationFrame(frame), cancelAnimationFrame(start))
-  }, [desk, main, twin, main.path, twin?.path])
+  }, [desk, main, twin, main.path, twin?.path, paired])
 }
 
 /**

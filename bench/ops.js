@@ -2,10 +2,14 @@
 ;(async () => {
   const d = window.__desk, p = d.project, out = {}, wait = (ms) => new Promise((r) => setTimeout(r, ms))
   const painted = () => new Promise((r) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0) }))
-  const until = async (ok) => { const t = performance.now(); do await painted(); while (!ok() && performance.now() - t < 4000) }
-  const key = (k, o = {}) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, code: o.code ?? '', metaKey: true, bubbles: true, cancelable: true, ...o }))
+  // 4秒待っても出なければ false。
+  const until = async (ok) => { const t = performance.now(); do await painted(); while (!ok() && performance.now() - t < 4000); return !!ok() }
+  // ショートカットは、アプリと同じ決め方（src/platform/keys.ts）で、Mac は ⌘、ほかは Ctrl。
+  const apple = !/Windows|Linux|Android/.test(navigator.userAgent), cmd = { [apple ? 'metaKey' : 'ctrlKey']: true }
+  const median = (a) => (a.includes(null) ? null : Math.round(a.sort((x, y) => x - y)[a.length >> 1]))
+  const key = (k, o = {}) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, code: o.code ?? '', ...cmd, bubbles: true, cancelable: true, ...o }))
   const $ = (s) => document.querySelector(s), chap = p.book.filter((x) => x.includes('chapters/'))
-  const op = async (name, f, ok = () => true, back, n = 3) => { const a = []; for (let i = 0; i < n; i++) { await wait(500); const t = performance.now(); f(i); await until(() => ok(i)); a.push(performance.now() - t); if (back) { await wait(250); back(i) } } out[name] = Math.round(a.sort((x, y) => x - y)[a.length >> 1]) }
+  const op = async (name, f, ok = () => true, back, n = 3) => { const a = []; for (let i = 0; i < n; i++) { await wait(500); const t = performance.now(); f(i); a.push((await until(() => ok(i))) ? performance.now() - t : null); if (back) { await wait(250); back(i) } } out[name] = median(a) }
   const mid = () => { let at = 0; const size = d.state.doc.content.size; d.state.doc.forEach((n, pos) => { if (!at && pos > size / 2 && n.type.name === 'paragraph') at = pos + 20 }); d.view.focus(); d.view.dispatch(d.state.tr.setSelection(d.state.selection.constructor.near(d.state.doc.resolve(at))).scrollIntoView()) }
   await op('章の切り替え（初めて）', (i) => d.show(chap[i + 1]))
   await op('章の切り替え（2度目）', (i) => d.show(chap[1 + (i % 2)]))
@@ -30,9 +34,9 @@
       let next = frame()
       d.show(left)
       while (at.includes(0) && performance.now() - t < 4000) { const seen = await next; const now = performance.now() - t; seen.forEach((ok, i) => { if (ok && !at[i] && (!i || at[i - 1])) at[i] = now }); next = frame() }
-      at.forEach((ms, i) => steps[i].push(ms || 4000))
+      at.forEach((ms, i) => steps[i].push(ms || null))
     }
-    ;['対訳のまま章を切り替え: 左の章', '　右の章が出るまで', '　対応の印が付くまで'].forEach((name, i) => { out[name] = Math.round(steps[i].sort((x, y) => x - y)[2]) })
+    ;['対訳のまま章を切り替え: 左の章', '　右の章が出るまで', '　対応の印が付くまで'].forEach((name, i) => { out[name] = median(steps[i]) })
     key('t', { altKey: true, code: 'KeyT' }); await wait(600)
   }
   await op('サイドバーを隠す', () => key('\\'), () => true, () => key('\\'))
@@ -41,11 +45,13 @@
   await op('見出しやメモを探す欄', () => key('p'), () => true)
   { const box = $('.side .find input'); if (box) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set, put = (v) => (set.call(box, v), box.dispatchEvent(new Event('input', { bubbles: true }))); await op('見出しやメモを探す', (i) => put(['時刻', '合意', '順序'][i])); put('') } }
   d.focus()
-  await op('章の中を検索（欄を開く）', () => key('f'), () => true); { const box = document.activeElement; if (box?.tagName === 'INPUT') { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set, put = (v) => (set.call(box, v), box.dispatchEvent(new Event('input', { bubbles: true }))); await op('章の中を検索', (i) => put(['時刻', '合意', '順序'][i])); key('f', { shiftKey: true }); await wait(500); await op('本全体を検索', (i) => put(['合', '時', '順'][i])); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) } }
+  const shut = () => $('.finder input')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await op('章の中を検索（欄を開く）', () => key('f'), () => $('.finder'), shut)
+  key('f'); await wait(400); { const box = document.activeElement; if (box?.tagName === 'INPUT') { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set, put = (v) => (set.call(box, v), box.dispatchEvent(new Event('input', { bubbles: true }))); await op('章の中を検索', (i) => put(['時刻', '合意', '順序'][i])); key('f', { shiftKey: true }); await wait(500); await op('本全体を検索', (i) => put(['合', '時', '順'][i])); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) } }
   await wait(300); mid()
   await op('Enter で段落を分ける', () => d.editor.commands.splitBlock(), () => true, () => d.undo())
   await op('太字にする', () => { const { from } = d.state.selection; d.editor.chain().setTextSelection({ from, to: from + 8 }).toggleMark('bold').run() }, () => true, () => d.undo())
-  await op('段落を下へ移動', () => key('ArrowDown', { ctrlKey: true }), () => true, () => d.undo())
+  await op('段落を下へ移動', () => key('ArrowDown', apple ? { ctrlKey: true } : { altKey: true }), () => true, () => d.undo())
   await op('メモを付ける', () => key('m', { shiftKey: true }), () => $('.margin textarea, .note-field, textarea'), () => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
   await op('段落の過去の表現', () => key('h', { shiftKey: true }), () => $('.side-pane .pane'), () => key('4'))
   await op('文字の大きさを変える', async (i) => { document.documentElement.style.setProperty('--size', `${18 + i}px`) })

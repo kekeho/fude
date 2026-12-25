@@ -62,16 +62,17 @@ export function twinOf(desk: ReturnType<typeof useDesk>, path: string): string |
   return twin
 }
 
-/** 縦書きは組むのに時間がかかる。打っているあいだは待ち、手が止まってから合わせる。 */
+/** 縦書きは組むのに時間がかかる。打っているあいだは待ち、手が止まってから合わせる。`key`（章）が替わったら、待たない。 */
 const REST = 250
-function useRested<T>(value: T, ms: number): T {
-  const [rested, setRested] = useState(value)
+function useRested<T>(value: T, key: string, ms: number): T {
+  const [rested, setRested] = useState({ key, value })
+  if (rested.key !== key) setRested({ key, value })
   useEffect(() => {
-    if (!ms) return setRested(() => value)
-    const timer = setTimeout(() => setRested(() => value), ms)
+    if (!ms) return setRested({ key, value })
+    const timer = setTimeout(() => setRested({ key, value }), ms)
     return () => clearTimeout(timer)
-  }, [value, ms])
-  return ms ? rested : value
+  }, [value, key, ms])
+  return ms && rested.key === key ? rested.value : value
 }
 
 /** 書いている章の横に、別の章を読むだけの形で出す。 */
@@ -89,7 +90,7 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
     last.current = desk.path
   }, [desk.path])
   // 打つたびに組み直すと重いので、手が空いたときに合わせる。
-  const doc = useDeferredValue(useRested(chapter?.doc, vertical && path === desk.path ? REST : 0))
+  const doc = useDeferredValue(useRested(chapter?.doc, path, vertical && path === desk.path ? REST : 0))
   const nodes = useMemo(() => {
     const out: Node[] = []
     doc?.forEach((n) => void (n.type.name !== 'frontmatter' && (n.type.name !== 'paragraph' || n.content.size) && out.push(n)))
@@ -107,7 +108,7 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
     if (!el || !view || !vertical) return
     const [a, b] = [el.getBoundingClientRect(), view.getBoundingClientRect()]
     if (a.left < b.left + 24 || a.right > b.right) view.scrollLeft += a.left < b.left + 24 ? a.left - b.left - b.width / 3 : a.right - b.right + b.width / 3
-  }, [here, nodes, vertical])
+  }, [here, nodes, vertical, reach])
   // 参照の題が変わったときだけ、組み直す。
   const stamp = useMemo(() => [...project.labels.values()].map((l) => `${l.label} ${l.title}`).join('\n'), [project.version])
   // 書いている段落のまわりから描き、残りは画面に出たあとで足す。

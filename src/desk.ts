@@ -377,6 +377,11 @@ export class Desk {
       if (this.twin === twin && !twin.path && main.path === path) this.load(twin, peer)
     })
   }
+  /** 並べている章。右の章がまだ画面に出ていなくても、数に入れる。 */
+  private get facing(): string[] {
+    const coming = this.arriving && this.project.counterpart(this.main.path, this.twinFolder)
+    return [...this.columns.map((c) => c.path), ...(coming ? [coming] : [])]
+  }
   /** 右の列に、これから章が来るところか。 */
   arriving: (() => void) | null = null
   /** 待っている章があれば、いま出す。列そのものを替える前に呼ぶ。 */
@@ -617,6 +622,7 @@ export class Desk {
     this.putAway(twin)
     this.on = main
     this.twin = null
+    twin.near.destroy()
     twin.editor.destroy()
     twin.host.remove()
     this.attune()
@@ -1496,7 +1502,7 @@ export class Desk {
       const conflicts = await this.project.saveAll()
       if (conflicts.length) this.status = { kind: 'conflict', message: conflicts[0] }
       else if (this.project.dirty) this.schedule()
-      else if (!this.columns.every((c) => this.project.faithful(c.path))) this.status = { kind: 'error', unfaithful: true, message: t('保存すると記法が変わる段落があります。原稿の差分を確認してください') }
+      else if (!this.facing.every((path) => this.project.faithful(path))) this.status = { kind: 'error', unfaithful: true, message: t('保存すると記法が変わる段落があります。原稿の差分を確認してください') }
       else this.status = { kind: 'saved', message: '' }
       if (!conflicts.length) void this.readyGloss()
     } catch (e) {
@@ -1552,8 +1558,6 @@ export class Desk {
     this.cover?.destroy()
     clearTimeout(this.timer)
     for (const type of ['mouseup', 'dragend', 'drop', 'blur']) window.removeEventListener(type, this.release)
-    this.twin?.editor.destroy()
-    this.main.editor.destroy()
-    for (const col of this.columns) col.near.destroy()
+    for (const col of this.twin ? [this.twin, this.main] : [this.main]) (col.near.destroy(), col.editor.destroy())
   }
 }

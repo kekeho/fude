@@ -51,7 +51,10 @@ const atom =
       const now = field.getState(view.state)
       kept.editing = !!now && now.pos === getPos()
       if (kept.editing) closed.add(settle)
+      // 近づいてから組むときは、もう選ばれていることがある。
+      const selected = dom.classList.contains('is-selected')
       dom.className = className
+      dom.classList.toggle('is-selected', selected)
       dom.replaceChildren()
       refs.within(view, () => draw(dom, current, kept))
     }

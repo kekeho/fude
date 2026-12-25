@@ -2,15 +2,16 @@
 // Mac のアプリと同じ WebKit で測るとき: BROWSER=webkit（CPU の内訳は出ない）。
 // CPU の時間は、1文字あたりにブラウザの主な処理が使った時間（描画の準備まで）。
 import { readFileSync, writeFileSync } from 'node:fs'
-import http from 'node:http'
 import { chromium, webkit } from '@playwright/test'
 import { makeBook } from './book.mjs'
+import { mark, serve, shown } from './serve.mjs'
 // 一部だけを測るとき: --only 対訳,縦書き
-const DIST = process.env.DIST ?? new URL('../dist/', import.meta.url).pathname, args = process.argv.slice(2), prof = args.includes('--profile') ? args[args.indexOf('--profile') + 1] : null
+const args = process.argv.slice(2), prof = args.includes('--profile') ? args[args.indexOf('--profile') + 1] : null
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null, want = (n) => !only || only.includes(n)
-const T = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', wasm: 'application/wasm', woff2: 'font/woff2' }
-const server = http.createServer((q, r) => { const f = DIST + (q.url === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0]).slice(1)); try { const b = readFileSync(f); r.writeHead(200, { 'content-type': T[f.split('.').pop()] ?? 'application/octet-stream' }); r.end(b) } catch { r.writeHead(404); r.end() } }).listen(0)
-const browser = await (process.env.BROWSER === 'webkit' ? webkit : chromium).launch(), url = `http://localhost:${server.address().port}/`, rows = {}
+const server = await serve()
+const browser = await (process.env.BROWSER === 'webkit' ? webkit : chromium).launch(), url = server.url, rows = {}
+// アプリと同じ決め方（src/platform/keys.ts）の修飾キー。
+let CMD = 'Meta'
 async function open(book) {
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ja-JP' })).newPage()
   page.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 300)))
@@ -18,6 +19,7 @@ async function open(book) {
   const cdp = process.env.BROWSER === 'webkit' ? null : await page.context().newCDPSession(page); await cdp?.send('Performance.enable')
   const cpu = async () => cdp && Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value * 1000]))
   await page.goto(url); await page.waitForFunction(() => window.__desk && document.querySelector('.manuscript'), null, { timeout: 120_000, polling: 20 })
+  CMD = await page.evaluate(() => (/Windows|Linux|Android/.test(navigator.userAgent) ? 'Control' : 'Meta'))
   return { page, cdp, cpu, ready: await page.evaluate(() => performance.now()) }
 }
 const profile = async (cdp, name, f) => { if (prof !== name) return f(); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start'); const x = await f(); const { profile } = await cdp.send('Profiler.stop'); report(profile); return x }
@@ -54,19 +56,19 @@ const book = makeBook()
 const book = makeBook()
 if (prof === 'open') { const page = await (await browser.newContext({ locale: 'ja-JP' })).newPage(); await page.addInitScript((b) => { window.__fudeBook = b }, book); const cdp = await page.context().newCDPSession(page); await profile(cdp, 'open', async () => { await page.goto(url); await page.waitForFunction(() => window.__desk) }) }
 // すべての操作。言語版のある本で測る。
-if (want('操作')) { const k = await open(makeBook({ edition: true })); await k.page.waitForTimeout(800); const x = await profile(k.cdp, '操作', () => k.page.evaluate(readFileSync(new URL('./ops.js', import.meta.url), 'utf8'))); for (const [n, ms] of Object.entries(x)) rows[`${ms > 100 ? '✗' : ms > 50 ? '△' : '○'} ${n}`] = ms; await k.page.context().close() }
-const PANES = [['資料', 'Meta+1'], ['論理関係', 'Meta+2'], ['校正', 'Meta+3'], ['履歴', 'Meta+4'], ['別の章', 'Meta+5'], ['縦書き', 'Meta+Alt+5'], ['設計表', 'Meta+Alt+p']]
+if (want('操作')) { const k = await open(makeBook({ edition: true })); await k.page.waitForTimeout(800); const x = await profile(k.cdp, '操作', () => k.page.evaluate(readFileSync(new URL('./ops.js', import.meta.url), 'utf8'))); for (const [n, ms] of Object.entries(x)) rows[`${mark(ms)} ${n}`] = shown(ms); await k.page.context().close() }
+const PANES = [['資料', '1'], ['論理関係', '2'], ['校正', '3'], ['履歴', '4'], ['別の章', '5'], ['縦書き', 'Alt+5'], ['設計表', 'Alt+p']]
 if (!only || only.some((n) => !['起動', '対訳', '操作'].includes(n))) {
 const k = await open(book); await k.page.waitForTimeout(800)
 if (want('page')) Object.assign(rows, await profile(k.cdp, 'page', () => k.page.evaluate(readFileSync(new URL('./page.js', import.meta.url), 'utf8'))))
 else await k.page.evaluate(() => window.__desk.show('chapters/c5.qmd'))
 // 本物のキー入力。パネルごとに、1文字あたりの CPU の時間を測る。
 if (want('原稿だけ')) await type(k.page, k.cpu, k.cdp, '原稿だけ')
-for (const [name, key] of PANES) if (want(name)) { await k.page.keyboard.press(key); await k.page.waitForTimeout(700); await type(k.page, k.cpu, k.cdp, name); await k.page.keyboard.press(key); await k.page.waitForTimeout(200) }
-if (want('検索')) { await k.page.keyboard.press('Meta+Shift+f'); await k.page.waitForTimeout(400); const a = await k.cpu(); await k.page.keyboard.type('時刻'); await k.page.waitForTimeout(1500); if (a) rows['本全体を検索（CPU）'] = ((await k.cpu()).TaskDuration - a.TaskDuration).toFixed(0); await k.page.keyboard.press('Escape') }
+for (const [name, key] of PANES) if (want(name)) { await k.page.keyboard.press(`${CMD}+${key}`); await k.page.waitForTimeout(700); await type(k.page, k.cpu, k.cdp, name); await k.page.keyboard.press(`${CMD}+${key}`); await k.page.waitForTimeout(200) }
+if (want('検索')) { await k.page.keyboard.press(`${CMD}+Shift+f`); await k.page.waitForTimeout(400); const a = await k.cpu(); await k.page.keyboard.type('時刻'); await k.page.waitForTimeout(1500); if (a) rows['本全体を検索（CPU）'] = ((await k.cpu()).TaskDuration - a.TaskDuration).toFixed(0); await k.page.keyboard.press('Escape') }
 if (want('休み')) { const a = await k.cpu(); await k.page.waitForTimeout(12_000); if (a) rows['何もしない12秒（CPU）'] = ((await k.cpu()).TaskDuration - a.TaskDuration).toFixed(0) }
 rows['メモリ（JS、MB）'] = await k.page.evaluate(() => Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576)); await k.page.context().close()
 }
-if (want('対訳')) { const k = await open(makeBook({ edition: true })); await k.page.evaluate(() => window.__desk.show('chapters/c5.qmd')); const t = Date.now(); await profile(k.cdp, '対訳を開く', async () => { await k.page.keyboard.press('Meta+Alt+t'); await k.page.waitForSelector('.twin-pane .manuscript') }); rows['対訳を開く'] = Date.now() - t; await k.page.waitForTimeout(1500); await type(k.page, k.cpu, k.cdp, '対訳') }
+if (want('対訳')) { const k = await open(makeBook({ edition: true })); await k.page.evaluate(() => window.__desk.show('chapters/c5.qmd')); const t = Date.now(); await profile(k.cdp, '対訳を開く', async () => { await k.page.keyboard.press(`${CMD}+Alt+t`); await k.page.waitForSelector('.twin-pane .manuscript') }); rows['対訳を開く'] = Date.now() - t; await k.page.waitForTimeout(1500); await type(k.page, k.cpu, k.cdp, '対訳') }
 console.log(Object.entries(rows).map(([a, b]) => `${a}\t${b}`).join('\n')); if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(rows, null, 1))
 await browser.close(); server.close()

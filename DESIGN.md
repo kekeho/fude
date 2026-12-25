@@ -246,7 +246,7 @@ A development build (`npx tauri build --debug --bundles app`) can be tested insi
 
 ## Performance
 
-`bench/` measures a book of 600,000 characters in the same build that is shipped. Run `npm run build`, then `node bench/run.mjs`. The Bench workflow compares a branch with `main` in WebKit, the engine of the Mac app, because its results differ from Chromium's.
+`bench/` measures a book of 600,000 characters in the same build that is shipped. Install the browser once with `npx playwright install chromium`, run `npm run build`, then `node bench/run.mjs`. On a Mac, `node bench/webview.mjs` measures in the same WebKit view as the app. The Bench workflow compares a branch with `main` in WebKit, the engine of the Mac app, because its results differ from Chromium's.
 
 - Nothing that is done for each keystroke may look at the whole book. Counts for the whole book are made when a menu opens.
 - A ProseMirror node that hasn't been edited stays the same object, so results are cached per node in a `WeakMap`.

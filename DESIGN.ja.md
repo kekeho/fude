@@ -341,7 +341,7 @@ HTML のコメントだけのブロック（`<!-- src:… -->` など、ほか�
 
 ## 速さ
 
-`bench/` で、60万字の本を、配布版と同じ組み方で測る。`npm run build` のあとに `node bench/run.mjs`。Bench のワークフローは、枝を `main` と比べる。Mac のアプリと同じ WebKit で測るのは、Chromium とは結果が違うため。
+`bench/` で、60万字の本を、配布版と同じ組み方で測る。はじめに一度 `npx playwright install chromium` を実行し、`npm run build` のあとに `node bench/run.mjs`。Mac では、`node bench/webview.mjs` で、アプリと同じ WebKit の画面でも測れる。Bench のワークフローは、枝を `main` と比べる。Mac のアプリと同じ WebKit で測るのは、Chromium とは結果が違うため。
 
 - 1文字ごとの処理で、本全体を見ない。本全体の数は、メニューを開いたときに数える。
 - 書き換えていない ProseMirror のノードは、同じ物のまま残る。ノードごとの結果は `WeakMap` に覚えておく。

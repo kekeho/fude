@@ -97,7 +97,7 @@ export class Near {
   update = () => {
     const before = this.far.size
     this.bring()
-    if (this.far.size !== before) this.colors.forEach((draw) => draw())
+    if (this.far.size !== before) this.released.forEach((f) => f())
   }
   private bring() {
     cancelAnimationFrame(this.frame)
@@ -105,8 +105,11 @@ export class Near {
     const sheet = this.view.dom.closest<HTMLElement>('.sheet')
     if (sheet !== this.sheet) {
       this.sheet?.removeEventListener('scroll', this.soon)
+      this.resized.disconnect()
       this.sheet = sheet
       sheet?.addEventListener('scroll', this.soon, { passive: true })
+      // 窓を広げると、送らなくても遠い段落が見えてくる。
+      if (sheet) this.resized.observe(sheet)
     }
     if (!sheet || !this.far.size) return
     const box = sheet.getBoundingClientRect()
@@ -143,6 +146,7 @@ export class Near {
   soon = () => {
     this.frame ||= requestAnimationFrame(this.update)
   }
+  private readonly resized = new ResizeObserver(() => this.soon())
   isFar = (dom: HTMLElement) => this.far.has(dom)
   /** 文書の `pos` のある段落が、まだ組まれていないか。 */
   isFarAt(pos: number): boolean {
@@ -157,12 +161,19 @@ export class Near {
    */
   color(draw: () => void): () => void {
     draw()
-    this.colors.add(draw)
-    return () => void this.colors.delete(draw)
+    return this.onRelease(draw)
   }
-  private colors = new Set<() => void>()
+  /** 遠い段落を組んだら呼ぶ。返す関数でやめる。 */
+  onRelease(f: () => void): () => void {
+    this.released.add(f)
+    return () => void this.released.delete(f)
+  }
+  private released = new Set<() => void>()
   destroy() {
     cancelAnimationFrame(this.frame)
     this.sheet?.removeEventListener('scroll', this.soon)
+    this.resized.disconnect()
+    this.sheet = null
+    this.released.clear()
   }
 }

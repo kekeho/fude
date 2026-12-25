@@ -1,5 +1,5 @@
 import { cmdKey } from '../platform/keys'
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DRAFT_NAMES } from '../book'
 import type { Desk } from '../desk'
 import { annotations } from '../editor/annotations'
@@ -84,6 +84,10 @@ export function Margin({ openEvidence, nowOnly, done }: { openEvidence: (e: Evid
   const [spots, setSpots] = useState<Record<string, Spot>>({})
   const [editing, setEditing] = useState<string | null>(null)
   useResize(desk.host)
+  // 遠い段落を組むと、結んだ文の高さが分かる。段落の高さが変わらなくても、置き直す。
+  const { near } = desk.on
+  const [, again] = useState(0)
+  useEffect(() => near.onRelease(() => again((n) => n + 1)), [near])
 
   const cards = cardsOf(desk)
   const shown = cards.filter((c) => !nowOnly || (c.now && c.note))
