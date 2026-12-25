@@ -51,11 +51,11 @@ export const REF_KINDS: Record<string, string> = {
   eq: '式',
   sec: '節',
   lst: 'コード|番号付き',
-  nte: '補足',
+  nte: 'ノート',
   tip: 'ヒント',
-  wrn: '注意',
+  wrn: '警告',
   imp: '重要',
-  cau: '警告',
+  cau: '注意',
 }
 
 /** 定理のように、ラベルの接頭辞だけで種類が決まる囲み。 */
@@ -82,11 +82,12 @@ const DIV_CLASSES: Record<string, string> = {
   proof: '証明',
   remark: '注意|所見',
   solution: '解答',
-  'callout-note': '補足',
+  // `callout-*` の名前は、Quarto が題のない囲みに印刷するものに合わせる。
+  'callout-note': 'ノート',
   'callout-tip': 'ヒント',
-  'callout-warning': '注意',
+  'callout-warning': '警告',
   'callout-important': '重要',
-  'callout-caution': '警告',
+  'callout-caution': '注意',
 }
 
 export const refKind = (key: string): string | null => {
@@ -144,7 +145,7 @@ export function retype(raw: string, key: string, taken: (label: string) => boole
   else if (name !== null) label = `${CLASSED[key] ?? key}-${name}`
   if (label && label !== id && !label.endsWith('-')) for (let n = 2, base = label; taken(label); n++) label = `${base}-${n}`
 
-  // 題は、補足などでは title、定理や証明では name に書く。
+  // 題は、ノートなどでは title、定理や証明では name に書く。
   const [from, to] = key.startsWith('callout-') ? ['name', 'title'] : ['title', 'name']
   const rest = (body.match(/[\w:-]+=(?:"[^"]*"|'[^']*'|\S+)|\S+/g) ?? [])
     .filter((x) => x !== `#${id}` && !(x.startsWith('.') && x.slice(1) in CLASSED))

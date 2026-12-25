@@ -28,6 +28,7 @@ export const EN: Record<string, Entry> = {
   解答: 'Solution',
   '注意|所見': 'Remark',
   補足: 'Note',
+  ノート: 'Note',
   ヒント: 'Tip',
   注意: 'Caution',
   重要: 'Important',
