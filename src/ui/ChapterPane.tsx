@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Node } from '@tiptap/pm/model'
 import { DRAFT_NAMES } from '../book'
 import { nodeHtml, qmdHtml } from '../editor/render'
@@ -60,6 +60,18 @@ export function twinOf(desk: ReturnType<typeof useDesk>, path: string): string |
   return twin
 }
 
+/** 縦書きは組むのに時間がかかる。打っているあいだは待ち、手が止まってから合わせる。 */
+const REST = 250
+function useRested<T>(value: T, ms: number): T {
+  const [rested, setRested] = useState(value)
+  useEffect(() => {
+    if (!ms) return setRested(() => value)
+    const timer = setTimeout(() => setRested(() => value), ms)
+    return () => clearTimeout(timer)
+  }, [value, ms])
+  return ms ? rested : value
+}
+
 /** 書いている章の横に、別の章を読むだけの形で出す。 */
 export function ChapterPane({ path, set }: { path: string; set: (path: string) => void }) {
   const desk = useDesk()
@@ -75,7 +87,7 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
     last.current = desk.path
   }, [desk.path])
   // 打つたびに組み直すと重いので、手が空いたときに合わせる。
-  const doc = useDeferredValue(chapter?.doc)
+  const doc = useDeferredValue(useRested(chapter?.doc, vertical && path === desk.path ? REST : 0))
   const nodes = useMemo(() => {
     const out: Node[] = []
     doc?.forEach((n) => void (n.type.name !== 'frontmatter' && (n.type.name !== 'paragraph' || n.content.size) && out.push(n)))

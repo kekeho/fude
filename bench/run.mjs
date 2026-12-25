@@ -65,6 +65,6 @@ if (want('検索')) { await k.page.keyboard.press('Meta+Shift+f'); await k.page.
 if (want('休み')) { const a = await k.cpu(); await k.page.waitForTimeout(12_000); if (a) rows['何もしない12秒（CPU）'] = ((await k.cpu()).TaskDuration - a.TaskDuration).toFixed(0) }
 rows['メモリ（JS、MB）'] = await k.page.evaluate(() => Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576)); await k.page.context().close()
 }
-if (want('対訳')) { const k = await open(makeBook({ edition: true })); await k.page.evaluate(() => window.__desk.show('chapters/c5.qmd')); const t = Date.now(); await k.page.keyboard.press('Meta+Alt+t'); await k.page.waitForSelector('.twin-pane .manuscript'); rows['対訳を開く'] = Date.now() - t; await k.page.waitForTimeout(1500); await type(k.page, k.cpu, k.cdp, '対訳') }
+if (want('対訳')) { const k = await open(makeBook({ edition: true })); await k.page.evaluate(() => window.__desk.show('chapters/c5.qmd')); const t = Date.now(); await profile(k.cdp, '対訳を開く', async () => { await k.page.keyboard.press('Meta+Alt+t'); await k.page.waitForSelector('.twin-pane .manuscript') }); rows['対訳を開く'] = Date.now() - t; await k.page.waitForTimeout(1500); await type(k.page, k.cpu, k.cdp, '対訳') }
 console.log(Object.entries(rows).map(([a, b]) => `${a}\t${b}`).join('\n')); if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(rows, null, 1))
 await browser.close(); server.close()
