@@ -1,0 +1,40 @@
+name: Shots
+on:
+  push:
+    branches: [tate-shots]
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx playwright install chromium webkit
+      - run: npx vitest run tests/zz-book.test.ts tests/tate.test.ts
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with: { version: 1.11.10, tinytex: true }
+      - name: book
+        continue-on-error: true
+        run: |
+          mkdir -p out
+          cd tmpbook
+          quarto render --to epub > ../out/epub.log 2>&1 || true
+          quarto render --to pdf > ../out/pdf.log 2>&1 || true
+          cp _book/*.pdf ../out/book.pdf || true
+          mkdir -p ../epub && cd ../epub && unzip -q ../tmpbook/_book/*.epub
+      - name: shots
+        run: |
+          git worktree add ../before origin/main
+          ln -s "$PWD/node_modules" ../before/node_modules
+          node shots/shot.mjs "$PWD/../before" before
+          export EPUB="$(grep -rl 8.6 epub --include=*.xhtml | head -1)"
+          EPUB="${EPUB:+$PWD/$EPUB}" node shots/shot.mjs "$PWD" after
+      - if: always()
+        run: |
+          git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git checkout --orphan tate-shots-out && git rm -rfq --cached . && git add -f out && git commit -qm shots && git push -f origin tate-shots-out
