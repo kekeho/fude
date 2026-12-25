@@ -5,6 +5,7 @@ import { unask } from '../editor/ask'
 import { useDesk, useKey } from './hooks'
 import { Icon } from './icons'
 import { tall, TOUCH } from '../platform/screen'
+import { APPLE } from '../platform/keys'
 import { t, keys } from '../i18n'
 
 interface Option {
@@ -80,8 +81,13 @@ export function SuggestMenu({ note, addReference }: { note: () => void; addRefer
   }, [trigger])
 
   useKey((e) => {
-    if (!open || e.metaKey || e.ctrlKey || (on < 0 && (e.key === 'Enter' || e.key === 'Tab'))) return
-    if (e.key === 'ArrowDown') setOn((on + 1) % options.length)
+    if (!open || e.metaKey) return
+    const emacs = APPLE && e.ctrlKey && !e.altKey && !e.shiftKey
+    const key = e.key.toLowerCase()
+    if (emacs && key === 'n') setOn((on + 1) % options.length)
+    else if (emacs && key === 'p') setOn((Math.max(on, 0) - 1 + options.length) % options.length)
+    else if (e.ctrlKey || (on < 0 && (e.key === 'Enter' || e.key === 'Tab'))) return
+    else if (e.key === 'ArrowDown') setOn((on + 1) % options.length)
     else if (e.key === 'ArrowUp') setOn((Math.max(on, 0) - 1 + options.length) % options.length)
     else if (e.key === 'Enter' || e.key === 'Tab') options[on]?.run()
     else if (e.key === 'Escape') (setClosed(id), unask(view))
