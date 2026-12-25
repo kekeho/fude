@@ -532,6 +532,7 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 .is-vertical .is-h2 { margin: 0 1.5em 0 0.8em; }
 .is-vertical .is-now { box-shadow: 0 -3px 0 -1px var(--accent); }
 .is-vertical .plan-note { display: none; }
+.is-vertical .katex:not(:has(.tcy)) { margin-inline: 0.15em; }
 .plan-note { margin: -4px 6px 12px; padding: 8px 12px; border-radius: 8px; background: var(--fill); color: var(--ink-2); font-size: calc(13px * var(--ui)); line-height: 1.75; }
 .plan-note small { display: block; color: var(--ink-3); font-size: calc(11.5px * var(--ui)); }
 
