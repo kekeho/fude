@@ -82,5 +82,23 @@ This manuscript contains no identifying strings.
     const report = await checkAnonymity(project, project.book)
     expect(report.hits).toEqual([])
     expect(report.checkedItems.length).toBeGreaterThan(0)
+    // PDF 未検査のときは PDF 文書情報を調べた項目に含めない
+    expect(report.checkedItems.some((x) => x.includes('PDF'))).toBe(false)
+  })
+
+  it('日本語の著者名「田中 太郎」を空白なしの「田中太郎」でも検出する', async () => {
+    const qmd = `---
+title: "日本語論文"
+author:
+  - name: 田中 太郎
+---
+
+# はじめに
+
+本手法は田中太郎の先行研究に基づく。
+`
+    const project = await Project.open(memoryBackend({ 'paper.qmd': qmd }), { name: 'p', path: '/tmp/p', files: ['paper.qmd'], quarto: null })
+    const report = await checkAnonymity(project, project.book)
+    expect(report.hits.some((h) => h.kind === 'author' && h.term === '田中太郎')).toBe(true)
   })
 })

@@ -43,14 +43,19 @@ function findDefinitionNear(text: string, start: number, end: number, acronym: s
   const closeParen = /^\s*[）)]/.exec(after)
   if (openParen && closeParen) {
     const prefix = before.slice(0, openParen.index).trimEnd()
-    // 英文の正式名称（略語の先頭文字で始まる語から括弧直前までを切り出す）
+    // 英文の正式名称（末尾から最短で略語の先頭文字に一致する語を探す。例: "New Network Time Protocol (NTP)" -> "Network Time Protocol"）
     const enWords = prefix.match(/[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z][A-Za-z0-9-]*){0,9}$/)
     if (enWords) {
       const words = enWords[0].trim().split(/\s+/)
       const maxSpan = Math.min(words.length, acronym.length + 3)
       const tail = words.slice(words.length - maxSpan)
-      const startIdx = tail.findIndex((w) => w[0].toUpperCase() === acronym[0])
-      if (startIdx >= 0 && tail.length - startIdx >= 2) return tail.slice(startIdx).join(' ')
+      for (let i = tail.length - acronym.length; i >= 0; i--) {
+        if (tail[i][0].toUpperCase() === acronym[0] && tail.length - i >= 2) {
+          return tail.slice(i).join(' ')
+        }
+      }
+      const fallback = tail.findIndex((w) => w[0].toUpperCase() === acronym[0])
+      if (fallback >= 0 && tail.length - fallback >= 2) return tail.slice(fallback).join(' ')
     }
     // 日本語の正式名称（直前の句読点・空白から括弧まで）
     const jaPhrase = prefix.match(/([^\s、。,.「」（）()：:]{2,30})$/)

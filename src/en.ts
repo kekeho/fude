@@ -1564,6 +1564,7 @@ export const EN: Record<string, Entry> = {
   '図（{file}）の中に「{term}」が含まれています。': 'Figure ({file}) contains “{term}”.',
   'PDF の文書情報に作者名「{term}」が残っています。': 'PDF metadata still contains Author “{term}”.',
   '（上限を{n}ページ超過）': ' ({n} page(s) over limit)',
+  '（PDF作者名: {name}）': ' (PDF Author: {name})',
   '（全{total}ページ・本文{body}ページ）': ' ({total} pages total, {body} body)',
   投稿前の点検: 'Pre-submission check',
   '投稿前の点検（ページ数・匿名）': 'Pre-submission check (pages & anonymity)',

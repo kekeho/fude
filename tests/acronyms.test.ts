@@ -20,7 +20,7 @@ describe('略語チェック (#53)', () => {
 We use CPU and JSON without defining them.
 However, FLP is used before definition.
 Network Time Protocol (NTP) synchronizes clocks.
-Later we define Network Time Protocol (NTP) again.
+Later we describe New Network Time Protocol (NTP) again.
 Byzantine Fault Tolerance (BFT) is introduced here, and later Binary File Transfer (BFT) appears.
 `
     const project = await Project.open(memoryBackend({ 'paper.qmd': qmd }), { name: 'p', path: '/tmp/p', files: ['paper.qmd'], quarto: null })
@@ -58,6 +58,7 @@ describe('撤回・訂正文献チェック (#53)', () => {
 
   it('checkRetractions が DOI のある文献だけを照会する', async () => {
     const bib = `@article{a, author={A}, title={Paper A}, doi={10.1000/a}, year={2020}}
+@article{a_dup, author={A}, title={Paper A Copy}, doi={10.1000/A}, year={2020}}
 @article{b, author={B}, title={Paper B}, year={2021}}
 `
     const qmd = `---\nbibliography: refs.bib\n---\n\n# Intro\n\nSee [@a; @b].\n`

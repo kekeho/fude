@@ -90,11 +90,21 @@ export async function checkAnonymity(
   project: Project,
   paths = project.book,
   extraTerms: string[] = [],
-  pdfAuthor = '',
+  pdfAuthor: string | null = null,
 ): Promise<AnonymityReport> {
   const authorTerms = new Set<string>()
   const affiliationTerms = new Set<string>()
   const customTerms = new Set(extraTerms.map((s) => s.trim()).filter((s) => s.length >= 2))
+  const addWithCompact = (set: Set<string>, raw: string) => {
+    const v = raw.trim()
+    if (v.length < 2) return
+    set.add(v)
+    // 日本語名「田中 太郎」は空白なしの「田中太郎」も調べる。
+    if (/[\u3040-\u9fff]/.test(v) && /\s/.test(v)) {
+      const compact = v.replace(/\s+/g, '')
+      if (compact.length >= 2) set.add(compact)
+    }
+  }
 
   // frontmatter から著者名・所属・連絡先を自動収集する。
   for (const path of paths) {
@@ -103,9 +113,9 @@ export async function checkAnonymity(
     const data = readFrontmatter(String(fm.attrs.text ?? ''))
     if (!data) continue
     for (const a of data.authors) {
-      if (a.name.trim().length >= 2) authorTerms.add(a.name.trim())
+      addWithCompact(authorTerms, a.name)
       if (a.email.trim().length >= 2) authorTerms.add(a.email.trim())
-      if (a.affiliation.trim().length >= 2) affiliationTerms.add(a.affiliation.trim())
+      addWithCompact(affiliationTerms, a.affiliation)
     }
   }
 
@@ -116,7 +126,7 @@ export async function checkAnonymity(
     t('謝辞・助成金番号'),
     t('リポジトリ・個人ページの URL'),
     t('SVG 図の中の文字'),
-    ...(pdfAuthor !== undefined ? [t('PDF の文書情報（作者名）')] : []),
+    ...(pdfAuthor !== null ? [t('PDF の文書情報（作者名）')] : []),
   ]
 
   const hits: LeakHit[] = []

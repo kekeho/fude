@@ -4,6 +4,7 @@ import { bookInfo } from '../cover/wiring'
 import { writeReasons } from '../reasons'
 import { writeTexBundle } from '../texExport'
 import { checkAnonymity, inspectPdf, type AnonymityReport } from '../review/submission'
+import { remember } from '../settings'
 import type { Desk } from '../desk'
 import { checkRefs, type Problem } from '../review/refs'
 import { useDesk, useStored } from './hooks'
@@ -65,9 +66,10 @@ export function useExport(): Exports {
         try {
           const pdfBytes = await project.backend.readBytes(path)
           const report = await inspectPdf(pdfBytes)
-          const storedLimit = Number(localStorage.getItem(`pageLimit:${project.info.path}`) || 0)
+          const storedLimit = Number(remember<string>(`pageLimit:${project.info.path}`, '').get() || 0)
           const over = storedLimit > 0 && report.bodyPages > storedLimit ? t('（上限を{n}ページ超過）', { n: report.bodyPages - storedLimit }) : ''
-          pageNote = t('（全{total}ページ・本文{body}ページ）', { total: report.totalPages, body: report.bodyPages }) + over
+          const authorWarn = report.pdfAuthor ? t('（PDF作者名: {name}）', { name: report.pdfAuthor }) : ''
+          pageNote = t('（全{total}ページ・本文{body}ページ）', { total: report.totalPages, body: report.bodyPages }) + over + authorWarn
         } catch {
           // PDF の読み取りに失敗しても書き出し自体は完了している。
         }

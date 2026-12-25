@@ -84,10 +84,14 @@ export async function checkRetractions(
   onProgress?: (done: number, total: number) => void,
 ): Promise<{ checked: number; notices: RetractionNotice[] }> {
   const targets: { key: string; title: string; doi: string }[] = []
+  const seenDoi = new Set<string>()
   for (const ref of project.references) {
     const raw = project.referenceText(ref.file, ref.key)
     const doi = extractDoi(raw)
     if (!doi) continue
+    const norm = doi.toLowerCase()
+    if (seenDoi.has(norm)) continue
+    seenDoi.add(norm)
     const bib = project.bib.find((b) => b.key === ref.key)
     targets.push({ key: ref.key, title: bib?.title || ref.key, doi })
   }
