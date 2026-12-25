@@ -11,7 +11,7 @@ try {
   for (const [name, type] of [['webkit', webkit], ['chromium', chromium]]) {
     const browser = await type.launch()
     for (const colorScheme of ['light', 'dark']) {
-      const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2, locale: 'ja-JP', colorScheme })
+      const context = await browser.newContext({ viewport: { width: 1920, height: 1050 }, deviceScaleFactor: 2, locale: 'ja-JP', colorScheme })
       const page = await context.newPage()
       page.on('pageerror', (e) => console.log(label, name, 'error', e.message))
       await page.addInitScript({ path: 'site/book.js' })

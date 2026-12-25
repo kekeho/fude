@@ -16,13 +16,6 @@ jobs:
       - run: npm ci
       - run: npx playwright install chromium webkit
       - run: npx vitest run tests/zz-book.test.ts tests/tate.test.ts
-      - uses: quarto-dev/quarto-actions/setup@v2
-        with: { version: 1.11.10 }
-      - name: book
-        continue-on-error: true
-        run: |
-          (cd tmpbook && quarto render --to epub)
-          mkdir epub && cd epub && unzip -q ../tmpbook/_book/*.epub
       - name: shots
         run: |
           mkdir -p out
