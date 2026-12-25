@@ -6,7 +6,7 @@ import { relativePath, resolvePath } from './qmd/paths'
 import type { Json } from './qmd/parse'
 import { canonical } from './qmd/serialize'
 import { eachBlock, newId } from './editor/ids'
-import { labelOf } from './sidecar/match'
+import { labelOf, plain } from './sidecar/match'
 import { readSidecar } from './sidecar/types'
 
 /** 見出しの下のまとまり。`rest` なら、章の終わりまで。章の頭からは切り出せない。 */
@@ -58,6 +58,8 @@ export function bidsOf(content: Fragment): Set<string> {
 
 const idsOf = (node: Node) => bidsOf(Fragment.from(node))
 const said = (node: Json) => JSON.stringify(canonical(node))
+/** 数式や表も含めた、段落の中の字。 */
+const wordsOf = (node: Node) => plain(node.toJSON() as Json).trim()
 
 /**
  * 読み込んだ原稿 `doc` のうち、`before` にある段落と変わっていないものに、前と同じ ID を付ける。
@@ -70,22 +72,29 @@ export function sameIds(doc: Json, before: readonly Node[]): Map<string, string>
   const blocks = doc.content ?? []
   /** 同じ中身の段落の番号。前から順に使う。 */
   const places = Map.groupBy(blocks.keys(), (i) => said(blocks[i]))
+  const sizes = new Map([...places].map(([key, list]) => [key, list.length]))
   const copy = (to: Json, from: Json) => {
     const id = from.attrs?.bid as string | undefined
     if (id && to.attrs && !to.attrs.bid && !taken.has(id)) ((to.attrs.bid = id), taken.add(id))
     if (to.content && to.content.length === from.content?.length) to.content.forEach((c, i) => c.type === from.content![i].type && copy(c, from.content![i]))
   }
+  const mine = new Set(before.flatMap((n) => [...idsOf(n)]))
+  const count = Map.groupBy(before, (n) => said(n.toJSON() as Json))
   const was = new Map<string, string>()
   let at = 0
   for (const n of before) {
     const json = n.toJSON() as Json
-    const free = places.get(said(json))
-    if (!free?.length) continue
+    const key = said(json)
+    // 同じ文の段落の数が変わっていたら、どれがどれか分からない。取り違えるより、見分けないでおく。
+    if (sizes.get(key) !== count.get(key)!.length) continue
+    const free = places.get(key)!
     // 同じ文の段落がいくつもあるときは、前の段落より後ろにあるものを先に選ぶ。
     const [k] = free.splice(Math.max(free.findIndex((i) => i >= at), 0), 1)
     at = k + 1
     copy(blocks[k], json)
-    if (blocks[k].attrs?.bid) was.set(blocks[k].attrs!.bid as string, n.attrs.bid)
+    // メモなどの手がかりから、ほかの段落の ID が付いていることもある。
+    const id = blocks[k].attrs?.bid as string | undefined
+    if (id && (id === n.attrs.bid || !mine.has(id))) was.set(id, n.attrs.bid)
   }
   return was
 }
@@ -171,17 +180,21 @@ export function carried(old: Chapter, others: readonly Chapter[], { shifted, lan
       })
       // 変わっていて除けなかった段落は、二重になっているかもしれない。
       const out = new Set(gone.values())
-      let unsure = restored.length > 0 || [...left].some((id) => !out.has(id) && old.saved.children.some((n) => n.attrs.bid === id && n.textContent.trim()))
+      let unsure = restored.length > 0 || [...left].some((id) => !out.has(id) && old.saved.children.some((n) => n.attrs.bid === id && wordsOf(n)))
       // 移す前に、移す段落へつなげていた文は、元の章のファイルにも、移した先にもある。
-      const held = [...new Set([...left].flatMap((id) => holder.get(id) ?? []))].map((c) => c.doc.children.filter((n) => [...idsOf(n)].some((id) => left.has(id))).map((n) => n.textContent).join('\n')).join('\n')
-      if (held && old.saved.children.some((n) => !left.has(n.attrs.bid) && !bidsOf(old.doc.content).has(n.attrs.bid) && n.textContent.trim() && held.includes(n.textContent.trim()))) unsure = true
-      if (!incoming.length && !gone.size) return { mended: false, unsure, told }
+      const held = others.flatMap((c) => c.doc.children.filter((n) => [...idsOf(n)].some((id) => shifted.has(id))).map(wordsOf)).join('\n')
+      const stay = bidsOf(old.doc.content)
+      if (old.saved.children.some((n) => !out.has(n.attrs.bid) && !stay.has(n.attrs.bid) && wordsOf(n) && held.includes(wordsOf(n)))) unsure = true
+      // 節と一緒に移したメモなどで、まだ書いていないもの。原稿だけを書けて、メモを書けなかったときもある。
+      const owed = (key: 'notes' | 'evidence' | 'findings') => (old.sidecar[key] as Item[]).filter((x) => (shifted.get(x.block) === old.path || kept.has(x.block)) && !((known?.[key] ?? []) as Item[]).some((y) => y.id === x.id))
+      const owedTopics = Object.entries(old.sidecar.topics ?? {}).filter(([id]) => (shifted.get(id) === old.path || kept.has(id)) && !known?.topics?.[id])
+      if (!incoming.length && !gone.size && !owed('notes').length && !owed('evidence').length && !owed('findings').length && !owedTopics.length) return { mended: false, unsure, told }
       // 仮の題だけの章を、移した中身で置き換えていたとき。
       const stub = old.saved.childCount === 1 && now.every(isNew) && was.get(blocks[0]?.attrs.bid) === old.saved.child(0).attrs.bid
       if (stub) blocks = blocks.slice(1)
       if (incoming.length) {
         const there = bidsOf(Fragment.from(blocks))
-        const words = new Set(blocks.filter((n) => !was.has(n.attrs.bid) && n.textContent.trim()).map((n) => said(n.toJSON() as Json)))
+        const words = new Set(blocks.filter((n) => !was.has(n.attrs.bid) && wordsOf(n)).map((n) => said(n.toJSON() as Json)))
         // 同じ移動が、ほかの端末からも届いていたなど。
         if (incoming.some((n) => words.has(said(n.toJSON() as Json)) || [...idsOf(n)].some((id) => there.has(id)))) unsure = true
         const mine = incoming.map((n) => renewed(n, there))
@@ -220,7 +233,7 @@ export function carried(old: Chapter, others: readonly Chapter[], { shifted, lan
           Object.assign(to.sidecar, { [key]: next })
           hand(to)
         }
-        const mine = (old.sidecar[key] as Item[]).filter((x) => shifted.get(x.block) === old.path && here.has(x.block) && !before.some((y) => y.id === x.id) && !rest.some((y) => y.id === x.id))
+        const mine = owed(key).filter((x) => here.has(x.block) && !rest.some((y) => y.id === x.id))
         Object.assign(sidecar, { [key]: [...rest, ...mine] })
       }
       const topics = { ...sidecar.topics }
@@ -233,7 +246,7 @@ export function carried(old: Chapter, others: readonly Chapter[], { shifted, lan
         const ours = JSON.stringify(to.sidecar.topics?.[block!])
         if (synced !== JSON.stringify(topic) && (!ours || ours === synced)) ((to.sidecar.topics = { ...to.sidecar.topics, [block!]: topic }), hand(to))
       }
-      for (const [id, topic] of Object.entries(old.sidecar.topics ?? {})) if (kept.has(id) && here.has(id)) topics[id] = topic
+      for (const [id, topic] of owedTopics) if (here.has(id)) topics[id] = topic
       if (sidecar.topics || Object.keys(topics).length) sidecar.topics = topics
       return { mended: true, unsure, told }
     },

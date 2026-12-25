@@ -821,3 +821,91 @@ test('ラベルの変更を取り消して、別の名前に替え直しても�
   await settled(app)
   expect(await app.read(CONSENSUS)).toContain('@thm-right')
 })
+
+const notesIn = (page: Page, path: string) => page.evaluate((path) => window.__desk!.project.chapter(path).sidecar.notes.map((n) => n.body), path)
+const TWINS = '## 節一\n\n準備中．\n\n## 節二\n\n準備中．'
+
+test('同じ文の段落があっても、移していない節の文は消えない', async ({ app, page }) => {
+  await outside(page, TIME, TWINS)
+  await reload(page, TIME)
+  await page.evaluate(async (path) => {
+    const { backend } = window.__desk!.project
+    const text = (await backend.readText(path))!
+    await backend.writeText(path, text.replace('準備中．', '書き上げた文．'), text)
+  }, TIME)
+  await move(page, '節一', TIME, CONSENSUS)
+  await clashOn(page)
+  await discard(page)
+  await settled(app)
+  const [time, consensus] = await both(app)
+  expect(time).toMatch(/節二[^\n]*\n\n準備中．/)
+  expect(time).toContain('書き上げた文．')
+  expect(consensus).toContain('準備中．')
+})
+
+test('同じ文の段落の片方に付けたメモは、もう片方を移して読み直しても残る', async ({ app, page }) => {
+  await outside(page, TIME, TWINS)
+  await reload(page, TIME)
+  await page.evaluate((path) => {
+    const { project } = window.__desk!
+    project.addNote(path, { block: project.chapter(path).doc.children.filter((n) => n.textContent === '準備中．')[1].attrs.bid, quote: null }, '節二のメモ')
+  }, TIME)
+  await app.save()
+  await outside(page, TIME, 'ほかのアプリで足した文．')
+  await move(page, '節一', TIME, CONSENSUS)
+  await clashOn(page)
+  await discard(page)
+  await settled(app)
+  expect([...(await notesIn(page, TIME)), ...(await notesIn(page, CONSENSUS))]).toContain('節二のメモ')
+})
+
+test('原稿だけを書けて、メモを書けなかったあとに読み直しても、移したメモは残る', async ({ app, page }) => {
+  await noteOn(page, TIME, NTP, '節と移るメモ')
+  await noteOn(page, CONSENSUS, '選んだ値は後から変わらない', '前からのメモ')
+  await app.save()
+  await move(page, TITLE, TIME, CONSENSUS)
+  await page.evaluate(async (path) => {
+    const { backend } = window.__desk!.project
+    const file = `.fude/${path}.json`
+    const text = (await backend.readText(file))!
+    await backend.writeText(file, `${text}\n`, text)
+  }, CONSENSUS)
+  await page.evaluate(() => window.__desk!.save())
+  await reload(page, CONSENSUS)
+  await settled(app)
+  expect((await notesIn(page, CONSENSUS)).sort()).toEqual(['前からのメモ', '節と移るメモ'].sort())
+})
+
+test('移したあとで分けた段落のメモも、読み直して失わない', async ({ app, page }) => {
+  await noteOn(page, CONSENSUS, '選んだ値は後から変わらない', '前からのメモ')
+  await app.save()
+  await move(page, TITLE, TIME, CONSENSUS)
+  await app.show(CONSENSUS)
+  await app.caretAfter(NTP)
+  await page.keyboard.press('Enter')
+  await noteOn(page, CONSENSUS, 'この仮定が崩れると', '分けた後ろのメモ')
+  await page.evaluate(async (path) => {
+    const { backend } = window.__desk!.project
+    for (const file of [path, `.fude/${path}.json`]) {
+      const text = (await backend.readText(file))!
+      await backend.writeText(file, `${text}\n`, text)
+    }
+  }, CONSENSUS)
+  await clashOn(page)
+  await discard(page)
+  await settled(app)
+  expect(await notesIn(page, CONSENSUS)).toContain('分けた後ろのメモ')
+})
+
+test('ほかのアプリが、移した節の式だけを直していたら知らせる', async ({ app, page }) => {
+  await outside(page, TIME, '## 式の節\n\n$$\nx = 1\n$$')
+  await reload(page, TIME)
+  await app.rewrite(TIME, 'x = 1', 'x = 2')
+  await move(page, '式の節', TIME, CONSENSUS)
+  await clashOn(page)
+  await discard(page)
+  await alerted(page)
+  await settled(app)
+  expect(await app.read(TIME)).toContain('x = 2')
+  expect(await app.read(CONSENSUS)).toContain('x = 1')
+})

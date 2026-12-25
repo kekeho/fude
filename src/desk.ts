@@ -1151,8 +1151,12 @@ export class Desk {
     if (out.length) this.project.changed()
     return out
   }
+  /** ラベルを替えた書き換えの、`Project.renames` での番号。 */
+  private readonly renamed = new WeakMap<Amended[], number>()
   /** まとめて書き換えたものを、まとめて戻す。そのあとで手を入れた章は残し、その数を返す。 */
   unamend(done: Amended[]): number {
+    const at = this.renamed.get(done)
+    if (at !== undefined) this.project.renames[at].undone = true
     let left = 0
     for (const { path, before, after, tied } of done) {
       const col = this.columnOf(path)
@@ -1488,7 +1492,7 @@ export class Desk {
       })
       return tr
     })
-    if (done.length) this.project.renames.push({ from, to, paths: new Set(done.map((d) => d.path)), block: this.labelled(to, this.project.editionOf(done[0].path).shelf) })
+    if (done.length) this.renamed.set(done, this.project.renames.push({ from, to, paths: new Set(done.map((d) => d.path)), block: this.labelled(to, this.project.editionOf(done[0].path).shelf) }) - 1)
     return done
   }
 
@@ -1615,15 +1619,15 @@ export class Desk {
     const known = (key: string, p = path) => project.editionOf(p).labels.has(key) || project.bib.some((b) => b.key === key)
     // この章の参照。続けて替えていたら、最後のラベルまでたどる。
     const now = new Map<string, { to: string; block: string | undefined }>()
-    for (const { from, to, paths, block } of project.renames.slice(old.renames)) {
-      if (!paths.has(path)) continue
+    for (const { from, to, paths, block, undone } of project.renames.slice(old.renames)) {
+      if (undone || !paths.has(path)) continue
       for (const [first, last] of now) if (last.to === from) now.set(first, { to, block })
       // 取り消してから、別の名前に替え直していることもある。
       if (!known(now.get(from)?.to ?? '')) now.set(from, { to, block })
     }
     const shelf = project.editionOf(path).shelf
     // 替える前の名前が、別の段落に付いていることもある。替えたときと同じ段落に、いまのラベルが付いているなら合わせる。
-    const ours = [...now].filter(([from, { to, block }]) => from !== to && known(to) && (!known(from) || (block !== undefined && this.labelled(to, shelf) === block)))
+    const ours = [...now].filter(([from, { to, block }]) => from !== to && known(to) && (this.labelled(to, shelf) === block ? !!block || !known(from) : !known(from) && !(block && shelf.some((p) => labelsIn(project.chapter(p).doc).has(block)))))
     let joined = this.renameAll(ours.map(([from, { to }]) => [from, to]), [path], (bid) => !came.has(bid))
     // この章のラベル。読み直して元に戻ったら、ほかの章の参照も戻す。
     const saved = labelsIn(old.saved)

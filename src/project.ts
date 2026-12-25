@@ -1118,7 +1118,7 @@ export class Project {
   /** そのうち、移した先にまだ書いていないもの。 */
   readonly landing = new Map<string, string>()
   /** 替えたラベルと、そのときに参照を書き換えた章。古い順。 */
-  readonly renames: { from: string; to: string; paths: ReadonlySet<string>; /** 替えたあとで `to` の付いていた段落。 */ block: string | undefined }[] = []
+  readonly renames: { undone?: true; from: string; to: string; paths: ReadonlySet<string>; /** 替えたあとで `to` の付いていた段落。 */ block: string | undefined }[] = []
   gave(from: string, to: string, ids: ReadonlySet<string> = new Set()) {
     this.after.get(to)?.delete(from)
     this.after.set(from, (this.after.get(from) ?? new Set<string>()).add(to))
