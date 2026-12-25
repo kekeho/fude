@@ -414,10 +414,12 @@ export class Project {
   }
 
   /** ディスクの中身を読み直す。メモなどは、いまの段落から付け直す。 */
-  async reload(path: string): Promise<Chapter> {
+  async reload(path: string, gently = false): Promise<Chapter | null> {
     const old = this.chapters.get(path)!
+    if (gently && old.dirty) return null
     this.settlePairs(path)
     const [text, meta] = await Promise.all([this.backend.readText(path), this.backend.readText(sidecarPath(path))])
+    if (gently && this.chapters.get(path)?.dirty) return null
     const replaced = meta !== null && meta !== old.sidecarDisk
     const sidecar = replaced ? readSidecar(meta) : { ...old.sidecar, anchors: this.anchorsFor(old) }
     const fresh = this.build(path, text ?? '', replaced ? meta : old.sidecarDisk, sidecar)

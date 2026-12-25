@@ -533,7 +533,14 @@ export class Desk {
     if (path === col.path) {
       if (col === this.on) this.mark()
       if (this.split || !this.twin) this.load(col, next)
-      else this.show(next)
+      else {
+        // 対訳の右に出ている章へ替えるときは、左右の版を入れ替える。そのままだと、右へ移るだけで左が替わらない。
+        if (this.twin.path === next) {
+          this.twinFolder = this.project.editionOf(path).folder
+          this.load(this.twin, null)
+        }
+        this.show(next)
+      }
     }
     col.tabs = without(col.tabs, path)
     this.remember()
@@ -1841,21 +1848,20 @@ export class Desk {
     await this.project.refreshBib().catch(() => {})
     for (const path of this.project.order) {
       if (!(await this.project.diskChanged(path).catch(() => false))) continue
-      if (!this.project.chapter(path).dirty) await this.reload(path)
-      else {
-        // 書いている章は替えない。打っている文が、別の章に入る。
-        this.clashed = [path]
-        this.status = { kind: 'conflict', message: path }
-        this.changed()
-        return
-      }
+      if (await this.reload(path, true)) continue
+      // 書いている章は替えない。打っている文が、別の章に入る。
+      this.clashed = [path]
+      this.status = { kind: 'conflict', message: path }
+      this.changed()
+      return
     }
   }
 
-  async reload(path: string) {
+  /** 原稿をファイルから読み直す。`gently` なら、書いていない編集があるとき（待つあいだに書き始めたときも）読み直さず、false を返す。 */
+  async reload(path: string, gently = false): Promise<boolean> {
     const before = this.columnOf(path)
     if (before) this.syncPins(before)
-    await this.project.reload(path)
+    if (!(await this.project.reload(path, gently))) return false
     this.states.delete(path)
     // 待つあいだに、章を替えたり、列を閉じたりしていることがある。
     const col = this.columnOf(path)
@@ -1865,6 +1871,7 @@ export class Desk {
     }
     if (this.status.kind === 'conflict') this.status = { kind: 'saved', message: '' }
     this.changed()
+    return true
   }
 
   destroy() {

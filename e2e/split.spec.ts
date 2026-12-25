@@ -208,6 +208,15 @@ test('ほかの欄や Zen のあいだは、書いている章だけになり、
   await page.keyboard.type('戻る．')
   await expect(right(page)).toContainText('禅．戻る．')
   await expect(app.manuscript).not.toContainText('戻る．')
+  // Zen から章を選ぶと、書いていた右の列に開く
+  await page.keyboard.press('Meta+.')
+  await expect(page.locator('.app.is-zen')).toBeVisible()
+  await page.keyboard.press('Meta+t')
+  const box = pane(page).getByRole('combobox', { name: '開く章を検索' })
+  await expect(box).toBeFocused()
+  await box.fill('はじめに')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => sides(page)).toEqual([TIME, 'index.qmd'])
 })
 
 test('メモ、検索、縦書きは、カーソルのある章に付く', async ({ app, page }) => {
@@ -306,6 +315,38 @@ test('ほかの変更とぶつかった章の列に、知らせが出る', async
   expect(await app.read(TIME)).toBe(before)
 })
 
+test('読み直しを待つあいだに右で書き始めたら、書いた文を残して知らせる', async ({ app, page }) => {
+  await open(page)
+  await app.caretAfter('選んだ値は後から変わらない．', RIGHT)
+  await app.rewrite(CONSENSUS, '合意とは，', '合意（よその編集）とは，')
+  // 変わったと分かったあと、読み直しの途中で止める
+  await page.evaluate((path) => {
+    const w = window as unknown as { __go: () => void; __checked: Promise<void>; __waiting: boolean }
+    const { backend } = window.__desk!.project
+    const real = backend.readText
+    let reads = 0
+    backend.readText = async (p) => {
+      const text = await real(p)
+      if (p === path && ++reads === 2) {
+        w.__waiting = true
+        await new Promise<void>((done) => (w.__go = done))
+      }
+      return text
+    }
+    w.__checked = window.__desk!.checkDisk().finally(() => (backend.readText = real))
+  }, CONSENSUS)
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __waiting: boolean }).__waiting)).toBe(true)
+  await page.keyboard.type('待つあいだの文．')
+  await page.evaluate(() => {
+    const w = window as unknown as { __go: () => void; __checked: Promise<void> }
+    w.__go()
+    return w.__checked
+  })
+  await expect(pane(page).getByRole('alert')).toContainText('「合意」が別のアプリで変更されました')
+  await expect(right(page)).toContainText('待つあいだの文．')
+  expect(await app.read(CONSENSUS)).toContain('よその編集')
+})
+
 test('読み上げは、もう片方の列へ移っても続く', async ({ app, page }) => {
   await open(page)
   await app.caretAfter('NTPは時計を')
@@ -313,7 +354,17 @@ test('読み上げは、もう片方の列へ移っても続く', async ({ app, 
   const player = page.getByRole('group', { name: '読み上げ' })
   await expect(player).toBeVisible()
   await writeRight(app, page, '選んだ値は後から変わらない．', '右の文．')
-  await page.evaluate(() => window.__next())
+  // 声の言語も、カーソルのある章ではなく、読んでいる章に合わせる
+  const spoken = await page.evaluate(() => {
+    const { project } = window.__desk!
+    const real = project.speaking
+    let of = ''
+    project.speaking = (path, f) => ((of = path), real(path, f))
+    window.__next()
+    project.speaking = real
+    return of
+  })
+  expect(spoken).toBe(TIME)
   await expect(player.locator('.now')).toHaveText('往復の遅延が対称だと仮定して，ずれを見積もる．')
   expect(await page.evaluate(() => [...(CSS.highlights.get('reading') ?? [])].map((r) => (r as Range).toString()).join(''))).toBe('往復の遅延が対称だと仮定して，ずれを見積もる．')
   // 読んでいる章が画面からなくなったら止める

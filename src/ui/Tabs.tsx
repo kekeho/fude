@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { nextTo, type Column } from '../desk'
 import { TOUCH } from '../platform/screen'
 import { keys, t } from '../i18n'
@@ -154,6 +154,7 @@ function Picker({ col, close }: { col: Column; close: () => void }) {
   const words = query.trim().toLowerCase().split(/\s+/)
   const all = [...(twin ? [twin] : []), ...project.shelf.filter((p) => p !== twin)]
   const hits = all.filter((p) => words.every((w) => `${number.get(p) ?? ''} ${project.title(p)} ${p}`.toLowerCase().includes(w)))
+  const id = useId()
   const opened = new Set(desk.columns.flatMap((c) => c.tabs.list))
   const go = (path: string | undefined) => {
     if (!path) return
@@ -169,6 +170,8 @@ function Picker({ col, close }: { col: Column; close: () => void }) {
         type="text"
         role="combobox"
         aria-expanded="true"
+        aria-controls={id}
+        aria-activedescendant={hits[at] && `${id}-${at}`}
         aria-label={t('開く章を検索')}
         placeholder={t('開く章を検索')}
         value={query}
@@ -183,9 +186,9 @@ function Picker({ col, close }: { col: Column; close: () => void }) {
           e.stopPropagation()
         }}
       />
-      <div className="hits" role="listbox" aria-label={t('本の章')} ref={list}>
+      <div className="hits" role="listbox" id={id} aria-label={t('本の章')} ref={list}>
         {hits.map((p, i) => (
-          <button key={p} type="button" role="option" aria-selected={i === at} onMouseMove={() => i !== at && setAt(i)} onClick={() => go(p)}>
+          <button key={p} id={`${id}-${i}`} type="button" role="option" aria-selected={i === at} onMouseMove={() => i !== at && setAt(i)} onClick={() => go(p)}>
             <span className="num">{number.get(p)}</span>
             <span className="name">{project.title(p)}</span>
             {p === twin ? <span className="key">{t('対の章')}</span> : opened.has(p) && <span className="key">{t('開いています')}</span>}

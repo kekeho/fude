@@ -47,7 +47,7 @@ import { GlossaryDialog, NewEdition, Survey } from './Editions'
 import { TouchMenu } from './TouchMenu'
 import { nextUnwritten } from './tree'
 import { partTitle } from '../book'
-import { covered, SLIM, tall, TOUCH } from '../platform/screen'
+import { afterPaint, covered, SLIM, tall, TOUCH } from '../platform/screen'
 import { getBookLang, t, keys } from '../i18n'
 import { languageName } from '../editions/edition'
 import { lendFigures } from '../editions/figures'
@@ -520,8 +520,11 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     back: desk.back,
     forward: desk.forward,
     'new-tab': slim ? undefined : () => {
-      if (zen) toggleZen(false)
-      setChoosing(desk.split ? desk.on : desk.main)
+      const choose = () => setChoosing(desk.split ? desk.on : desk.main)
+      if (!zen) return choose()
+      toggleZen(false)
+      // 2分割は、Zen の画面が片づいてから組み直される。書いていた列は、それまで決まらない。
+      afterPaint(choose)
     },
     'close-tab': closeTab,
     'tab-back': slim ? undefined : () => desk.turnTab(-1),
@@ -973,8 +976,10 @@ function NextChapter({ col }: { col: Column }) {
   const desk = useDesk()
   const { project } = desk
   const { path } = col
-  const at = project.book.indexOf(path)
-  const next = at < 0 ? undefined : project.book[at + 1]
+  // 左右で版が違うこともあるので、この列の版の並びで探す。
+  const { book } = project.editionOf(path)
+  const at = book.indexOf(path)
+  const next = at < 0 ? undefined : book[at + 1]
   if (!next) return <div className="next-chapter" />
   return (
     <div className="next-chapter">

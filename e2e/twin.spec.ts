@@ -412,6 +412,32 @@ test.describe('文献のない本', () => {
   })
 })
 
+test('右に訳を出している章のタブを閉じると、残ったタブの訳が左に替わる', async ({ page, twin }) => {
+  const tabs = () => page.evaluate(() => window.__desk!.columns.map((c) => c.path).concat('|', window.__desk!.main.tabs.list))
+  await page.evaluate(() => (window.__desk!.openTab('en/a.qmd'), window.__desk!.openTab('a.qmd')))
+  await open(twin)
+  const before = await tabs()
+  expect(before.slice(0, 3)).toEqual(['a.qmd', 'en/a.qmd', '|'])
+  await page.evaluate(() => window.__desk!.main.tabs.list.filter((p) => !p.endsWith('a.qmd')).forEach((p) => window.__desk!.closeTab(p)))
+  await page.keyboard.press('Meta+w')
+  await expect.poll(tabs).toEqual(['en/a.qmd', 'a.qmd', '|', 'en/a.qmd'])
+  await expect(twin.left).toContainText('The last paragraph')
+  await expect(twin.right).toContainText('最後の段落')
+})
+
+test('2分割で左右の版が違っても、どちらの列にも次の章が出る', async ({ page, twin }) => {
+  await page.evaluate(() => window.__desk!.show('index.qmd'))
+  await page.locator('[data-row="index.qmd"], [data-row="en/index.qmd"]').first().waitFor()
+  await page.evaluate(() => window.__desk!.putBeside('en/index.qmd'))
+  await page.keyboard.press('Meta+5')
+  const right = page.getByRole('textbox', { name: '右の章' })
+  await expect(right).toContainText('A foreword')
+  for (const side of [twin.left, right]) {
+    await side.locator('p').first().click()
+    await expect(page.locator('.next-chapter button')).toHaveCount(2)
+  }
+})
+
 test('対訳と2分割を行き来しても、左右の章と、訳の印を取り違えない', async ({ page, twin }) => {
   await open(twin)
   await twin.end('right', 'The last paragraph')

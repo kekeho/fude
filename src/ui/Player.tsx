@@ -3,7 +3,7 @@ import type { Desk } from '../desk'
 import { unitAt } from '../project'
 import { settings, useSettings } from '../settings'
 import { phrases } from '../speech/reading'
-import { Speaker, systemVoice } from '../speech/speaker'
+import { Speaker, systemVoice, type Voice } from '../speech/speaker'
 import { tall } from '../platform/screen'
 import { t } from '../i18n'
 
@@ -11,9 +11,14 @@ import { t } from '../i18n'
 export function useSpeaker(desk: Desk) {
   const [, redraw] = useState(0)
   const { rate } = useSettings()
-  const speaker = useMemo(() => new Speaker(window.__fudeVoice ?? systemVoice(), () => redraw((n) => n + 1)), [])
   /** 読んでいる章。ほかの列にカーソルを移しても、その章が画面にあるあいだは読み続ける。 */
   const reading = useRef('')
+  const speaker = useMemo(() => {
+    const voice = window.__fudeVoice ?? systemVoice()
+    // 声は、カーソルのある章ではなく、読んでいる章の言語で選ぶ。
+    const speak: Voice['speak'] = (...a) => desk.project.speaking(reading.current, () => voice.speak(...a))
+    return new Speaker({ speak, cancel: () => voice.cancel() }, () => redraw((n) => n + 1))
+  }, [desk])
   const col = desk.columns.find((c) => c.path === reading.current)
   useEffect(() => () => speaker.stop(), [speaker])
   const lost = !!speaker.playing && !col
