@@ -146,7 +146,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
       desk.remember()
       if (desk.cover?.dirty) await desk.cover.save()
       if (desk.drawing?.store.path) await desk.drawing.store.save()
-      if (desk.status.kind === 'conflict') return
+      if (desk.status.kind === 'conflict') return void (await desk.autosave())
       if (project.dirty) await desk.save()
       await keeper.leave()
     }
