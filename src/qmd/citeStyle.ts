@@ -78,8 +78,8 @@ export function detectCiteStyle(cslXml: string | null, cslPath: string | null): 
   return 'author-year'
 }
 
-/** 原稿の並び順に文献引用を集め、初出順に 1, 2, 3... の番号を振る。相互参照は含めない。 */
-export function citeNumbersOf(docs: Iterable<Node>): Map<string, number> {
+/** 原稿の並び順に文献引用を集め、初出順に 1, 2, 3... の番号を振る。相互参照や未登録キーは含めない。 */
+export function citeNumbersOf(docs: Iterable<Node>, knownKeys?: ReadonlySet<string>): Map<string, number> {
   const map = new Map<string, number>()
   let next = 1
   for (const doc of docs) {
@@ -87,7 +87,9 @@ export function citeNumbersOf(docs: Iterable<Node>): Map<string, number> {
       if (node.type.name !== 'cite') return true
       const { items } = parseCite(String(node.attrs.raw ?? ''))
       for (const item of items) {
-        if (!refKind(item.key) && !map.has(item.key)) map.set(item.key, next++)
+        if (refKind(item.key)) continue
+        if (knownKeys && knownKeys.size > 0 && !knownKeys.has(item.key)) continue
+        if (!map.has(item.key)) map.set(item.key, next++)
       }
       return false
     })

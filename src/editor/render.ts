@@ -119,6 +119,13 @@ export function citeText(raw: string): { text: string; unknown: boolean; ref: bo
       return { text: sup ? text : `[${text}]`, unknown: false, ref: false, sup }
     }
     const parts = items.map((i) => {
+      const kind = refKind(i.key)
+      if (kind) {
+        const label = refs.labels.get(i.key)
+        if (!label) unknown = true
+        const name = label?.chapter ? label.chapter : label?.title ? inBook('{kind}「{title}」', { kind, title: label.title }) : `${kind} ${i.key.replace(/^[a-z]+-/, '')}`
+        return [i.prefix, name, i.suffix && `, ${i.suffix}`].filter(Boolean).join(' ').replace(' ,', ',')
+      }
       const entry = refs.bib.get(i.key)
       const num = refs.citeNumbers.get(i.key)
       if (!entry) unknown = true

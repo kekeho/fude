@@ -108,9 +108,13 @@ export class Project {
   }
   /** 書いている章と、左の列の章を知らせる。 */
   attend(path: string, front = path) {
+    const prevFront = this.front
     this.front = this.editionOf(front).folder
     this.writing = this.editionOf(path).folder
     setBookLang(wordsFor(this.editionOf(path).lang))
+    if (this.front !== prevFront && this.chapters.size > 0) {
+      void this.readCiteStyle().then(() => this.changed())
+    }
   }
   /** その章の版の言葉で描く。 */
   speaking = <T>(path: string, f: () => T): T => withBookLang(wordsFor(this.editionOf(path).lang), f)
@@ -254,7 +258,11 @@ export class Project {
 
   citeStyle: CiteStyle = 'author-year'
   /** いま開いている版での、引用の登場順番号。 */
-  citeNumbers = (): Map<string, number> => citeNumbersOf(this.here.book.map((p) => this.chapters.get(p)?.doc).filter((d): d is Node => !!d))
+  citeNumbers = (): Map<string, number> =>
+    citeNumbersOf(
+      this.here.book.map((p) => this.chapters.get(p)?.doc).filter((d): d is Node => !!d),
+      new Set(this.bib.map((b) => b.key)),
+    )
 
   private async readCiteStyle() {
     let cslPath: string | null = null
@@ -979,7 +987,15 @@ export class Project {
 
   /** 原稿、メタデータの順に書く。`force` は、ほかの道具の変更を承知で上書きする。 */
   save(path: string, force = false): Promise<SaveResult> {
-    return this.enqueue(() => this.write(path, force))
+    return this.enqueue(async () => {
+      const res = await this.write(path, force)
+      if (res === 'saved' && this.chapters.get(path)?.doc.firstChild?.type.name === 'frontmatter') {
+        const before = this.citeStyle
+        await this.readCiteStyle()
+        if (this.citeStyle !== before) this.changed()
+      }
+      return res
+    })
   }
 
   /** 本の章に書かれている執筆メモの数。本に載っていない原稿（書き方の見本など）は数えず、移しもしない。 */

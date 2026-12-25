@@ -36,6 +36,12 @@ describe('引用形式と番号式表示 (#51)', () => {
       ['a', 2],
       ['c', 3],
     ])
+    // 既知の文献キーを渡すと、タイプミス等の未登録キーで番号がずれない
+    const filtered = citeNumbersOf([d1, d2], new Set(['a', 'c']))
+    expect([...filtered.entries()]).toEqual([
+      ['a', 1],
+      ['c', 2],
+    ])
   })
 
   it('編集画面の引用表示が著者年・番号式・右肩番号に切り替わる', () => {
@@ -59,8 +65,15 @@ describe('引用形式と番号式表示 (#51)', () => {
     expect(citeText('[@lamport, p. 5]')).toEqual({ text: '[1, p. 5]', unknown: false, ref: false, sup: false })
     expect(citeText('@lamport')).toEqual({ text: 'Lamport [1]', unknown: false, ref: false, sup: false })
     expect(citeText('[@unknown]').unknown).toBe(true)
-    // 相互参照は番号式にしない
+    // 相互参照は番号式にせず、文献との混在でも崩れない
     expect(citeText('[@fig-a]').ref).toBe(true)
+    refs.update({
+      labels: new Map([['fig-a', { label: 'fig-a', path: 'p.qmd', block: 'b1', kind: '図', title: '時空図' }]]),
+      bib,
+      citeStyle: 'numeric',
+      citeNumbers: nums,
+    })
+    expect(citeText('[@fig-a; @lamport]')).toEqual({ text: '[図「時空図」, 1]', unknown: false, ref: false, sup: false })
 
     refs.update({ labels: new Map(), bib, citeStyle: 'superscript', citeNumbers: nums })
     expect(citeText('[@lamport; @flp; @raft]')).toEqual({ text: '1–3', unknown: false, ref: false, sup: true })
@@ -75,5 +88,10 @@ describe('引用形式と番号式表示 (#51)', () => {
     expect(readBook(withCustom).csl).toBe('styles/ieee.csl')
     const removed = editBook(withCustom, { csl: '' })
     expect(readBook(removed).csl).toBe('')
+
+    // 論文プロジェクト（book: セクションなし）でも csl を安全に更新できる
+    const paperYml = newBook({ title: '論文', author: '著者', kind: 'paper', lang: 'ja', vertical: false, paper: 'a4' })['_quarto.yml']
+    const paperNum = editBook(paperYml, { csl: NUMERIC_CSL_PATH })
+    expect(readBook(paperNum).csl).toBe(NUMERIC_CSL_PATH)
   })
 })

@@ -11,6 +11,7 @@ import { Dialog } from './Sync'
 export function BookSettings({ desk, close }: { desk: Desk; close: () => void }) {
   const { project } = desk
   const [{ folder, quarto, lang }] = useState(project.here)
+  const hasBook = /(?:^|\n)book\s*:/m.test(quarto ?? '')
   // 縦書きの体裁のファイルは、元の本だけが持つ。
   const now = useMemo(() => ({ ...readBook(quarto ?? ''), ...(folder && { vertical: null }) }), [quarto])
   const [next, setNext] = useState(now)
@@ -71,9 +72,13 @@ export function BookSettings({ desk, close }: { desk: Desk; close: () => void })
         }}
       >
         {project.editions.length > 1 && <p className="quiet">{t('{lang}版の設定です。', { lang: languageName(lang) })}</p>}
-        {text('title', t('書名'))}
-        {text('subtitle', t('副題'))}
-        {text('author', t('著者'))}
+        {hasBook && (
+          <>
+            {text('title', t('書名'))}
+            {text('subtitle', t('副題'))}
+            {text('author', t('著者'))}
+          </>
+        )}
         {next.paper && (
           <label>
             <span>{t('判型')}</span>
