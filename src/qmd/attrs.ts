@@ -116,6 +116,10 @@ function bareName(label: string): string | null {
   return m && (THEOREMS.includes(m[1]) || CALLOUTS.has(m[1]) || CLASSED[m[1]] === null) ? m[2] : null
 }
 
+/** 案内などの参照先（`to=`）を替える。ほかの属性の値に、同じ文字が入っていても触らない。 */
+export const retarget = (raw: string, from: string, to: string) =>
+  raw.replace(/([\w:-]+)=("[^"]*"|'[^']*'|[^\s}]+)/g, (all, name: string, value: string) => (name === 'to' && value.replace(/^(["'])(.*)\1$/, '$2') === from ? `to=${value.replace(from, () => to)}` : all))
+
 /** 接頭辞だけで、名前がまだないラベル（`{#thm-}`）か。 */
 export const isUnnamed = (raw: string) => /^[a-z]+-$/.test(parseAttrs(raw).id ?? '')
 

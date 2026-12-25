@@ -28,7 +28,7 @@ import type { Backend, ProjectInfo } from './platform/backend'
 import { unitAt, wordingAt, Project, type Lifted } from './project'
 import { outlineOf } from './book'
 import { countDrafts, liftDrafts } from './qmd/drafts'
-import { parseAttrs } from './qmd/attrs'
+import { parseAttrs, retarget } from './qmd/attrs'
 import { renameKey } from './qmd/markdown'
 import { parse, parseInline } from './qmd/parse'
 import type { Problem } from './review/refs'
@@ -1460,7 +1460,7 @@ export class Desk {
         const node = tr.doc.nodeAt(pos) ?? old
         if (node.type.name === 'cite') set(pos, node, 'raw', renameKey(node.attrs.raw, from, to))
         else if (node.type.name === 'rawBlock') set(pos, node, 'text', (node.attrs.text as string).replace(/\[[^\][]*@[^\][]*\]/g, (raw) => renameKey(raw, from, to)))
-        else if (node.type.name === 'div' && parseAttrs(node.attrs.attrs).values.to === from) set(pos, node, 'attrs', node.attrs.attrs.replace(/(\bto=["']?)([^\s"'}]+)/, (_: string, head: string) => head + to))
+        else if (node.type.name === 'div' && parseAttrs(node.attrs.attrs).values.to === from) set(pos, node, 'attrs', retarget(node.attrs.attrs, from, to))
       })
       return tr
     })

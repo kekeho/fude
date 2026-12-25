@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { blockTypes, INSERTS } from '../src/editor/extensions'
 import { inBook, withBookLang } from '../src/i18n'
-import { blockType, divLabel, refKind, retype, typeName } from '../src/qmd/attrs'
+import { blockType, divLabel, refKind, retarget, retype, typeName } from '../src/qmd/attrs'
 import { renameKey } from '../src/qmd/markdown'
 
 it('題の付いた囲みは、その題で見せる', () => {
@@ -91,4 +91,11 @@ it.each(PRINTED)('%s は、Quarto が本に印刷するのと同じ名前で呼�
   // `/` の一覧と、種類の一覧。
   const key = blockType(raw)!
   for (const { name } of [...INSERTS, ...blockTypes(key)].filter((x) => x.key === key)) expect([inBook(name, {}, 'ja'), inBook(name, {}, 'en')]).toEqual([ja, en])
+})
+
+it('参照先の属性だけを替え、ほかの属性の値の中の同じ文字には触らない', () => {
+  expect(retarget('{#lem-a name="Guide to=thm-a" to="thm-a"}', 'thm-a', 'lem-a')).toBe('{#lem-a name="Guide to=thm-a" to="lem-a"}')
+  expect(retarget("{.tosecond to=thm-a data-to=thm-a x='to=thm-a'}", 'thm-a', 'lem-a')).toBe("{.tosecond to=lem-a data-to=thm-a x='to=thm-a'}")
+  expect(retarget("{.tosecond to='thm-a'}", 'thm-a', 'lem-a')).toBe("{.tosecond to='lem-a'}")
+  expect(retarget('{.tosecond to=thm-ab}', 'thm-a', 'lem-a')).toBe('{.tosecond to=thm-ab}')
 })

@@ -1,7 +1,7 @@
 import type { Node } from '@tiptap/pm/model'
 import type { EditorState } from '@tiptap/pm/state'
 import type { Desk } from '../desk'
-import type { Project } from '../project'
+import type { Chapter } from '../project'
 import { t } from '../i18n'
 import { blockType, isNumbered, isUnnamed, parseAttrs, retype, typeName } from '../qmd/attrs'
 import { parseCite } from '../qmd/markdown'
@@ -31,10 +31,16 @@ function survey(docs: [path: string, doc: Node][]) {
 }
 
 /**
- * 番号の付かない種類に替えて、参照先を失わせた囲み。`was` は参照に残っているラベル、`now` は替えたあとのラベル。
+ * 番号の付かない種類に替えて、参照先を失わせた囲みごとの、替えたあとのラベルから元のラベル。
  * 名前が似ているだけの別の囲みに結び直さないよう、推測はせず、替えたことを覚えているものだけを戻す。
+ * 取り消してどのラベルに戻っても引けるように、替えたあとのラベルごとに持つ。
+ * 章を読み直すと `Chapter` が替わり、覚えも消える。ほかのアプリが、同じラベルの別の囲みに差し替えたかもしれないため。
  */
-const parted = new WeakMap<Project, Map<string, { was: string; now: string | null }>>()
+const parted = new WeakMap<Chapter, Map<string, Map<string, string>>>()
+const partedIn = (chapter: Chapter) => {
+  if (!parted.has(chapter)) parted.set(chapter, new Map())
+  return parted.get(chapter)!
+}
 
 /** 囲みの種類を替える。ラベルの接頭辞が替わるときは、本の中の参照も一緒に替え、1回の取り消しで戻せるようにする。 */
 export function changeType(desk: Desk, bid: string, key: string) {
@@ -48,20 +54,20 @@ export function changeType(desk: Desk, bid: string, key: string) {
   const { defined, used } = survey(shelf.map((p) => [p, p === path ? desk.state.doc : project.chapter(p).doc]))
   const had = parseAttrs(raw).id
 
-  const memory = parted.get(project) ?? new Map<string, { was: string; now: string | null }>()
-  parted.set(project, memory)
-  const kept = memory.get(bid)
+  const memory = partedIn(project.chapter(path))
   // 替えたあとでラベルを書き直していたり、同じラベルの囲みがほかにできていたりしたら、戻さない。
-  const was = kept && !isNumbered(now) && kept.now === had && !defined.has(kept.was) ? kept.was : null
+  const kept = had && !isNumbered(now) ? memory.get(bid)?.get(had) : undefined
+  const was = kept && !defined.has(kept) ? kept : null
   const from = was ?? had
   // 参照だけが残っているラベルも避ける。付けると、別の囲みを指していた参照が、この囲みを指してしまう。
   const next = retype(raw, key, (l) => l !== was && (defined.has(l) || used.has(l)), (isNumbered(key) && was) || had)
   const label = parseAttrs(next).id
   const places = (from && (defined.get(from) ?? 0) <= 1 && used.get(from)) || new Map<string, number>()
   const follow = !!from && !!label && from !== label && isNumbered(key) && places.size > 0
-  if (!isNumbered(key) && from && from !== label && places.size) {
-    for (const [other, x] of memory) if (x.was === from) memory.delete(other)
-    memory.set(bid, { was: from, now: label })
+  if (!isNumbered(key) && from && label && from !== label && places.size) {
+    // 参照は、最後にこのラベルだった囲みのもの。
+    for (const p of shelf) for (const [other, labels] of partedIn(project.chapter(p))) for (const [now, was] of labels) if (other !== bid && was === from) labels.delete(now)
+    memory.set(bid, (memory.get(bid) ?? new Map<string, string>()).set(label, from))
   }
 
   const paths = [...new Set([path, ...(follow ? places.keys() : [])])]
