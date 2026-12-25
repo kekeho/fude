@@ -11,16 +11,16 @@ const ANSWER = {
   },
 }
 
-test('@ から題名で調べて、本の書き方で登録し、引用を入れる', async ({ app, page }) => {
+test('/ の文献メニューから題名で調べて、本の書き方で登録し、引用を入れる', async ({ app, page }) => {
   const asked: string[] = []
   await page.route('https://api.crossref.org/**', (r) => (asked.push(new URL(r.request().url()).searchParams.get('query.bibliographic')!), r.fulfill({ json: ANSWER })))
   await app.caretAfter('少しずつ離れていく．')
-  await page.keyboard.type('@parliament')
-  const menu = page.getByRole('listbox', { name: '参照と文献' })
-  await expect(menu.getByRole('option')).toHaveCount(1)
-  // 候補がないときの Enter は、改行のまま
-  await expect(menu.getByRole('option', { selected: true })).toHaveCount(0)
-  await page.keyboard.press('ArrowDown')
+  await page.keyboard.type('/')
+  await page.getByRole('listbox', { name: '挿入' }).getByRole('option', { name: '文献' }).click()
+  const picker = page.getByRole('dialog', { name: '文献を引用' })
+  await expect(picker).toBeVisible()
+  await page.keyboard.type('parliament')
+  await expect(picker.getByRole('option')).toHaveCount(1)
   await page.keyboard.press('Enter')
   const dialog = page.getByRole('dialog', { name: '文献を追加' })
   const list = dialog.getByRole('radio')
@@ -83,4 +83,67 @@ test('BibTeX を貼って登録し、使っていない文献は消せる', asyn
   expect(await app.read('bib/references.bib')).not.toContain('Kleppmann')
   await page.locator('.toast').getByRole('button', { name: '取り消す' }).click()
   await expect(pane.getByRole('button', { name: /Kleppmann 2017/ })).toBeVisible()
+})
+
+test('@ は参照専用になり、/ の文献メニューから既存文献の選択と追加・一覧表示ができる', async ({ app, page }) => {
+  await app.caretAfter('少しずつ離れていく．')
+  await page.keyboard.type('@')
+  const refMenu = page.getByRole('listbox', { name: '参照' })
+  await expect(refMenu).toBeVisible()
+  // @ には文献や「文献を追加…」が混ざらない
+  await expect(refMenu.getByRole('option', { name: /文献/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  // 文中の / から「文献」を選ぶと、既存文献リスト + 追加メニューが出る
+  await page.keyboard.press('Backspace')
+  await page.keyboard.type('/')
+  const inlineMenu = page.getByRole('listbox', { name: '挿入' })
+  await expect(inlineMenu).toBeVisible()
+  await inlineMenu.getByRole('option', { name: '文献' }).click()
+  const picker = page.getByRole('dialog', { name: '文献を引用' })
+  await expect(picker).toBeVisible()
+  await expect(picker.getByRole('option').first()).toContainText('Lamport')
+  await expect(picker.getByRole('option').last()).toContainText('文献を追加…')
+  await page.keyboard.press('Escape')
+  await expect(picker).toBeHidden()
+
+  // 行頭の / から「文献一覧を開く」を選べる
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('/文献')
+  await expect(inlineMenu.getByRole('option', { name: '文献', exact: true })).toBeVisible()
+  await inlineMenu.getByRole('option', { name: /文献一覧を開く/ }).click()
+  const pane = app.pane('資料')
+  await expect(pane.getByRole('tab', { name: '文献', selected: true })).toBeVisible()
+})
+
+test('手入力で文献を追加し、絞り込みと引用ポップオーバーから開ける', async ({ app, page }) => {
+  await app.caretAfter('少しずつ離れていく．')
+  await page.keyboard.type('/')
+  await page.getByRole('listbox', { name: '挿入' }).getByRole('option', { name: '文献' }).click()
+  await page.getByRole('dialog', { name: '文献を引用' }).getByRole('option', { name: '文献を追加…' }).click()
+  const dialog = page.getByRole('dialog', { name: '文献を追加' })
+  await dialog.getByRole('tab', { name: '手入力' }).click()
+  await dialog.getByLabel('題名').fill('分散システムの設計')
+  await dialog.getByLabel('著者').fill('山田太郎')
+  await dialog.getByLabel('年').fill('2026')
+  await dialog.getByLabel('出版社・サイト名').fill('技術評論社')
+  await dialog.getByRole('button', { name: '追加' }).click()
+  await expect(dialog).toBeHidden()
+  await app.save()
+  expect(await app.read('bib/references.bib')).toContain('title        = {分散システムの設計}')
+
+  // 引用をクリックすると、ポップオーバーから「文献一覧」を開ける
+  await app.paragraph('少しずつ離れていく').locator('.cite').last().click()
+  const popover = page.locator('.float.field')
+  await expect(popover).toContainText('分散システムの設計')
+  await popover.getByRole('button', { name: '文献一覧' }).click()
+  const pane = app.pane('資料')
+  await expect(pane.getByRole('tab', { name: '文献', selected: true })).toBeVisible()
+  await expect(pane.getByRole('button', { name: /分散システムの設計/ })).toHaveAttribute('aria-expanded', 'true')
+
+  // 引用済み / 未引用で絞り込める
+  await pane.getByRole('button', { name: '引用済み' }).click()
+  await expect(pane.getByRole('button', { name: /分散システムの設計/ })).toBeVisible()
+  await pane.getByRole('button', { name: /未引用/ }).click()
+  await expect(pane.getByRole('button', { name: /分散システムの設計/ })).toHaveCount(0)
 })
