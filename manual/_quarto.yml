@@ -8,7 +8,7 @@ book:
   subtitle: fudeの使い方と、設計の考え方
   chapters:
     - index.qmd
-    - part: 考え方
+    - part: fudeについて
       chapters:
         - chapters/why.qmd
         - chapters/principles.qmd

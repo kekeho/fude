@@ -1,43 +1,35 @@
-# Writing in Two Languages {#sec-twin}
+# Writing in Several Languages {#sec-twin}
 
-You may want to publish your book in Japanese as well as English, or to go back and forth between two manuscripts as you write. This chapter explains how to keep one book in several languages.
+In fude you can write one book in several languages, with each paragraph matched to its translation. This chapter explains how to add a language edition, write the two manuscripts side by side, and export each one.
 
 ## Add a language edition {#sec-edition}
 
-Click the name of the book and choose Add a Language Edition. Pick a language and give the book a title in that language. Any language will do, and you can add as many as you like.
+Choose Add a Language Edition from the menu under the book’s name, and enter a language and the title in that language. fude creates manuscripts with the same chapters as the original, and a language switch appears in the upper left. The original manuscript is not changed.
 
-fude creates manuscripts with the same chapters as your book, ready to be written. They go into a folder named after the language, such as `ja`, inside the book’s folder. Your original manuscript is not touched. A language edition is an ordinary Quarto book, so it can be turned into a finished book even without fude.
-
-Once there is an edition, a language switch appears at the top left.
+An edition is stored inside the book’s folder, in a folder named with a language code such as `ja`. It is a Quarto book in its own right, so you can also export it without fude.
 
 ## Write side by side {#sec-parallel}
 
-Press Option+⌘T and the other language’s version of the current chapter opens on the right ([@fig-parallel]). Paragraphs that correspond sit at the same height. You can write on either side, and the other follows.
+Press Option+⌘T to show the manuscripts in two languages side by side, with matching paragraphs at the same height ([@fig-parallel]). You can edit both.
 
-![English on the left, Japanese on the right. A red line marks a translation whose original has changed, and the change is shown below it](../figures/parallel.png){#fig-parallel fig-pos="!tb"}
+![English on the left, Japanese on the right. A red line marks a paragraph whose translation needs updating](../figures/parallel.png){#fig-parallel fig-pos="!tb"}
 
-Where a paragraph hasn’t been translated yet, the original appears in light gray. Click it to start writing the translation there. The order is up to you. If a paragraph comes to you first in the second language, write it there, and the first language will show that it is missing.
+Where a paragraph has no translation, the original is shown in light gray. Click it to type the translation. A paragraph written first in the second language appears on the original side as one that has no translation yet, so you can start in either language.
 
-## Notice what has fallen behind {#sec-stale}
+## Keep translations up to date {#sec-stale}
 
-Manuscripts keep changing after they have been translated. For every paragraph, fude remembers the original as it was when you translated it. When the original changes, a mark appears beside the translation. Click the mark to see what changed.
+When you change the original, a red line appears beside its translation. Click the marked paragraph to see what changed. After correcting the translation, press ⌘Return to mark it as checked. If the translation needs no change, the same key removes the mark.
 
-When the translation is right again, press ⌘Return to mark it as checked. Do the same when a change, such as a comma, needs no new translation. ⌘J takes you to the next paragraph that needs attention. To see how much is left in the whole book, choose Translation Status by Chapter from the menu with the three dots.
+Press ⌘J to go to the next paragraph that is untranslated or out of date. For the state of the whole book, click … and choose Translation Status by Chapter. If two paragraphs are matched incorrectly, put the cursor in the right paragraph on each side, click …, and choose Pair the Two Paragraphs at the Cursors.
 
-You can shorten the original or translate two paragraphs as one, and the pairing is kept. If a pairing is wrong, put the cursor in the right paragraph on each side, and choose Pair the Two Paragraphs at the Cursors from the same menu.
+## Draft translations with AI {#sec-draft}
 
-## Ask AI for a draft {#sec-draft}
+Click Translate with AI to draft translations of paragraphs that are untranslated or whose original has changed. You can choose a paragraph, a chapter, or the whole book. A draft doesn’t enter the manuscript until you apply it with ⌘Return. If an equation, cross-reference, or citation is missing from a draft, fude tells you which one.
 
-Translate with AI drafts whatever has no translation yet and whatever has fallen behind, for a paragraph, a chapter, or the whole book. What you get is a draft. Read each one and press ⌘Return to apply it, or rewrite it, or ignore it. Until you apply a draft, your manuscript stays as it is.
-
-Equations, cross-references, citations, and index marks are carried over as they are. If any are missing from a draft, fude tells you.
-
-Decide how names and terms should be translated in the Glossary, in the menu with the three dots. The AI follows it, and fude also points out where your own translation departs from it.
-
-The AI is the same one you chose for reviews ([@sec-ai]).
+Add the translations of names and terms to the Glossary, under …. The AI follows it, and fude also points out places where your own translation differs from it. The AI used is the same as for reviews ([@sec-ai]).
 
 ## Export an edition {#sec-export-edition}
 
-In the export window, choose which language to export. If any paragraphs are missing or out of date, the window tells you how many.
+Choose the language in the export window. If any paragraphs are untranslated or out of date, the window shows how many.
 
-Figures are taken from the original book. To translate the words inside a figure, double-click it in the language edition and edit it there. The original figure stays the same.
+An edition uses the same figures as the original book. To translate the words in a figure, double-click the figure in the edition’s manuscript and edit it. The figure in the original book doesn’t change.

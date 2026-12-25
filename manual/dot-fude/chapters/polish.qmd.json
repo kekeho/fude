@@ -1,21 +1,21 @@
 {
   "version": 1,
   "anchors": {
-    "y62qan06kwwy": {
+    "btywypkp1n41": {
       "type": "heading",
-      "text": "AIに読んでもらう",
+      "text": "AIで校正する",
       "label": "sec-ai",
-      "at": 0.55
+      "at": 0.63636
     }
   },
   "notes": [
     {
-      "id": "6fgddu5ni4qa",
+      "id": "8cciud0dqh74",
       "kind": "todo",
-      "block": "y62qan06kwwy",
+      "block": "btywypkp1n41",
       "quote": null,
       "body": "校正のパネルの画面写真を、この節に載せるかどうか",
-      "created": "2026-12-25T06:00:48.928Z"
+      "created": "2026-12-25T07:07:11.591Z"
     }
   ],
   "evidence": [],

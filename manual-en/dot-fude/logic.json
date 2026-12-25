@@ -2,95 +2,95 @@
   "version": 1,
   "edges": [
     {
-      "id": "8ixxxb8j8xjf",
+      "id": "fqrkzpfguxvt",
       "from": {
         "file": "chapters/why.qmd",
-        "block": "088x2psgsr7u"
-      },
-      "to": {
-        "file": "chapters/why.qmd",
-        "block": "shbe2ycjy6w9"
-      },
-      "note": "",
-      "seen": "The manuscript records what you decided, but not what you based the decision on. When an editor asks where a number came from, you look it up all over again. When you suspect that an earlier version read better, you can’t remember how it went."
-    },
-    {
-      "id": "h51p9d11zezg",
-      "from": {
-        "file": "chapters/why.qmd",
-        "block": "shbe2ycjy6w9"
+        "block": "wgh2qjbemrsd"
       },
       "to": {
         "file": "chapters/why.qmd",
-        "block": "8rb4dyq06yyx"
+        "block": "d4qgw45gdg5i"
       },
       "note": "",
-      "seen": "When you reread your own work, you tend to ask a sentence the same few questions. fude settles on four of them, and gives each answer a place to live ([@fig-sentence])."
+      "seen": "Missing reasons cause two kinds of trouble. The first is repeated work: when a copyeditor asks where a figure came from, the author has to search for the source again. The second is uncertainty about revision. If you no longer know why a sentence is there, you cannot tell whether changing it would remove something the book needs."
     },
     {
-      "id": "hthi0itr9ykp",
-      "from": {
-        "file": "chapters/principles.qmd",
-        "block": "q36py4rjgd2i"
-      },
-      "to": {
-        "file": "chapters/principles.qmd",
-        "block": "q6s8mp2a92sy"
-      },
-      "note": "",
-      "seen": "What you write in fude is an ordinary text file. It uses the .qmd format of Quarto, a free publishing system, and opens in any text editor. If you stop using fude, you keep the book and carry on."
-    },
-    {
-      "id": "7nq3hft9vvgf",
-      "from": {
-        "file": "chapters/principles.qmd",
-        "block": "q6s8mp2a92sy"
-      },
-      "to": {
-        "file": "chapters/principles.qmd",
-        "block": "esxsg77gk84x"
-      },
-      "note": "",
-      "seen": "To honor that, fude never changes a paragraph you haven’t touched. Some editors rearrange line breaks or rewrite your formatting the moment you save. An editor like that can’t share a manuscript with other tools."
-    },
-    {
-      "id": "x93fb76pckwj",
-      "from": {
-        "file": "chapters/principles.qmd",
-        "block": "esxsg77gk84x"
-      },
-      "to": {
-        "file": "chapters/principles.qmd",
-        "block": "wi8pti5ys9c5"
-      },
-      "note": "",
-      "seen": "If a tool edits your manuscript to be helpful, you stop trusting the manuscript. fude changes your text only when you ask it to."
-    },
-    {
-      "id": "6yqebvm5wdub",
+      "id": "xjtggrjrij1b",
       "from": {
         "file": "chapters/why.qmd",
-        "block": "8rb4dyq06yyx"
+        "block": "d4qgw45gdg5i"
       },
       "to": {
-        "file": "chapters/principles.qmd",
-        "block": "duv692djv29j"
+        "file": "chapters/why.qmd",
+        "block": "314wy1nmuztf"
       },
       "note": "",
-      "seen": "Once a reason is stored with its sentence, you no longer have to carry it in your head. That leaves more room for the next sentence."
+      "seen": "fude keeps the reasons for a sentence in four forms. [@tbl-questions] lists the questions that come up on rereading and where the answer to each is kept."
     },
     {
-      "id": "z1ui9mv2rsvp",
+      "id": "zzqjdae1u6t3",
       "from": {
         "file": "chapters/principles.qmd",
-        "block": "duv692djv29j"
+        "block": "5pnaxys8yyfu"
       },
       "to": {
         "file": "chapters/principles.qmd",
-        "block": "4xv64dewdunr"
+        "block": "sx996gtqja2t"
       },
       "note": "",
-      "seen": "While a sentence is on its way from your head to the page, you should be able to forget the tool."
+      "seen": "A fude manuscript is an ordinary text file. It is saved in the format of Quarto, a free publishing system (.qmd), so any text editor can open it. If you stop using fude, you can go on writing in the same files."
+    },
+    {
+      "id": "qwk09t56xc7u",
+      "from": {
+        "file": "chapters/principles.qmd",
+        "block": "sx996gtqja2t"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "5pnchw85iatz"
+      },
+      "note": "",
+      "seen": "To work well alongside other tools, fude never changes a paragraph you haven’t edited, not even by a single character. If opening and saving a file altered its line breaks or markup, you could no longer see what you had actually revised. Notation that fude doesn’t support is also saved exactly as it was written."
+    },
+    {
+      "id": "2d1ss3s2e8qc",
+      "from": {
+        "file": "chapters/principles.qmd",
+        "block": "5pnchw85iatz"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "5a9yfpjh5xjt"
+      },
+      "note": "",
+      "seen": "The manuscript changes only when the author acts. An author cannot trust a manuscript whose text may change unseen. Several behaviors follow from this principle."
+    },
+    {
+      "id": "wgzy884b74cs",
+      "from": {
+        "file": "chapters/why.qmd",
+        "block": "314wy1nmuztf"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "5y4bec0ztcy8"
+      },
+      "note": "",
+      "seen": "A reason that is not recorded during writing is usually never recorded. By the time you sit down to organize your notes, you have forgotten it. In fude, you select a sentence and press a shortcut to attach a note or a source, so you can do it without leaving the text."
+    },
+    {
+      "id": "3vij6dqmuwt9",
+      "from": {
+        "file": "chapters/principles.qmd",
+        "block": "5y4bec0ztcy8"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "v55hc5pjkfpe"
+      },
+      "note": "",
+      "seen": "When letters lag behind the keys, the author’s attention moves from the text to the screen. fude is therefore built to respond immediately even in a long manuscript. With a manuscript of 600,000 Japanese characters open, it takes about six milliseconds to process a keystroke, less than half the time between two screen refreshes."
     }
   ]
 }

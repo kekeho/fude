@@ -1,34 +1,32 @@
-# Sentences That Remember {#sec-why}
+# The Problem fude Solves {#sec-why}
 
-There are many good tools for writing long documents. fude takes on one particular problem: writers forget why they wrote what they wrote.
+In a long manuscript, the reasons behind the text get lost. This chapter explains what goes wrong when that happens and how fude prevents it.
 
-## Only the conclusions survive {#sec-conclusion}
+## A manuscript records only conclusions {#sec-conclusion}
 
-A book takes months to write, and often years. Along the way you make countless decisions. Use this figure. Drop that example. Explain this before the chapter that depends on it.
+Writing a book takes months or years. Along the way the author decides which figures to use, which examples to leave out, and what order to explain things in. The manuscript records what was decided, but not what the author read or which alternatives were considered.
 
-The manuscript records what you decided, but not what you based the decision on. When an editor asks where a number came from, you look it up all over again. When you suspect that an earlier version read better, you can’t remember how it went.
+Missing reasons cause two kinds of trouble. The first is repeated work: when a copyeditor asks where a figure came from, the author has to search for the source again. The second is uncertainty about revision. If you no longer know why a sentence is there, you cannot tell whether changing it would remove something the book needs.
 
-Looking things up again is the lucky case. A sentence whose reason you have forgotten is hard to touch at all, because you can’t tell whether changing it would break something.
+## Four kinds of reasons {#sec-questions}
 
-## Four questions {#sec-questions}
+fude keeps the reasons for a sentence in four forms. [@tbl-questions] lists the questions that come up on rereading and where the answer to each is kept.
 
-When you reread your own work, you tend to ask a sentence the same few questions. fude settles on four of them, and gives each answer a place to live ([@fig-sentence]).
+![Four kinds of information attached to one sentence](../figures/sentence.svg){#fig-sentence}
 
-![Four answers attached to one sentence](../figures/sentence.svg){#fig-sentence}
-
-| Question | Where the answer goes | See |
+| Question on rereading | Where the answer is kept | Section |
 |:--|:--|:--|
 | Why did I write it this way? | Notes | [@sec-note] |
-| What is it based on? | Sources | [@sec-evidence] |
-| What does it rely on? | Logic | [@sec-logic] |
-| How did I put it before? | History | [@sec-past] |
+| What is this based on? | Sources | [@sec-evidence] |
+| What does this assume? | Logic | [@sec-logic] |
+| How did this read before? | History | [@sec-past] |
 
-: Four questions and where their answers are kept {#tbl-questions}
+: Four questions and where to find the answers {#tbl-questions}
 
-The answers are attached to sentences and paragraphs, not to chapters or files, because it is always some particular sentence that makes you stop and ask.
+All four are attached to a sentence or a paragraph rather than to a chapter or a file ([@fig-sentence]), because questions arise about particular sentences. From the sentence in question, you can go straight to the answer.
 
-## Permission to forget {#sec-forget}
+## Recording reasons while you write {#sec-forget}
 
-Once a reason is stored with its sentence, you no longer have to carry it in your head. That leaves more room for the next sentence.
+A reason that is not recorded during writing is usually never recorded. By the time you sit down to organize your notes, you have forgotten it. In fude, you select a sentence and press a shortcut to attach a note or a source, so you can do it without leaving the text.
 
-None of this requires you to be an organized person. It was made for people who mean to sort out their notes later and never do, so leaving a note takes one shortcut and a few words, right where you are writing. And if you leave nothing, fude won’t remind you.
+You don’t need to record a reason for every sentence. The ones you hesitated over, and the figures someone is likely to ask about, are enough. fude shows no warning about sentences without notes.

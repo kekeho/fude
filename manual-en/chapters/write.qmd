@@ -1,57 +1,57 @@
 # Writing {#sec-write}
 
-In fude you write in something close to the finished look. This chapter covers what goes in besides plain text.
+In fude you edit the manuscript in a form close to the exported book. This chapter explains how to add everything besides plain text, including headings, figures, tables, and equations.
 
-## Headings, lists, and quotations {#sec-insert}
+## Insert elements {#sec-insert}
 
-Type `/` on an empty line to see what you can insert. Keep typing, for instance `table` or `quote`, to narrow the list, then press Return.
+To insert a heading, a quotation, a figure, or a table, type `/` on an empty line. A list appears. Keep typing, for example `table` or `quote`, to narrow it, and press Return to choose.
 
-If you know Markdown, you can type that instead. `## ` starts a heading, `- ` a list, and `> ` a quotation.
+You can also use Markdown. At the start of a line, `## ` begins a heading, `- ` a list, and `> ` a quotation.
 
 ## Footnotes {#sec-footnote}
 
-Type `/` after a sentence and choose Footnote.^[Like this one. In fude, click the small mark in the text to edit the note.] Footnotes are for remarks that would interrupt the main line of thought.
+Use footnotes for remarks that would interrupt the main text. Type `/` at the end of a sentence and choose Footnote.^[This is a footnote. On the screen, click its mark in the text to edit it.]
 
-## Figures {#sec-figure}
+## Draw figures {#sec-figure}
 
-Choose Draw a figure from the `/` menu to open the drawing screen. Start from a template such as a flowchart or a timeline, or from a blank page ([@fig-editor]).
+fude has its own drawing screen. Choose Draw a figure from the `/` menu, and start from a template such as a flowchart or a timeline, or from a blank page ([@fig-editor]). Shapes joined by an arrow stay joined when you move them.
 
-![The drawing screen. Shapes joined by an arrow stay joined when you move them](../figures/editor.png){#fig-editor}
+![The drawing screen](../figures/editor.png){#fig-editor}
 
-Symbols holds more than 100 parts, including people, buildings, documents, and devices, and you can search them by name. As you move a shape, red lines appear when it lines up with the others. Copy shapes with ⌘C and paste them with ⌘V, even into another figure.
-
-The finished figure goes into the manuscript. Double-click it to edit it again.
+Parts such as people, buildings, documents, and devices are under Symbols, where you can search for them by name. The red lines that appear as you move a shape show where its edges or center line up with other shapes. To change a figure later, double-click it in the manuscript.
 
 ::: {.callout-tip}
-Double-click [@fig-sentence] to edit a figure from this book. Move one of the shapes and watch the line follow.
+Double-click [@fig-sentence] and move one of the shapes. The arrow moves with it.
 :::
 
 ## Images {#sec-image}
 
-To use a photo or a picture made elsewhere, drop it on the page, or choose Image from the `/` menu and pick a file. SVG, PNG, and JPEG all work, as do GIF and WebP.
+To add a photo or a picture made in another app, drop it on the manuscript. You can also choose Image from the `/` menu and pick a file. fude accepts SVG, PNG, JPEG, GIF, and WebP.
 
-The image is copied into the `figures` folder of your book, so you can move or delete the original without harm. To swap it for another, click the image and then Choose File.
+Images are copied into the `figures` folder of the book, so the book keeps them even if you move or delete the originals. To replace an image, click it and then click Choose File.
 
 ## Tables {#sec-table}
 
-Choose Table from the `/` menu, then click a cell and type. Tab moves to the next cell, and pressing it in the last cell adds a row. Buttons above the table add and move rows and columns. You can also paste a table copied from a spreadsheet. Text pasted from Word or a web page keeps its headings, bold, lists, and tables.
+You fill in a table by typing in its cells. Choose Table from the `/` menu and click a cell. Tab moves to the next cell, and in the last cell it adds a row. The buttons above the table add and move rows and columns.
+
+A table copied from a spreadsheet can be pasted as it is. Text pasted from Word or a web page keeps its headings, bold, lists, and tables.
 
 ## Equations {#sec-math}
 
-Text between two `$` signs becomes math. Suppose your goal is $G$ words, you have written $n$, and $d$ days remain. The number of words to write each day, $w$, is
+Equations are written in LaTeX notation. Put `$` on both sides of an equation in the text. For example, if your goal is $G$ words, you have written $n$ of them, and $d$ days remain until the deadline, the number of words to write each day, $w$, is
 
 $$
 w = \frac{G - n}{d} .
 $$ {#eq-pace}
 
-Click an equation to edit it. After `\`, fude suggests commands as you type.
+Click an equation to edit it. When you type `\` and a few letters, fude lists the commands you can use.
 
 ## Cross-references {#sec-refer}
 
-Type `@` to choose from the chapters, figures, tables, and equations in the book, along with your references. The result looks like this: [@eq-pace]. If you reorder chapters and the numbers change, the references follow.
+To refer to a chapter, figure, table, equation, or published work, type `@` and choose from the list. fude inserts a numbered reference such as [@eq-pace]. If you reorder chapters and the numbers change, the references change with them.
 
-Click a reference to see what it points to. Hold ⌘ and click to go there, and press ⌘[ to come back.
+Click a reference to see what it refers to in a small window. Hold ⌘ and click to go there, and press ⌘[ to come back.
 
 ## Japanese text {#sec-japanese}
 
-In books written in Japanese, you can add ruby (small characters that show pronunciation) and emphasis dots, and set the text vertically. While you write horizontally, a panel beside the manuscript can show the same chapter in vertical lines.
+Books in Japanese can use ruby (small characters that show pronunciation), emphasis dots, and vertical text. While you edit horizontally, a panel beside the manuscript shows the same chapter set vertically.

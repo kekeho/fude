@@ -51,7 +51,7 @@ describe('対訳表', () => {
   })
   it('アプリの側の言葉も、2つの言語で書いてある', () => {
     for (const f of readdirSync('src-tauri/src', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.rs') && !f.endsWith('tests.rs'))) {
-      const code = readFileSync(`src-tauri/src/${f}`, 'utf8').split('#[cfg(test)]\nmod ')[0]
+      const code = readFileSync(`src-tauri/src/${f}`, 'utf8').split(/#\[cfg\((?:all\()?test[^\n]*\nmod /)[0]
       const left = code.split('\n').filter((l) => !/^\s*\/\//.test(l) && JA.test(l.replace(/say\("[^"]*", "[^"\u3000-\u30ff\u4e00-\u9fff]*"\)/g, '').replace(/\/\/.*$/, '')))
       expect(left.filter((l) => !/簡|のア込働|# 根拠の資料|expect\(/.test(l)), f).toEqual([])
     }

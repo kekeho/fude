@@ -1,57 +1,49 @@
-# Six Promises {#sec-principles}
+# Design Principles {#sec-principles}
 
-Much of how fude behaves follows from the six promises in this chapter. They also decide which features get in and which don’t.
+The way fude behaves follows from the six principles in this chapter. Read it when you wonder why fude works as it does, or how it differs from other editors.
 
-## The manuscript belongs to the writer {#sec-yours}
+## The manuscript belongs to the author {#sec-yours}
 
-What you write in fude is an ordinary text file. It uses the `.qmd` format of [Quarto](https://quarto.org), a free publishing system, and opens in any text editor. If you stop using fude, you keep the book and carry on.
+A fude manuscript is an ordinary text file. It is saved in the format of [Quarto](https://quarto.org), a free publishing system (`.qmd`), so any text editor can open it. If you stop using fude, you can go on writing in the same files.
 
-To honor that, fude **never changes a paragraph you haven’t touched**. Some editors rearrange line breaks or rewrite your formatting the moment you save. An editor like that can’t share a manuscript with other tools.
+To work well alongside other tools, fude **never changes a paragraph you haven’t edited**, not even by a single character. If opening and saving a file altered its line breaks or markup, you could no longer see what you had actually revised. Notation that fude doesn’t support is also saved exactly as it was written.
 
-When fude meets notation it doesn’t understand, it leaves it alone, shows it as it is, and saves it exactly as it was.
+## Nothing changes or disappears without notice {#sec-silent}
 
-## Nothing changes or disappears in silence {#sec-silent}
+The manuscript changes only when the author acts. An author cannot trust a manuscript whose text may change unseen. Several behaviors follow from this principle.
 
-If a tool edits your manuscript to be helpful, you stop trusting the manuscript. fude changes your text only when you ask it to.
-
-- AI review lists problems and suggested wordings. Only the ones you apply go into the text. The same goes for draft translations.
+- AI review and translation only make suggestions. A suggestion enters the manuscript when you click Apply.
 - If another app has changed the same file, fude tells you instead of overwriting it.
-- If you rewrite a paragraph so heavily that fude can’t tell where a note belongs, the note is kept and listed as having lost its place.
+- If you rewrite a paragraph so heavily that the sentence a note refers to can’t be found, the note stays in the list.
 
-The promise also matters in places you would never see. While the feature for importing Word files was being built, it turned out that the converter silently dropped any Japanese text that carried a pronunciation guide. There was no error message, just words missing from the page. Losing text without knowing is worse than failing to import it. fude now rewrites those passages before converting them, so that every character arrives.
+It is just as important not to fail silently. While we were developing the Word import, we found that the converter dropped any text that had pronunciation marks above it, a common feature of Japanese books, along with the marks. Part of a sentence vanished without an error message. fude now rewrites those marks before the conversion so that no text is lost.
 
-## Writing comes first {#sec-flow}
+## Typing is never delayed {#sec-flow}
 
-While a sentence is on its way from your head to the page, you should be able to forget the tool.
+When letters lag behind the keys, the author’s attention moves from the text to the screen. fude is therefore built to respond immediately even in a long manuscript. With a manuscript of 600,000 Japanese characters open, it takes about six milliseconds to process a keystroke, less than half the time between two screen refreshes.
 
-That means letters have to appear before you notice waiting for them. With a novel of 600,000 characters open, fude takes about six milliseconds to process a keystroke, less than half the time the screen needs to refresh once.
+fude also avoids movement on the screen that would distract you.
 
-Other details serve the same purpose.
+- Opening or closing a panel doesn’t change the width of the text, so the line you were reading stays where it was.
+- While an equation is incomplete, the last correct rendering remains visible.
+- The manuscript is saved automatically. There is no need to remember to save.
 
-- Opening or closing a panel never changes the width of the text, so you don’t lose the line you were reading.
-- When a formula is briefly incomplete as you type, the last version that worked stays on screen.
-- Saving is automatic. Whether you saved is one less thing to remember.
+## No field comes first {#sec-everyone}
 
-## No kind of book is favored {#sec-everyone}
+Different books need different features. Novels in Japanese need vertical text, and textbooks need theorems and equations. A tool that puts either in the most prominent place becomes harder to use for everyone else.
 
-Novels, textbooks, handbooks, and essay collections are written differently, and each needs a few tools the others don’t.
+fude therefore puts the features every author uses first, and the specialized ones after them. The drawing screen begins with shapes, arrows, and text, and collects the parts for particular fields under Symbols. In the `/` menu, headings and lists come first, and theorems and pseudocode come later.
 
-fude began as an editor for a computer science textbook, and it showed. The first version of its drawing screen gave the best spots to buttons for diagramming network protocols. That was handy for some writers. To someone writing a cookbook, it said that this was a tool for somebody else.
+## Familiar words {#sec-words}
 
-Today the drawing screen starts with what everyone needs: shapes, arrows, and text. Symbols for particular fields are sorted into a palette. The menu that opens when you type `/` lists headings, lists, and quotations first, with theorems and pseudocode further down. Specialized features weren’t removed. They were **moved to where the people who need them will look**.
+fude uses the same terms as other Mac apps. A tool that invents its own vocabulary makes people learn it before they can do anything. For the same reason, the History panel uses Git’s own terms, such as commit and sync. If you don’t know one, you can look it up in a book or online.
 
-## Plain words {#sec-words}
+## What fude leaves out {#sec-not}
 
-New tools like to invent new terms, and every new term makes the tool look more special than it is.
+Every added feature is one more thing to learn. fude leaves three things out.
 
-fude’s menus use words you already know from other Mac apps, such as Add, Edit, Delete, and Cancel. The history panel says commit and sync, because those are the usual words in Git, and you can look them up in any book or search engine.
+**Fine adjustment of the page.** Attention to the exact position of letters takes attention away from the writing. The look of the page is settled all at once, when you export.
 
-## Knowing what to leave out {#sec-not}
+**Simultaneous editing by several people.** fude is a tool for the part of writing that one person does alone. Co-authors combine their changes through the history ([@sec-git]).
 
-Each added feature makes a tool a little heavier and gives you one more thing to decide. There are jobs fude does not take on.
-
-**Adjusting the look of a page letter by letter.** You shouldn’t have to think about where characters land while you are writing. Page design happens all at once, on export.
-
-**Several people editing one paragraph at the same moment.** fude is made for the hours you spend thinking and writing alone. Co-authors combine their changes through the version history ([@sec-git]).
-
-**Having AI write the text.** AI is welcome as a reader who points things out. It can also draft a translation, but only of sentences you have written yourself. Either way, the final wording is up to you.
+**Text written by AI.** AI is used only to comment on what the author has written and to draft translations. In both cases the author decides whether to use the result.

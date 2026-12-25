@@ -1,40 +1,36 @@
-# Making the Book {#sec-finish}
+# Finishing the Book {#sec-finish}
 
-## See how far you’ve come {#sec-progress}
+This chapter covers the final stages: tracking your progress, designing a cover, exporting the book, and applying your editor’s changes.
 
-The chart button in the lower left shows the length of each chapter and how much you wrote each day. Set a goal and a deadline, and fude works out [@eq-pace] for you.
+## Track your progress {#sec-progress}
+
+Click the chart button in the lower left to see the length of each chapter and how much you wrote each day. If you set a goal and a deadline, fude also shows the daily amount given by [@eq-pace].
 
 ## Design a cover {#sec-cover}
 
-Open Cover in the upper left to see templates that already have your title on them. After choosing one, you can change the text, colors, shapes, patterns, and images.
+Open Cover in the upper left and choose a template. The title and the author name are already filled in. You can change the text, colors, shapes, patterns, and images afterward. To use a photo or an illustration, drop it on the cover, and click Fill the Page to extend it to the edges. If you have a finished cover image, import it with Start from an Image.
 
-To use a photo or an illustration, drop it on the cover. SVG, PNG, and JPEG all work. Select the image and click Fill the Page to run it to every edge. If a designer has given you a finished cover, choose Start from an Image and pick the file.
-
-Click Use as Book Cover, and the design becomes the cover of your PDF, EPUB, and website.
+When the cover is ready, click Use as Book Cover. It is added to the PDF, EPUB, and website you export.
 
 ## Export {#sec-export}
 
-Press Option+⌘E and choose a format ([@tbl-formats]). You can keep writing while the export runs. If there are open questions or unwritten sections left, the window tells you how many. Click to go to the first one, or export anyway.
+Press Option+⌘E and choose a format from [@tbl-formats]. If there are open questions or unwritten sections, the window shows how many. You can go on writing during the export.
 
-| Format | Good for | Needs |
+| Format | Main use | Required software |
 |:--|:--|:--|
-| PDF | Printing, submitting to a printer, sharing | Quarto, TeX |
+| PDF | Printing, submission to a printer, sharing | Quarto, TeX |
 | EPUB | E-books | Quarto |
-| Web page | Reading in a browser | Quarto |
+| Web page | Publishing for browsers | Quarto |
 | Word | Working with an editor | Quarto |
 
 : Export formats {#tbl-formats}
 
-If an export fails, fude explains why and takes you to the paragraph that caused it, whenever it can tell.
+Exporting is available on desktop computers. Quarto and TeX are free, and if one of them isn’t installed, fude tells you how to get it. If an export fails, fude shows the reason and, when the paragraph that caused it is known, lets you go to it.
 
-Quarto and TeX are both free. If one is missing, fude tells you how to get it when you export. Exporting is available on the Mac only.
+To check the result while you revise, press ⇧⌘P to open a preview. It is updated each time the manuscript is saved.
 
-To see the result while you revise, press ⇧⌘P for a preview. The pages are typeset again each time you save.
+## Apply your editor’s changes {#sec-redline}
 
-## Take in your editor’s changes {#sec-redline}
+You can bring in the tracked changes and comments that an editor made in a Word file. Choose Import Manuscript from the menu under the book’s name and open the file you got back.
 
-Send the exported Word file to your editor, and it may come back with tracked changes and comments. Click the book’s name, choose Import Manuscript, and open that file.
-
-Each change appears in Review. Click Apply on the ones you agree with, and only those enter the manuscript. After each decision, fude moves to the next change, so you can work through a long list with Return. Comments become notes on the sentences they were attached to. If you’ve kept writing in the meantime, changes still find the sentences that remain. A change whose original sentence can’t be found, or one inside a table, is kept as a note that says what it was.
-
-Whether the suggestion comes from an editor or from AI, the writer decides what goes in ([@sec-yours]).
+The changes are listed one at a time in the Review panel. Clicking Apply or Ignore moves to the next change, so you can go through them in order with Return. Comments become notes on the sentences they refer to. Even if you have continued writing since you sent the file, a change appears in the right place as long as its sentence remains. A change whose sentence can’t be found, or one inside a table, becomes a note that describes it.

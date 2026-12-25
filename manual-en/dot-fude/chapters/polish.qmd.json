@@ -1,21 +1,21 @@
 {
   "version": 1,
   "anchors": {
-    "u5cfq95nab9z": {
+    "sat5vqiz159x": {
       "type": "heading",
-      "text": "Ask AI to read it",
+      "text": "Review with AI",
       "label": "sec-ai",
-      "at": 0.55
+      "at": 0.63636
     }
   },
   "notes": [
     {
-      "id": "kv6uc4ern80d",
+      "id": "5958d39je5jd",
       "kind": "todo",
-      "block": "u5cfq95nab9z",
+      "block": "sat5vqiz159x",
       "quote": null,
       "body": "Decide whether to add a screenshot of the Review panel here",
-      "created": "2026-12-25T06:01:01.387Z"
+      "created": "2026-12-25T07:07:24.147Z"
     }
   ],
   "evidence": [],

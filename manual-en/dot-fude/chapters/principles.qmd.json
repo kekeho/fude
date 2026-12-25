@@ -1,86 +1,80 @@
 {
   "version": 1,
   "anchors": {
-    "4xv64dewdunr": {
+    "46hc104npg1m": {
       "type": "paragraph",
-      "text": "Adjusting the look of a page letter by letter. You shouldn’t have to think about where characters land while you are writing. Page design happens all at once, on export.",
-      "label": null,
-      "at": 0.9375
-    },
-    "ack3cmy48071": {
-      "type": "paragraph",
-      "text": "That means letters have to appear before you notice waiting for them. With a novel of 600,000 characters open, fude takes about six milliseconds to process a keystroke, less than half the time the screen needs to refresh once.",
-      "label": null,
-      "at": 0.46875
-    },
-    "duv692djv29j": {
-      "type": "paragraph",
-      "text": "While a sentence is on its way from your head to the page, you should be able to forget the tool.",
-      "label": null,
-      "at": 0.4375
-    },
-    "esxsg77gk84x": {
-      "type": "paragraph",
-      "text": "If a tool edits your manuscript to be helpful, you stop trusting the manuscript. fude changes your text only when you ask it to.",
-      "label": null,
-      "at": 0.21875
-    },
-    "kwpyvdm0hta0": {
-      "type": "paragraph",
-      "text": "Today the drawing screen starts with what everyone needs: shapes, arrows, and text. Symbols for particular fields are sorted into a palette. The menu that opens when you type / lists headings, lists, and quotations first, with theorems and pseudocode further down. Specialized features weren’t removed. They were moved to where the people who need them will look.",
+      "text": "fude therefore puts the features every author uses first, and the specialized ones after them. The drawing screen begins with shapes, arrows, and text, and collects the parts for particular fields under Symbols. In the / menu, headings and lists come first, and theorems and pseudocode come later.",
       "label": null,
       "at": 0.75
     },
-    "q36py4rjgd2i": {
+    "5a9yfpjh5xjt": {
       "type": "paragraph",
-      "text": "What you write in fude is an ordinary text file. It uses the .qmd format of Quarto, a free publishing system, and opens in any text editor. If you stop using fude, you keep the book and carry on.",
-      "label": null,
-      "at": 0.09375
-    },
-    "q6s8mp2a92sy": {
-      "type": "paragraph",
-      "text": "To honor that, fude never changes a paragraph you haven’t touched. Some editors rearrange line breaks or rewrite your formatting the moment you save. An editor like that can’t share a manuscript with other tools.",
-      "label": null,
-      "at": 0.125
-    },
-    "wi8pti5ys9c5": {
-      "type": "paragraph",
-      "text": "Having AI write the text. AI is welcome as a reader who points things out. It can also draft a translation, but only of sentences you have written yourself. Either way, the final wording is up to you.",
+      "text": "Text written by AI. AI is used only to comment on what the author has written and to draft translations. In both cases the author decides whether to use the result.",
       "label": null,
       "at": 1
+    },
+    "5pnaxys8yyfu": {
+      "type": "paragraph",
+      "text": "A fude manuscript is an ordinary text file. It is saved in the format of Quarto, a free publishing system (.qmd), so any text editor can open it. If you stop using fude, you can go on writing in the same files.",
+      "label": null,
+      "at": 0.10714
+    },
+    "5pnchw85iatz": {
+      "type": "paragraph",
+      "text": "The manuscript changes only when the author acts. An author cannot trust a manuscript whose text may change unseen. Several behaviors follow from this principle.",
+      "label": null,
+      "at": 0.21429
+    },
+    "5y4bec0ztcy8": {
+      "type": "paragraph",
+      "text": "When letters lag behind the keys, the author’s attention moves from the text to the screen. fude is therefore built to respond immediately even in a long manuscript. With a manuscript of 600,000 Japanese characters open, it takes about six milliseconds to process a keystroke, less than half the time between two screen refreshes.",
+      "label": null,
+      "at": 0.46429
+    },
+    "sx996gtqja2t": {
+      "type": "paragraph",
+      "text": "To work well alongside other tools, fude never changes a paragraph you haven’t edited, not even by a single character. If opening and saving a file altered its line breaks or markup, you could no longer see what you had actually revised. Notation that fude doesn’t support is also saved exactly as it was written.",
+      "label": null,
+      "at": 0.14286
+    },
+    "v55hc5pjkfpe": {
+      "type": "paragraph",
+      "text": "Fine adjustment of the page. Attention to the exact position of letters takes attention away from the writing. The look of the page is settled all at once, when you export.",
+      "label": null,
+      "at": 0.92857
     }
   },
   "notes": [
     {
-      "id": "5yzjv9hmbz27",
-      "block": "q6s8mp2a92sy",
+      "id": "3fv7e0yekpsi",
+      "block": "sx996gtqja2t",
       "quote": {
-        "exact": "never changes a paragraph you haven’t touched",
-        "prefix": "To honor that, fude ",
-        "suffix": ". Some editors rearrange"
+        "exact": "never changes a paragraph you haven’t edited",
+        "prefix": "gside other tools, fude ",
+        "suffix": ", not even by a single c"
       },
       "body": "To be exact, not a single byte. fude remembers the original text of each paragraph and writes it back as is unless it has changed",
-      "created": "2026-12-25T06:00:57.359Z"
+      "created": "2026-12-25T07:07:20.130Z"
     },
     {
-      "id": "6p6da8uib7kw",
-      "block": "kwpyvdm0hta0",
+      "id": "rhjcmf0t2de4",
+      "block": "46hc104npg1m",
       "quote": {
-        "exact": "Today the drawing screen starts with",
-        "prefix": "",
-        "suffix": " what everyone needs: sh"
+        "exact": "The drawing screen begins with",
+        "prefix": "alized ones after them. ",
+        "suffix": " shapes, arrows, and tex"
       },
       "body": "The buttons were rearranged after a user asked whether the screen was built for one particular field. December 25, 2026",
-      "created": "2026-12-25T06:00:59.581Z"
+      "created": "2026-12-25T07:07:22.344Z"
     }
   ],
   "evidence": [
     {
-      "id": "8rnbvidtd7nb",
-      "block": "ack3cmy48071",
+      "id": "3dtze52dbtgs",
+      "block": "5y4bec0ztcy8",
       "quote": {
         "exact": "about six milliseconds to process a keystroke",
-        "prefix": "acters open, fude takes ",
+        "prefix": "aracters open, it takes ",
         "suffix": ", less than half the tim"
       },
       "source": "sources/speed.pdf",
@@ -102,7 +96,7 @@
         ]
       },
       "comment": "",
-      "created": "2026-12-25T06:00:58.788Z"
+      "created": "2026-12-25T07:07:21.549Z"
     }
   ],
   "findings": []

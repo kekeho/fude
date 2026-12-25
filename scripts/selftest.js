@@ -136,7 +136,7 @@ if (!window.__selftest) {
       const path = 'chapters/finish.qmd'
       const A = 'author="編集者" date=""'
       const text = `書き出している間も、原稿の[続き]{.deletion ${A}}[次の章]{.insertion ${A}}を書けます。`
-      const got = redline(`Option＋⌘Eを押し、形式を選びます（[表 7.1](#tbl-formats)）。${text}`, p.book.map((x) => ({ path: x, doc: p.chapter(x).doc })))
+      const got = redline(`Option＋⌘Eを押し、[表 7.1](#tbl-formats)から形式を選びます。未決事項や書いていない節が残っているときは、その数が表示されます。${text}`, p.book.map((x) => ({ path: x, doc: p.chapter(x).doc })))
       d.takeRedline(got)
       const before = await b.readText(path)
       const f = p.chapter(path).sidecar.findings.find((x) => x.by === 'word')

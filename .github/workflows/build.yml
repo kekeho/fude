@@ -86,6 +86,9 @@ jobs:
       - name: Build
         run: |
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          # OpenSSL を組み立てるときに、NDK の道具を使わせる。
+          export PATH="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          export RANLIB_aarch64_linux_android=llvm-ranlib AR_aarch64_linux_android=llvm-ar
           npx tauri android init --ci
           npx tauri icon src-tauri/icons/icon.png -o icons-android
           cp -R icons-android/android/. src-tauri/gen/android/app/src/main/res/

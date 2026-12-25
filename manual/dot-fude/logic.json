@@ -2,95 +2,95 @@
   "version": 1,
   "edges": [
     {
-      "id": "62if10h49h8n",
+      "id": "d7yfrhv340ps",
       "from": {
         "file": "chapters/why.qmd",
-        "block": "f0iv3dpiywwm"
-      },
-      "to": {
-        "file": "chapters/why.qmd",
-        "block": "2r3mpr70uqnn"
-      },
-      "note": "",
-      "seen": "判断の結果は原稿に残りますが、判断の材料は残りません。校正の段階で「この数字の出典は？」と聞かれたとき、もう一度調べ直すことになります。前の表現のほうがよかった気がしても、どう書いていたかを思い出せません。"
-    },
-    {
-      "id": "bqtnjn5a54p6",
-      "from": {
-        "file": "chapters/why.qmd",
-        "block": "2r3mpr70uqnn"
+        "block": "j40ektpe1a17"
       },
       "to": {
         "file": "chapters/why.qmd",
-        "block": "4z4sh0cnin5v"
+        "block": "86i4uavp4m2n"
       },
       "note": "",
-      "seen": "そこでfudeは、読み返したときに文へ投げかけたくなる問いを、四つに絞りました。それぞれに、答えを残しておく場所を用意しています（[@fig-sentence]）。"
+      "seen": "理由が残っていないと、二つのことに困ります。一つは、同じことを調べ直す手間です。校正者から数字の出典を尋ねられるたびに、資料を探すところからやり直すことになります。もう一つは、直してよいかどうかを判断できなくなることです。理由の分からない文を直すと、必要があって書いたことまで消してしまうおそれがあります。"
     },
     {
-      "id": "9hjaqudmc4tk",
-      "from": {
-        "file": "chapters/principles.qmd",
-        "block": "each8rjyfdvw"
-      },
-      "to": {
-        "file": "chapters/principles.qmd",
-        "block": "taz5w3e7rm1r"
-      },
-      "note": "",
-      "seen": "fudeで書いた原稿は、普通のテキストファイルです。.qmdという形式で、Quartoという無料の組版ソフトや、ほかのテキストエディタでもそのまま開けます。fudeを使うのをやめても、本は手元に残り、書き続けられます。"
-    },
-    {
-      "id": "1zqfzb1db6m4",
-      "from": {
-        "file": "chapters/principles.qmd",
-        "block": "taz5w3e7rm1r"
-      },
-      "to": {
-        "file": "chapters/principles.qmd",
-        "block": "3jmp5q706t92"
-      },
-      "note": "",
-      "seen": "この約束を守るために、fudeは触っていない段落を1文字も変えません。開いて保存しただけなのに、改行の位置や記号の書き方が変わってしまう。そういうエディタでは、ほかの道具と一緒に使えないからです。"
-    },
-    {
-      "id": "b1b5vmzy1azm",
-      "from": {
-        "file": "chapters/principles.qmd",
-        "block": "3jmp5q706t92"
-      },
-      "to": {
-        "file": "chapters/principles.qmd",
-        "block": "pnyuvqic2iyt"
-      },
-      "note": "",
-      "seen": "道具が気を利かせたつもりで原稿を変えると、書き手は自分の原稿を信用できなくなります。fudeが原稿に手を入れるのは、書き手が頼んだときだけです。"
-    },
-    {
-      "id": "6gir5dwfdfc7",
+      "id": "z5qavrd1tvhg",
       "from": {
         "file": "chapters/why.qmd",
-        "block": "4z4sh0cnin5v"
+        "block": "86i4uavp4m2n"
       },
       "to": {
-        "file": "chapters/principles.qmd",
-        "block": "7z0qv1b81t1a"
+        "file": "chapters/why.qmd",
+        "block": "kbw55p292331"
       },
       "note": "",
-      "seen": "理由を文に預けておけば、書き手は安心して忘れられます。頭の中で覚えておく必要がなくなった分だけ、次の一文に集中できます。"
+      "seen": "fudeでは、文を書いた理由を四つに分けて残します。[@tbl-questions]に、読み返したときに浮かぶ疑問と、その答えを残す場所をまとめました。"
     },
     {
-      "id": "h32jd8jv4mz2",
+      "id": "6rhk0ws9gi0a",
       "from": {
         "file": "chapters/principles.qmd",
-        "block": "7z0qv1b81t1a"
+        "block": "rvc7km9jutj5"
       },
       "to": {
         "file": "chapters/principles.qmd",
-        "block": "y6969ff86zrk"
+        "block": "yh192p7w59wy"
       },
       "note": "",
-      "seen": "思い付いた文を打っている間は、道具のことを忘れていられるのが理想です。"
+      "seen": "fudeの原稿は、普通のテキストファイルです。無料の組版ソフトであるQuartoの形式（.qmd）で保存するので、ほかのテキストエディタでも開けます。fudeを使うのをやめても、同じファイルで執筆を続けられます。"
+    },
+    {
+      "id": "bg6x4w8fruak",
+      "from": {
+        "file": "chapters/principles.qmd",
+        "block": "yh192p7w59wy"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "306p692cu0ri"
+      },
+      "note": "",
+      "seen": "ほかの道具と併用できるように、fudeは編集していない段落を1文字も変えません。開いて保存しただけで改行の位置や記号の書き方が変わると、どこを直したのかが分からなくなるからです。fudeが対応していない記法も、元の書き方のまま保存します。"
+    },
+    {
+      "id": "eq92a69r7c42",
+      "from": {
+        "file": "chapters/principles.qmd",
+        "block": "306p692cu0ri"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "12287medbczh"
+      },
+      "note": "",
+      "seen": "原稿を変えるのは、書き手が操作したときだけです。知らないうちに文章が変わる道具では、書き手は原稿を信用できません。この方針から、次の動作が決まっています。"
+    },
+    {
+      "id": "kipd3k8ns33h",
+      "from": {
+        "file": "chapters/why.qmd",
+        "block": "kbw55p292331"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "6sppe1xdpr9g"
+      },
+      "note": "",
+      "seen": "理由は、書いている最中に残せなければ、結局残りません。後でまとめて整理しようとしても、その頃には忘れているからです。そこでfudeでは、文を選択してショートカットを押すだけで、メモや根拠を残せるようにしました。"
+    },
+    {
+      "id": "pcywfmqda0sr",
+      "from": {
+        "file": "chapters/principles.qmd",
+        "block": "6sppe1xdpr9g"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "epyst8x3htdu"
+      },
+      "note": "",
+      "seen": "文字の表示が遅れると、書き手の注意は文章から画面に移ります。そこでfudeは、長い原稿でも入力がすぐに反映されるように作っています。60万字の原稿を開いた状態で、1文字を処理する時間は約6ミリ秒です。画面が1回書き換わるまでの時間の半分もかかりません。"
     }
   ]
 }

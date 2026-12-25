@@ -1,42 +1,42 @@
 {
   "version": 1,
   "anchors": {
-    "088x2psgsr7u": {
+    "314wy1nmuztf": {
       "type": "paragraph",
-      "text": "The manuscript records what you decided, but not what you based the decision on. When an editor asks where a number came from, you look it up all over again. When you suspect that an earlier version read better, you can’t remember how it went.",
+      "text": "A reason that is not recorded during writing is usually never recorded. By the time you sit down to organize your notes, you have forgotten it. In fude, you select a sentence and press a shortcut to attach a note or a source, so you can do it without leaving the text.",
       "label": null,
-      "at": 0.28571
+      "at": 0.92308
     },
-    "8rb4dyq06yyx": {
+    "7wx539fakmda": {
       "type": "paragraph",
-      "text": "Once a reason is stored with its sentence, you no longer have to carry it in your head. That leaves more room for the next sentence.",
-      "label": null,
-      "at": 0.92857
-    },
-    "mba4n2itbtd6": {
-      "type": "paragraph",
-      "text": "None of this requires you to be an organized person. It was made for people who mean to sort out their notes later and never do, so leaving a note takes one shortcut and a few words, right where you are writing. And if you leave nothing, fude won’t remind you.",
+      "text": "You don’t need to record a reason for every sentence. The ones you hesitated over, and the figures someone is likely to ask about, are enough. fude shows no warning about sentences without notes.",
       "label": null,
       "at": 1
     },
-    "shbe2ycjy6w9": {
+    "d4qgw45gdg5i": {
       "type": "paragraph",
-      "text": "When you reread your own work, you tend to ask a sentence the same few questions. fude settles on four of them, and gives each answer a place to live ([@fig-sentence]).",
+      "text": "fude keeps the reasons for a sentence in four forms. [@tbl-questions] lists the questions that come up on rereading and where the answer to each is kept.",
       "label": null,
-      "at": 0.5
+      "at": 0.46154
+    },
+    "wgh2qjbemrsd": {
+      "type": "paragraph",
+      "text": "Missing reasons cause two kinds of trouble. The first is repeated work: when a copyeditor asks where a figure came from, the author has to search for the source again. The second is uncertainty about revision. If you no longer know why a sentence is there, you cannot tell whether changing it would remove something the book needs.",
+      "label": null,
+      "at": 0.30769
     }
   },
   "notes": [
     {
-      "id": "b5xr705nw697",
-      "block": "mba4n2itbtd6",
+      "id": "c4s9ag3p39dq",
+      "block": "7wx539fakmda",
       "quote": {
-        "exact": "if you leave nothing, fude won’t remind you",
-        "prefix": "re you are writing. And ",
+        "exact": "fude shows no warning about sentences without notes",
+        "prefix": " ask about, are enough. ",
         "suffix": "."
       },
       "body": "There is no prompt to add notes. Once it feels like a duty, it gets in the way of writing",
-      "created": "2026-12-25T06:01:00.606Z"
+      "created": "2026-12-25T07:07:23.376Z"
     }
   ],
   "evidence": [],

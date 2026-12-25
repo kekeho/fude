@@ -1,51 +1,45 @@
-# Polishing {#sec-polish}
+# Revising {#sec-polish}
 
-Once a draft is finished, these features help you read it again and make it consistent.
+This chapter covers the features for revising a manuscript, starting with structure and moving on to paragraphs, terms, and review. It ends with references and the index.
 
 ## Rearrange the structure {#sec-restructure}
 
-As a book grows, you’ll want to change the order of things. Drag chapters and sections in the outline on the left.
+To change the order of chapters or sections, drag them in the outline on the left. To move a section to another chapter, right-click it and choose where it should go. The same menu lets you start a new chapter from that section.
 
-Right-click a section to move it to another chapter, or to start a new chapter from that point. Its notes, evidence, and logic move with it, so rearranging never costs you the reasons. If the new order turns out no better, click Undo.
+Notes, evidence, and logic links move with the section. If you don’t like the result, click Undo.
 
-## See how your paragraphs are built {#sec-design}
+## Check the paragraphs {#sec-design}
 
-In a chapter that reads well, every paragraph has one thing to say. If you read only the sentences that say it, the topic sentences, the argument still holds together.
+A readable paragraph makes one point and has a sentence that states it, called the topic sentence. If you read only the topic sentences of a chapter, you can find gaps and repetition in the argument.
 
-Press Option+⌘P to open the Paragraph Plan, which lists the paragraphs of the chapter one per row. Read down the list and look for places where the argument jumps or repeats itself. The Support column shows how many other sentences a paragraph has. If there are none, the point may need backing up.
+Press Option+⌘P to open the Paragraph Plan for the current chapter. For each paragraph it shows the topic sentence, the role, the number of supporting sentences, and the number of sources. At first the opening sentence is shown as the topic sentence. To choose another sentence, click the row. If you click Find with AI, the AI chooses topic sentences and roles, and points out problems such as a paragraph that covers two topics. Nothing you do in the table changes the text of the manuscript.
 
-At first you see the opening sentence of each paragraph. If another sentence comes closer to the point, click the row and choose it. Under Role you can write what the paragraph does, such as claim, reason, or example. Find with AI picks the sentences and roles for you, and points out paragraphs that try to make two points at once. None of this is written into your manuscript.
-
-You can also plan a chapter before you write it. Click the row of a heading, click Add a Paragraph After This, and type what you want to say, one sentence at a time. Each one becomes the first sentence of a new paragraph.
+You can also use the table to plan a chapter before writing it. Click the row of a heading, click Add a Paragraph After This, and type the points you want to make, one sentence at a time. Each sentence becomes the opening of a new paragraph.
 
 ## Keep terms consistent {#sec-terms}
 
-“Email” and “e-mail”, “website” and “web site”. In a long manuscript, spellings drift.
+Variations such as “email” and “e-mail” can be found once you add a style rule. Select a word, click …, choose Add to Style Rules, and enter the form you want to use. Text that breaks a rule is underlined. Click it to fix that place or every place in the book.
 
-Select a word, open the menu with the three dots, and choose Add to Style Rules to set the form you want. Anything that departs from it is underlined. Click to fix that one place, or every place in the book.
+To see your rules, open the Review panel (⌘3) and click the line that shows how many there are. Rules you no longer need can be deleted from the list.
 
-To see all your rules, open the Review panel (⌘3) and click the line that shows how many there are. You can delete a rule there when you no longer need it.
+## Listen to the text {#sec-read}
 
-## Listen to it {#sec-read}
+Repeated words and overlong sentences are easy to miss when you read, and easier to notice when you listen. Press ⇧⌘R to have the text read aloud from the cursor. The sentence being read is highlighted.
 
-Press ⇧⌘R and fude reads aloud from the cursor, highlighting each sentence as it goes. Your ear will catch repeated words and breathless sentences that your eye slides past.
+## Review with AI {#sec-ai}
 
-## Ask AI to read it {#sec-ai}
+AI can point out problems in wording, style, logic, terminology, and content. In the Review panel (⌘3), choose the range and what to check, and click Review with AI. The comments are listed by paragraph. Click Apply to accept a suggestion or Ignore to reject it.
 
-In the Review panel (⌘3), choose what to check and click Review with AI. Comments appear by paragraph. Apply a suggestion or ignore it. Until you do one or the other, nothing changes.
+Choose which AI to use under AI in Settings (⌘,). On a Mac, fude can use Claude Code, Codex, or Antigravity if it is already installed. With an API key for Claude, OpenAI, or Google, AI also works on iPad and iPhone, and the provider charges you for what you use. API keys are stored in the device’s keychain and never written to the book’s folder.
 
-Choose which AI to use under AI in Settings (⌘,). On a Mac, fude can use Claude Code, Codex, or Antigravity if you already have one installed, on the plan you already pay for. With an API key for Claude, OpenAI, or Google, it also works on iPad and iPhone; you are billed by the provider for what you use. Keys are kept in your device’s keychain, never in the manuscript or its settings.
-
-Your text leaves the device only when you ask for a review or a translation. What is sent is the part you chose, plus whatever is needed to understand it.
+Your text is sent to an AI service only when you run a review, a translation, or a search for topic sentences. What is sent is the range you chose and the surrounding text needed to understand it.
 
 ## Find and replace {#sec-find}
 
-⌘F searches the chapter and ⇧⌘F the whole book. A replacement across the whole book can be undone in a single step. To go to a heading or a note, ⌘P is quicker.
+Press ⌘F to search the chapter, or ⇧⌘F to search the whole book. A replacement across the whole book can be undone in one step. To go to a heading or a note, press ⌘P and type part of its name.
 
 ## References and index {#sec-references}
 
-Type `@` and part of a title, then choose to search for it. fude looks up papers and books online by title or DOI and adds them to your list. Only the title or number you typed is sent.
+You can search for published works online and add them to your references. Type `@` and part of a title, then choose to search for it. A DOI also works. Only the title or number you typed is sent. The works you cite are listed at the end of the exported book. To include that list in the table of contents, open References in the Sources panel and click Add a References Page.
 
-The works you cite are listed at the end of the book when you export it. If you want the list in the table of contents too, open References in the Sources panel (⌘1) and click Add a References Page. You can also include works you haven’t cited.
-
-To put a word in the index, select it and choose Add to Index from the menu with the three dots. Then open Index in the Sources panel and click Add an Index Page. The words you marked appear in alphabetical order at the end of the book, with page numbers in the PDF and links to chapters in the EPUB and web page.
+To build an index, select a word, click …, and choose Add to Index. Then open Index in the Sources panel and click Add an Index Page. The words are listed in alphabetical order, with page numbers in the PDF and links to the chapters in the EPUB and the website.

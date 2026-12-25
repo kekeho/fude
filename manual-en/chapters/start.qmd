@@ -1,40 +1,40 @@
-# Your First Book {#sec-start}
+# Creating a Book {#sec-start}
 
-This chapter takes you from an empty folder to a first look around the window.
+This chapter explains how to create a new book and how to import a manuscript you have already started. It ends with a tour of the window.
 
-## Create a book {#sec-new}
+## Create a new book {#sec-new}
 
-Press ⇧⌘N to open New Book. You choose a title, an author name, a kind of book, a language, and a trim size.
+Press ⇧⌘N to open New Book, and choose a title, an author name, a kind of book, a language, and a trim size. You can change the title and the trim size later: click the book’s name in the upper left and choose Book Settings.
 
-Click Choose Location. fude creates a folder named after your title and opens the first chapter with the cursor where the text begins. Leave Keep a history selected, and you’ll be able to look back at past wordings ([@sec-past]).
+Click Choose Location to pick a place for the book. fude creates a folder named after the title and opens the first chapter. We recommend leaving Keep a history selected, because it lets you look up earlier wordings later ([@sec-past]).
 
-You can change the title and trim size later. Click the book’s name in the upper left and choose Book Settings.
+## Import an existing manuscript {#sec-import}
 
-## Bring in an existing manuscript {#sec-import}
+You can import a Word or plain text manuscript and split it into chapters. Choose Import Manuscript from the menu under the book’s name. fude starts a new chapter at each heading, and at lines such as “Chapter 1” or “Prologue”. Before anything is imported, you see the list of chapters and can leave out the ones you don’t need.
 
-If you already have a draft in Word or plain text, choose Import Manuscript from the same menu. fude splits it into chapters using headings, or lines such as “Chapter 1” and “Prologue”. You see the list of chapters before anything is added, and can leave out the ones you don’t want. Comments in a Word file become notes on the sentences they were attached to. The original file is never changed.
+Comments in a Word file become notes on the sentences they refer to. The original file is not changed.
 
-## Around the window {#sec-screen}
+## The window {#sec-screen}
 
-![The fude window, with the manuscript in the center, the outline on the left, and a source on the right](../figures/screen.png){#fig-screen}
+The window has three parts: the outline on the left, the manuscript in the center, and a panel on the right ([@fig-screen]). The outline lists the chapters, sections, and paragraph openings of the whole book. Click a line to go there.
 
-The manuscript is in the center. On the left is an outline of the whole book, down to the first words of each paragraph. Click any line to go there. On the right, you open a panel when you need one ([@tbl-panels]).
+![The manuscript in the center, the outline of the whole book on the left, and the Sources panel on the right](../figures/screen.png){#fig-screen}
+
+Open a panel on the right only when you need one. [@tbl-panels] lists the panels and the keys that open them. Press the same key again to close the panel.
 
 | Panel | Key | What it’s for |
 |:--|:--|:--|
 | Sources | ⌘1 | Read PDFs and photos, attach evidence, manage references and the index |
-| Logic | ⌘2 | See which paragraphs lead to which |
-| Review | ⌘3 | Read suggestions and apply the ones you agree with |
-| History | ⌘4 | Commit your changes and look at earlier versions |
+| Logic | ⌘2 | See the premises and conclusions among paragraphs as a diagram |
+| Review | ⌘3 | Read suggestions and apply the ones you want |
+| History | ⌘4 | Look over your changes and commit them, see earlier versions |
 | Another chapter | ⌘5 | Read one chapter while writing another |
 | Parallel | Option+⌘T | Write in two languages side by side (only in books with a language edition) |
 
 : Panels on the right {#tbl-panels tbl-colwidths="[24,10,66]"}
 
-To see nothing but the text, press ⌘. and to return, press Esc.
-
-Colors, font, text size, and line length are in Settings (⌘,).
+Press ⌘. to show only the manuscript, and Esc to return. Colors, font, text size, and line length can be changed in Settings (⌘,).
 
 ::: {.callout-tip}
-Press ⌘5 to open another chapter beside this one. Press it again to close it.
+Press ⌘5 to show another chapter beside this one. Press it again to close it.
 :::

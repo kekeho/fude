@@ -1,30 +1,30 @@
-# For the Long Run {#sec-together}
+# Managing the Manuscript {#sec-together}
 
-A book takes long enough that you may change computers along the way, or want to work on it while traveling. This chapter is about using several devices and keeping versions.
+This chapter explains how to use a manuscript on several devices and how to keep versions of it. It ends with the contents of a book’s folder.
 
-## Several devices with iCloud Drive {#sec-icloud}
+## Use several devices {#sec-icloud}
 
-Keep the book’s folder in iCloud Drive and you can open the same book on your Mac, iPad, and iPhone ([@fig-sync]). Notes, evidence, and history travel with the text.
+Keep the book’s folder in iCloud Drive to open the same book on your Mac, iPad, and iPhone ([@fig-sync]). Notes, evidence, and history are synced along with the manuscript.
 
-![Put the book’s folder in iCloud Drive and open it from any device](../figures/sync.svg){#fig-sync}
+![A book’s folder in iCloud Drive, opened from each device](../figures/sync.svg){#fig-sync}
 
-If you edit the same chapter on two devices at once, fude shows both versions and lets you choose. The one you don’t choose is kept in the book’s folder.
+If the same chapter is edited on two devices at once, fude shows both versions side by side. Choose the one to keep. The other is also saved in the book’s folder.
 
-On an iPhone, a book opens for reading. The idea is that you read on the train, press and hold a sentence that bothers you, and leave a note. To edit, tap the pencil in the lower right.
+On an iPhone, books open for reading. Press and hold a sentence to add a note. To edit the manuscript, tap the pencil button in the lower right.
 
 ## Keep versions {#sec-git}
 
-In the History panel (⌘4), look over the paragraphs you changed, write a short message, and commit. That version of the book is now on record. Commit whenever you reach a good stopping point, and you’ll have landmarks to return to.
+Committing in the History panel (⌘4) saves a version of the manuscript. Look over the paragraphs you changed, write a short description, and commit. If you commit when you finish a section or before you change the structure, you can return to the manuscript as it was at that point.
 
-The history is kept in Git, which is widely used in software development. If you use a service such as GitHub, add a remote and click Sync to back up the manuscript or combine changes with a co-author.
+The history is kept with Git, which is widely used in software development. If you set up a remote such as GitHub, you can click Sync to back up the manuscript or combine your changes with a co-author’s.
 
-## Inside the folder {#sec-folder}
+## The book’s folder {#sec-folder}
 
-A book is a single folder ([@fig-folder]).
+A book is a single folder ([@fig-folder]). Copy the folder, and you have everything the book needs.
 
-![The manuscript and the files that support it. Quarto turns the manuscript into a book](../figures/folder.svg){#fig-folder}
+![The contents of a book’s folder and the path to export](../figures/folder.svg){#fig-folder}
 
-| Location | What’s in it |
+| Location | Contents |
 |:--|:--|
 | `index.qmd`, `chapters/` | The manuscript |
 | `figures/` | Figures and photos |
@@ -32,8 +32,8 @@ A book is a single folder ([@fig-folder]).
 | `bib/` | The list of references |
 | `cover/` | The cover design |
 | `_quarto.yml` | Title, chapter order, trim size, and other settings |
-| `.fude/` | Notes, links to evidence, and logic |
+| `.fude/` | Notes, evidence, and logic |
 
-: What’s in a book’s folder {#tbl-folder tbl-colwidths="[40,60]"}
+: The contents of a book’s folder {#tbl-folder tbl-colwidths="[40,60]"}
 
-Notes and links are kept in `.fude/`, apart from the text. fude writes no marks of its own in the manuscript, so you can hand it to someone else without cleaning it up first.
+Notes, evidence, and logic links are stored in `.fude/`, not in the manuscript. fude adds no marks of its own to the manuscript files, so you can give them to other people as they are.

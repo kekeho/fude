@@ -1,17 +1,17 @@
-# Preface {.unnumbered}
+# Introduction {.unnumbered}
 
-Anyone who has worked on a book for long enough knows the moment. You stop at a sentence you wrote six months ago and wonder why it says what it says. Why “half”? Which source was that from? Why did this come before that? The manuscript keeps your conclusions. The reasons behind them are in a notebook, a browser history, or nowhere at all.
+Authors make many decisions that never appear in the manuscript: which source a figure came from, why one topic comes before another, how a sentence read before it was revised. Only the result is left on the page. A few months later, even the author may not remember the reasons.
 
-fude is an editor for writing books that keeps those reasons next to the sentences they belong to. A handwritten note, the source behind a claim, and the wording you used last month can all be attached to a single sentence.
+fude is an editor that keeps a book and the reasons behind it together. To any sentence you can attach notes, the sources that support it, and the paragraphs it depends on, and you can look up how it used to read. The finished manuscript can be exported as a PDF, an EPUB, a website, or a Word file.
 
-This book is a guide to fude, and it was also written in fude, so you can treat it as a sample. The first part explains the thinking behind the app. If you would rather get started, turn to [@sec-start] and come back to the first part when something makes you wonder why it works the way it does.
+This book is the manual for fude. Part I explains the problem fude is meant to solve and the principles behind its design. Part II covers each task in the order you are likely to meet it, from creating a book to exporting it. To start using fude right away, go to [@sec-start].
 
-## Try it as you read {#sec-try .unnumbered}
+## Try things out in this book {#sec-try .unnumbered}
 
-This manuscript is yours to change. Delete paragraphs, redraw figures, move chapters around. Nothing you do here affects fude itself. If you want the original back, open the manual again and you’ll get a fresh copy.
+The manuscript you have open is a copy of the manual. Rewriting the text or deleting figures and chapters has no effect on fude itself. To get the original back, open the manual again, and fude will make a new copy.
 
-From time to time you’ll see a box like this one. It suggests something small to try on the spot.
+Boxes like this one suggest something to try.
 
 ::: {.callout-tip}
-Click anywhere in this paragraph and type a few words. Two seconds after you stop, your change is saved. Press ⌘Z to take it back.
+Click this paragraph and type. Two seconds after you stop, fude saves the manuscript. Press ⌘Z to undo what you typed.
 :::
