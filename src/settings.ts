@@ -144,7 +144,9 @@ function apply() {
   root.style.setProperty('--caption-here', JSON.stringify(t('図の説明を入力')))
   root.style.setProperty('--write-here', JSON.stringify(t('クリックして入力')))
   root.dataset.theme = themeOf(current, dark().matches)
-  root.style.setProperty('--serif', FONTS.find((f) => f.id === current.font)!.family)
+  const { family } = FONTS.find((f) => f.id === current.font)!
+  root.style.setProperty('--serif', family)
+  root.style.setProperty('--serif-tate', family.replace("'STIX Two Text'", "'STIX Tate'"))
   root.style.setProperty('--size', `${current.size}px`)
   root.style.setProperty('--measure', `${current.size * current.chars}px`)
   root.style.setProperty('--leading', String(current.leading))

@@ -170,7 +170,7 @@ Android のフォルダ選びは、ふつうのファイルの場所を返さな
 - ひな形は [newbook.ts](src/newbook.ts)。ふつうの Quarto ブックで、fude がなくても `quarto render` で組める。日本語は LuaLaTeX と jlreq、英語は scrbook。
 - 日本語の PDF では、Quarto が読み込む babel（`bidi=basic`）が句読点や括弧の位置をずらす。[ja-pdf.lua](src/ja-pdf.lua) が、PDF のときだけ言語の指定を外して避ける（2026-12-25 に TeX Live 2025 で確認）。
 - 縦書きは PDF と EPUB にだけ効く。編集画面は横書きのまま。
-- 縦書きでは、和文に接した1、2字の数字と「!?」を縦中横にする（[ja-story.lua](src/ja-story.lua)）。画面の縦書き表示も同じ決まり（`ChapterPane.tsx` の `upright`）。片方を変えたら、もう片方も変える。
+- 縦書きでは、和文に接した短いものを立てる（縦中横）。1、2字の数字、「8.6」のような1桁どうしの小数、「!?」、1字だけの欧字と数式（「x軸」「ρ」）。欧文の単語、桁の多い数、長い式は、横に倒したままにする。1字の欧字と2桁の数字を立て、単語や式を倒すのは、[日本語組版処理の要件（JLReq）](https://www.w3.org/TR/jlreq/)に従う。小数の決まりは JLReq にないので、fude で決めた。書き出し（[ja-story.lua](src/ja-story.lua)）と画面の縦書き表示（[tate.ts](src/tate.ts) の `upright`）は同じ決まり。片方を変えたら、もう片方も変える。
 - 「……」と「――」は、Pandoc が欧文の命令に置き換え、点が片側に寄り、線が切れる。[ja-refs.lua](src/ja-refs.lua) が和文の字に直し、線は半字ずつ重ねて1本に見せる。英文の中の … と — には触らない。
 - 英語の小説では、区切り線を `* * *` にし、次の段落を字下げしない（[en-story.lua](src/en-story.lua)、EPUB は CSS）。
 - 文献の一覧には `reference-section-title` で見出しを付ける。1つも引いていなければ、何も出ない。

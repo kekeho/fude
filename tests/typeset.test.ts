@@ -36,12 +36,19 @@ describe('日本語の PDF の「……」と「――」', () => {
 describe('縦書きの本の、短い数字と「!?」', () => {
   const tate = '---\nclassoption: [book, tate]\npage-progression-direction: rtl\n---\n\n'
   const story = (text: string, format: 'latex' | 'epub' = 'latex') => run('ja-story.lua', format, text)
-  it('和文に接した1、2字だけを、横に倒さず並べる', () => {
+  it('和文に接した短い数字と記号を、横に倒さず並べる', () => {
     expect(story(`${tate}もう12時の3階で、えっ!?と言う。`)).toContain('もう\\tatechuyoko{12}時の\\tatechuyoko{3}階で、えっ\\tatechuyoko{!?}と言う。')
     expect(story(`${tate}もう12時`, 'epub')).toContain('もう<span class="tcy">12</span>時')
+    expect(story(`${tate}最大で8.6秒、約 50 個`)).toContain('最大で\\tatechuyoko{\\fudenarrow{8.6}}秒、約 \\tatechuyoko{50} 個')
   })
-  it('桁の多い数、小数、時刻、英文の中の数には触らない', () => {
-    expect(story(`${tate}2026年に3.5冊、10:30にA4の紙を100円で、I am 20 now と。`)).not.toContain('tatechuyoko')
+  it('1字だけの欧字と、1字だけの数式も立てる', () => {
+    expect(story(`${tate}ρとx軸とTシャツ`)).toContain('\\tatechuyoko{ρ}と\\tatechuyoko{x}軸と\\tatechuyoko{T}シャツ')
+    expect(story(`${tate}最大で$\\rho$のとき、$n$ 個`)).toContain('最大で\\tatechuyoko{$\\rho$}のとき、\\tatechuyoko{$n$} 個')
+    expect(story(`${tate}最大で$\\rho$、$\\mathbf{v}$は`, 'epub')).toContain('最大で<i class="tcy">ρ</i>、<b class="tcy">v</b>は')
+  })
+  it('桁の多い数、時刻、欧文の単語、英文の中の字、長い式には触らない', () => {
+    expect(story(`${tate}2026年に12.5冊、10:30にA4の紙を100円で、I am 20 now と。`)).not.toContain('tatechuyoko')
+    expect(story(`${tate}3 apples、I'm a cat、H~2~OとNTPは$2\\rho\\tau$と$x_1$`)).not.toContain('tatechuyoko')
   })
   it('横書きの本では、何もしない', () => {
     expect(story('もう12時')).not.toContain('tatechuyoko')
