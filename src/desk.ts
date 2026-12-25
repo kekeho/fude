@@ -10,7 +10,7 @@ import { Fragment, type Node } from '@tiptap/pm/model'
 import { EditorState, NodeSelection, Selection, TextSelection, type Plugin, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { annotations, currentPlace, locate, type Kind } from './editor/annotations'
-import { extensions, insertFigure } from './editor/extensions'
+import { extensions, figureAt, insertFigure } from './editor/extensions'
 import { glossaryPath, loadGlossary, writeGlossary, type Term } from './editions/glossary'
 import { tasksOf, translate, type Progress, type Request } from './editions/translate'
 import { settle, type Pair } from './editions/twins'
@@ -224,7 +224,12 @@ export class Desk {
       editorProps: {
         // 表計算などは、文字と一緒に画像も持ってくる。文字があれば、文字を使う。
         handlePaste: (_view, e) => !e.clipboardData?.getData('text/plain') && this.takeFigures(pictures(e.clipboardData), this.state.selection.from),
-        handleDrop: (view, e, _slice, moved) => !moved && this.takeFigures(pictures(e.dataTransfer), view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? 0),
+        handleDrop: (view, e, _slice, moved) => {
+          const files = moved ? [] : pictures(e.dataTransfer)
+          // 落としただけでは、カーソルは元の列に残っている。
+          if (files.length && col) this.enter(col)
+          return this.takeFigures(files, view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? 0)
+        },
         attributes: () => ({ class: 'manuscript', spellcheck: 'false', lang: col?.path ? project.editionOf(col.path).lang : getBookLang(), 'aria-label': col && col !== this.main ? t('対訳の原稿') : t('原稿'), role: 'textbox', 'aria-multiline': 'true' }),
       },
     })
@@ -750,8 +755,9 @@ export class Desk {
   /** 画像を書き換えた回数。 */
   stampOf = (path: string) => this.stamps.get(path) ?? 0
   /** 図の置き場所。言語版の図は、その版のフォルダに置く。 */
+  private figuresFor = (path: string) => inFolder('figures', '', this.project.editionOf(path).folder)
   private get figures() {
-    return inFolder('figures', '', this.project.editionOf(this.path).folder)
+    return this.figuresFor(this.path)
   }
   /** 章の名前と番号から、まだ使っていない名前をつくる。 */
   private figureName(): string {
@@ -878,6 +884,14 @@ export class Desk {
     for (const x of [...s.notes, ...s.evidence, ...s.findings]) Object.assign(x, currentPlace(editor.state, x.id) ?? {})
   }
 
+  /** 本全体のメモや指摘を変えるときは、カーソルのない列の印も合わせる。 */
+  private syncAll() {
+    for (const c of this.columns) this.syncPins(c)
+  }
+  private resetAll() {
+    for (const c of this.columns) this.resetPins(c)
+  }
+
   /** 新しい章の、題の次の行から書き始める。 */
   startWriting() {
     this.read(false)
@@ -886,17 +900,25 @@ export class Desk {
     this.view.focus()
   }
 
-  /** ペーストやドロップで受け取った画像を `figures/` に置き、その場所に図を入れる。 */
-  private takeFigures(files: File[], pos: number): boolean {
+  /** ペーストやドロップで受け取った画像を `figures/` に置き、その場所に図を入れる。画像を待つあいだに章を移っても、受け取った章に入れる。 */
+  private takeFigures(files: File[], pos: number, into = this.path): boolean {
     if (!files.length) return false
     void (async () => {
       try {
         let at = pos
         for (const file of files) {
-          const path = await this.keepFigure(file)
-          at = insertFigure(this.view, relativePath(this.path, path), this.figureLabel(path), at) + 1
+          const path = await this.keepFigure(file, into)
+          const col = this.columnOf(into)
+          const state = col ? col.editor.state : this.resting(into)
+          const { tr, start } = figureAt(state, relativePath(into, path), this.figureLabel(path, state.doc), at)
+          if (col) col.editor.view.dispatch(tr)
+          else {
+            this.rest(into, state.apply(tr))
+            this.project.changed()
+          }
+          at = start + 1
         }
-        this.view.focus()
+        if (this.path === into) this.view.focus()
         this.say(t('画像を figures に保存し、図として挿入しました'))
       } catch (e) {
         this.say(t('画像を追加できません: {why}', { why: e instanceof Error ? e.message : String(e) }))
@@ -906,19 +928,20 @@ export class Desk {
   }
 
   /** 画像を `figures/` に置き、その場所を返す。同じものがもうあれば、それを使う。 */
-  private async keepFigure(file: File): Promise<string> {
+  private async keepFigure(file: File, into = this.path): Promise<string> {
     const { backend } = this.project
+    const folder = this.figuresFor(into)
     const { name, data } = await prepared(file, 'figure')
-    const there = await backend.readBytes(`${this.figures}/${name}`).catch(() => null)
-    return there?.length === data.length && there.every((b, i) => b === data[i]) ? `${this.figures}/${name}` : backend.addFile(this.figures, name, data)
+    const there = await backend.readBytes(`${folder}/${name}`).catch(() => null)
+    return there?.length === data.length && there.every((b, i) => b === data[i]) ? `${folder}/${name}` : backend.addFile(folder, name, data)
   }
   /** ファイルの名前から付ける、まだ使っていないラベル。日本語の名前なら、本人が決める。 */
-  private figureLabel(path: string): string {
+  private figureLabel(path: string, doc = this.state.doc): string {
     const stem = path.split('/').at(-1)!.replace(/\.[^.]*$/, '')
     if (!/^[\w-]+$/.test(stem)) return 'fig-'
     // 入れたばかりの図は、まだ本のラベルの一覧にない。
     const here = new Set<string | null>()
-    this.state.doc.descendants((n) => void (n.type.name === 'figure' && here.add(parseAttrs(n.attrs.attrs).id)))
+    doc.descendants((n) => void (n.type.name === 'figure' && here.add(parseAttrs(n.attrs.attrs).id)))
     let label = `fig-${stem}`
     for (let n = 2; this.project.labels.has(label) || here.has(label); n++) label = `fig-${stem}-${n}`
     return label
@@ -926,7 +949,8 @@ export class Desk {
   /** ファイルを選ばせて、カーソルの所に図として入れる。 */
   pickFigure = () => {
     const at = this.state.selection.from
-    void choose(undefined, true).then((files) => this.takeFigures(files, at))
+    const { path } = this
+    void choose(undefined, true).then((files) => this.takeFigures(files, at, path))
   }
   /** いまある図の画像を、選んだファイルに替える。 */
   replaceFigure(bid: string) {
@@ -974,7 +998,9 @@ export class Desk {
     }
     const { node } = this.view.domAtPos(range.from + (place.quote ? 0 : 1))
     const el = this.blockElement(place.block) ?? (node instanceof HTMLElement ? node : node.parentElement)
-    el?.scrollIntoView({ block: 'center', behavior: moved || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+    const far = this.blockElement(place.block)
+    const leap = !!far && this.on.near.approach(far)
+    el?.scrollIntoView({ block: 'center', behavior: moved || leap || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
     el?.animate([{ backgroundColor: 'var(--flash)' }, { backgroundColor: 'transparent' }], 1200)
     return true
   }
@@ -1020,6 +1046,9 @@ export class Desk {
   lookAt(pos: number) {
     const { sheet } = this
     if (!sheet) return
+    const $pos = this.state.doc.resolve(pos)
+    const dom = this.view.nodeDOM($pos.depth ? $pos.before(1) : pos)
+    if (dom instanceof HTMLElement) this.on.near.approach(dom)
     const { top, bottom } = this.view.coordsAtPos(pos)
     const box = sheet.getBoundingClientRect()
     if (top < box.top + 90 || bottom > box.bottom - 60) sheet.scrollTop += top - (box.top + box.height * 0.4)
@@ -1240,9 +1269,9 @@ export class Desk {
   }
   /** ほかの端末で同時に書かれたメモなどを足す。 */
   absorb(file: string, text: string): boolean {
-    this.syncPins()
+    this.syncAll()
     const done = this.project.absorb(file, text)
-    if (done) this.resetPins()
+    if (done) this.resetAll()
     return done
   }
   liftDrafts = () => this.outside(() => this.project.liftDrafts())
@@ -1373,13 +1402,13 @@ export class Desk {
   }
 
   addFindings(found: { path: string; finding: Finding }[], replace: (f: Finding, path: string) => boolean) {
-    this.syncPins()
+    this.syncAll()
     for (const path of this.project.order) {
       const kept = this.project.chapter(path).sidecar.findings.filter((f) => !replace(f, path))
       const fresh = found.filter((x) => x.path === path).map((x) => x.finding)
       if (fresh.length || kept.length !== this.project.chapter(path).sidecar.findings.length) this.project.setFindings(path, [...kept, ...fresh])
     }
-    this.resetPins()
+    this.resetAll()
   }
 
   /** Word で受け取った赤入れを、提案とメモに加える。同じものがもうあれば、二重にしない。 */
@@ -1389,7 +1418,7 @@ export class Desk {
     this.addFindings(findings, (f, path) => fresh.has(key(path, f)))
     for (const { path, place, body } of notes)
       if (!this.project.chapter(path).sidecar.notes.some((n) => n.block === place.block && n.body === body)) this.project.addNote(path, place, body)
-    this.resetPins()
+    this.resetAll()
     const [f, n] = [findings[0], notes[0]]
     if (f) this.reveal(f.path, f.finding)
     else if (n) this.reveal(n.path, n.place)
@@ -1486,27 +1515,35 @@ export class Desk {
   }
 
   private schedule() {
-    if (this.status.kind === 'conflict' || this.held) return
-    this.status = { kind: 'editing', message: '' }
+    if (this.held) return
+    if (this.status.kind !== 'conflict') this.status = { kind: 'editing', message: '' }
     clearTimeout(this.timer)
-    this.timer = setTimeout(() => void this.save(), AUTOSAVE)
+    this.timer = setTimeout(() => void this.autosave(), AUTOSAVE)
   }
+  /** ほかの変更とぶつかった章。知らせるのは、初めの1つだけ。 */
+  private clashed: string[] = []
+  /** ぶつかった章は、本人が決めるまで待たせる。ほかの章は、そのあいだも書く。 */
+  autosave = () => this.save(false, this.status.kind === 'conflict' ? this.clashed : [])
 
-  async save(force = false): Promise<boolean> {
+  /** `waiting` の章は書かない。 */
+  async save(force = false, waiting: string[] = []): Promise<boolean> {
     clearTimeout(this.timer)
     if (this.held) return false
     // 原稿のない本には、書くものがない。
     if (!this.path) return true
     try {
       if (force) await this.project.save(this.path, true)
-      const conflicts = await this.project.saveAll()
+      // 書いているあいだに本人が決めていれば、待たせていた章はもうぶつかっていない。
+      const conflicts = (await this.project.saveAll(waiting)).filter((p) => !waiting.includes(p) || this.status.kind === 'conflict')
+      this.clashed = conflicts
       if (conflicts.length) this.status = { kind: 'conflict', message: conflicts[0] }
       else if (this.project.dirty) this.schedule()
       else if (!this.facing.every((path) => this.project.faithful(path))) this.status = { kind: 'error', unfaithful: true, message: t('保存すると記法が変わる段落があります。原稿の差分を確認してください') }
       else this.status = { kind: 'saved', message: '' }
       if (!conflicts.length) void this.readyGloss()
     } catch (e) {
-      this.status = { kind: 'error', message: t('保存できません: {why}', { why: e instanceof Error ? e.message : String(e) }) }
+      // ぶつかった章の知らせは、本人が決めるまで消さない。書けなかった章は、また書きに行く。
+      if (!waiting.length || this.status.kind !== 'conflict') this.status = { kind: 'error', message: t('保存できません: {why}', { why: e instanceof Error ? e.message : String(e) }) }
     }
     this.changed()
     return this.status.kind === 'saved' || this.status.unfaithful === true
@@ -1530,7 +1567,8 @@ export class Desk {
       if (!(await this.project.diskChanged(path).catch(() => false))) continue
       if (!this.project.chapter(path).dirty) await this.reload(path)
       else {
-        this.show(path)
+        // 書いている章は替えない。打っている文が、別の章に入る。
+        this.clashed = [path]
         this.status = { kind: 'conflict', message: path }
         this.changed()
         return

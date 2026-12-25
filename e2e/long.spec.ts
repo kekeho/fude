@@ -86,3 +86,25 @@ test('右の章が画面に出る前に保存しても、その章の記法が�
   })
   expect(status).toEqual({ waiting: true, unfaithful: true })
 })
+
+for (const where of ['下へ', '上へ'] as const)
+  test(`段落の高さが見積もりと違っても、離れた見出しや段落まで届く（${where}）`, async ({ page }) => {
+    // 書体などの違いで、見積もりが外れたときと同じにする。
+    await page.addInitScript(() => addEventListener('DOMContentLoaded', () => document.head.insertAdjacentHTML('beforeend', '<style>.manuscript > p { padding-bottom: 60px }</style>')))
+    await open(page, { 'a.qmd': LONG })
+    const go = (i: number) =>
+      page.evaluate((i) => {
+        const d = window.__desk!
+        const { bid } = d.state.doc.children.filter((n) => n.type.name === 'paragraph')[i].attrs
+        d.reveal(d.path, { block: bid, quote: null })
+        ;(window as unknown as { __to: Element }).__to = d.blockElement(bid)!
+      }, i)
+    /** 画面の中ほどからの、ずれ。 */
+    const off = () => page.evaluate(() => { const r = (window as unknown as { __to: Element }).__to.getBoundingClientRect(), s = document.querySelector('.sheet')!.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - s.top - s.height / 2) })
+    if (where === '上へ') { await page.evaluate(() => { const s = document.querySelector('.sheet')!; s.scrollTop = s.scrollHeight }); await page.waitForTimeout(500) }
+    for (const i of where === '下へ' ? [6, 40, 150] : [190, 150, 20]) {
+      await go(i)
+      await page.waitForTimeout(1500)
+      expect(await off()).toBeLessThan(60)
+    }
+  })

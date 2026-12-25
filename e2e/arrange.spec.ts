@@ -120,6 +120,24 @@ test('画像を資料に足し、原稿には図として入れる', async ({ ap
   await expect(app.manuscript.locator('figure', { hasText: '貼った図' }).locator('img')).toHaveJSProperty('naturalWidth', 40)
 })
 
+test('画像を保存しているあいだに章を移っても、貼った章に入る', async ({ app, page }) => {
+  await app.caretAfter('逆は成り立たない．')
+  await page.evaluate((other) => {
+    const d = window.__desk!
+    const { backend } = d.project
+    const add = backend.addFile
+    backend.addFile = async (...args) => (await new Promise((done) => setTimeout(done, 300)), add(...args))
+    const data = new DataTransfer()
+    data.items.add(new File(['<svg xmlns="http://www.w3.org/2000/svg" width="60" height="30"><rect width="60" height="30"/></svg>'], 'pendulum.svg', { type: 'image/svg+xml' }))
+    d.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    d.open(other)
+  }, CONSENSUS)
+  await expect(page.getByText('画像を figures に保存し、図として挿入しました')).toBeVisible()
+  await app.save()
+  expect(await app.read(CONSENSUS)).not.toContain('pendulum')
+  expect(await app.read(TIME)).toContain('第3節]．\n\n![](../figures/pendulum.svg){#fig-pendulum}\n\n| クロック')
+})
+
 test('撮影場所の入った写真は、書き直してから本に入れる', async ({ app, page }) => {
   await app.bar('資料').click()
   const jpeg = await page.evaluate(async () => {

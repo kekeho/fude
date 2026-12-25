@@ -94,12 +94,25 @@ export class Near {
     view.dom.classList.remove('is-coming')
   }
   /** 画面に近い段落を、ふつうに組む。 */
-  update = () => {
+  update = () => this.around(null)
+  /**
+   * `dom` へ送る前に呼び、着く所のまわりを先に組む。送っている途中で高さが変わって直すと、滑らかに送る動きがそこで止まり、着かない。
+   * まだ組んでいなかった（画面から遠い）なら true。そのあいだの段落は見積もりの高さのままなので、一気に送ること。
+   */
+  approach(dom: HTMLElement): boolean {
+    // 囲みや箇条書きの中の段落なら、それを入れているいちばん外の段落で見る。
+    let outer = dom
+    while (outer.parentElement && outer.parentElement !== this.view.dom) outer = outer.parentElement
+    const far = this.far.has(outer)
+    this.around(dom)
+    return far
+  }
+  private around(target: HTMLElement | null) {
     const before = this.far.size
-    this.bring()
+    this.bring(target)
     if (this.far.size !== before) this.released.forEach((f) => f())
   }
-  private bring() {
+  private bring(target: HTMLElement | null) {
     cancelAnimationFrame(this.frame)
     this.frame = 0
     const sheet = this.view.dom.closest<HTMLElement>('.sheet')
@@ -116,15 +129,18 @@ export class Near {
     if (!box.height) return
     // 高さが見積もりと違うと、次の段落が入ってくることがある。落ち着くまで繰り返す。
     for (let i = 0; i < 4; i++) {
-      const from = box.top - box.height * AHEAD
-      const to = box.bottom + box.height * AHEAD
+      // 送り先が画面の中ほどに来たときに、見える所と、その前後。
+      const middle = target?.getBoundingClientRect()
+      const from = middle ? middle.top - box.height * (AHEAD + 1) : box.top - box.height * AHEAD
+      const to = middle ? middle.bottom + box.height * (AHEAD + 1) : box.bottom + box.height * AHEAD
       const near: HTMLElement[] = []
       let anchor: HTMLElement | null = null
       for (const dom of this.view.dom.children as HTMLCollectionOf<HTMLElement>) {
         const r = dom.getBoundingClientRect()
-        if (r.bottom < from) continue
-        if (r.top > to) break
         if (!anchor && r.bottom > box.top) anchor = dom
+        if (r.bottom < from) continue
+        if (r.top > to && anchor) break
+        if (r.top > to) continue
         if (this.far.has(dom)) near.push(dom)
       }
       if (!near.length) return
