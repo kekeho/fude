@@ -51,12 +51,25 @@ jobs:
           ID: ${{ secrets.APPLE_ID }}
           ID_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
-        # Developer ID の証明書が登録してあれば、署名して Apple の公証を受ける。なければ、その場限りの署名を付ける。
+          SELF_P12: ${{ secrets.MAC_SELF_SIGNED_P12 }}
+          SELF_PASSWORD: ${{ secrets.MAC_SELF_SIGNED_PASSWORD }}
+        # Developer ID の証明書が登録してあれば、署名して Apple の公証を受ける。なければ自作の証明書で署名する。毎回同じ証明書なら、更新してもキーチェーンの許可が引き継がれる。
         run: |
           if [ "${{ matrix.name }}" = macos ]; then
             if [ -n "$CERTIFICATE" ]; then
               export APPLE_CERTIFICATE="$CERTIFICATE" APPLE_CERTIFICATE_PASSWORD="$CERTIFICATE_PASSWORD"
               if [ -n "$ID" ]; then export APPLE_ID="$ID" APPLE_PASSWORD="$ID_PASSWORD" APPLE_TEAM_ID="$TEAM"; fi
+            elif [ -n "$SELF_P12" ]; then
+              K="$RUNNER_TEMP/fude.keychain-db"; P=$(openssl rand -hex 16)
+              echo "$SELF_P12" | base64 --decode > "$RUNNER_TEMP/fude.p12"
+              security create-keychain -p "$P" "$K"
+              security set-keychain-settings -lut 7200 "$K"
+              security unlock-keychain -p "$P" "$K"
+              security import "$RUNNER_TEMP/fude.p12" -k "$K" -P "$SELF_PASSWORD" -T /usr/bin/codesign
+              security set-key-partition-list -S apple-tool:,apple: -s -k "$P" "$K" >/dev/null
+              security list-keychains -d user -s "$K" login.keychain-db
+              rm "$RUNNER_TEMP/fude.p12"
+              export APPLE_SIGNING_IDENTITY="fude self-signed"
             else
               export APPLE_SIGNING_IDENTITY=-
             fi
