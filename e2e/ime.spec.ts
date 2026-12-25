@@ -147,7 +147,7 @@ for (const [name, split, move] of MOVES)
     await page.waitForTimeout(300)
     await page.keyboard.type('続き')
     await app.save()
-    const texts = Object.fromEntries(await Promise.all([TIME, CONSENSUS, 'index.qmd'].map(async (p) => [p, (await app.read(p))!])))
+    const texts: Record<string, string> = Object.fromEntries(await Promise.all([TIME, CONSENSUS, 'index.qmd'].map(async (p) => [p, (await app.read(p))!])))
     for (const [path, text] of Object.entries(texts)) expect(text.split('へいか').length - 1, path).toBe(path === here ? 1 : 0)
     // 続きは、いまカーソルのある章に、1度だけ入る。
     const now = await page.evaluate(() => window.__desk!.path)
