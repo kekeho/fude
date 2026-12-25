@@ -1238,6 +1238,18 @@ export class Desk {
     this.crossing = { intact: () => !touched() && (this.path === from || this.path === to), undo: undoMove }
     return undoMove
   }
+  /**
+   * 節を別の章へ移し、すぐに書く。移す前に、両方の章のファイルを確かめる。
+   * ほかのアプリの変更とぶつかっている章との間では、移さない。ぶつかったまま移すと、読み直したときに、節を合わせ直すことになる。
+   * 移せなければ null。
+   */
+  async relocate(bid: string, from: string, to: string, options: { rest?: boolean; top?: boolean } = {}): Promise<(() => number) | null> {
+    await this.checkDisk()
+    if (this.status.kind === 'conflict') throw new Error(t('ほかのアプリの変更とぶつかっている章があります。解決してから移動してください'))
+    const back = this.moveSection(bid, from, to, options)
+    if (back) await this.save()
+    return back
+  }
   /** 直前の、章をまたぐ移動。手を入れる前の ⌘Z は、両方の章を戻す。 */
   crossing: { intact: () => boolean; undo: () => unknown } | null = null
 
@@ -1606,7 +1618,8 @@ export class Desk {
     for (const { from, to, paths, block } of project.renames.slice(old.renames)) {
       if (!paths.has(path)) continue
       for (const [first, last] of now) if (last.to === from) now.set(first, { to, block })
-      if (!now.has(from)) now.set(from, { to, block })
+      // 取り消してから、別の名前に替え直していることもある。
+      if (!known(now.get(from)?.to ?? '')) now.set(from, { to, block })
     }
     const shelf = project.editionOf(path).shelf
     // 替える前の名前が、別の段落に付いていることもある。替えたときと同じ段落に、いまのラベルが付いているなら合わせる。
@@ -1629,7 +1642,7 @@ export class Desk {
     const col = this.columnOf(path)
     const { project } = this
     const old = project.chapter(path)
-    let [mended, twice] = [false, false]
+    let [mended, unsure] = [false, false]
     let told: string[] = []
     let came: ReadonlySet<string> = new Set()
     // メモなどを、ほかの章に渡すことがある。
@@ -1637,7 +1650,7 @@ export class Desk {
     await project.reload(path, (old) => {
       const kept = carried(old, [...project.chapters.values()].filter((c) => c !== old), project)
       came = kept.came
-      return { came, same: kept.same, into: (fresh) => void ({ mended, twice, told } = kept.into(fresh)) }
+      return { came, into: (fresh, was) => void ({ mended, unsure, told } = kept.into(fresh, was)) }
     })
     this.states.delete(path)
     if (col) {
@@ -1647,7 +1660,7 @@ export class Desk {
     for (const c of this.columns) if (told.includes(c.path)) this.resetPins(c)
     if (this.status.kind === 'conflict') this.status = { kind: 'saved', message: '' }
     mended = this.rejoin(old, came) || mended
-    if (twice) this.say(t('移した節が、ほかのアプリで変更されていました。同じ節が2つ残っていないか確認してください'), undefined, 20_000)
+    if (unsure) this.say(t('移した節を失わないように残しました。同じ文が2か所にないか確認してください'), undefined, 20_000)
     else if (mended) this.say(t('ほかの章と食い違わないように、章をまたぐ変更（節の移動やラベルの変更）は残しました'), undefined, 10_000)
     if (this.project.dirty) this.schedule()
     this.changed()

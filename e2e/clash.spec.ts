@@ -351,7 +351,7 @@ test('ぶつかっていなければ、3つの章にまたがる移動も1度の
   expect((await app.read(third))!.split(NTP)).toHaveLength(2)
 })
 
-test('移した先のファイルに、もう同じ節があれば、足さない', async ({ app, page }) => {
+test('移した先のファイルに、もう同じ節があれば、どちらも残して知らせる', async ({ app, page }) => {
   const section = await page.evaluate(([path, title]) => {
     const text = window.__desk!.project.chapter(path).disk
     const from = text.search(new RegExp(`^## .*${title}`, 'm'))
@@ -362,9 +362,10 @@ test('移した先のファイルに、もう同じ節があれば、足さな�
   await outside(page, CONSENSUS, section)
   await page.keyboard.press('Meta+s')
   await discard(page)
+  await expect(page.locator('.toast').filter({ hasText: '同じ文が2か所にないか' })).toBeVisible()
   await settled(app)
   const [time, consensus] = await both(app)
-  expect(consensus.split(NTP)).toHaveLength(2)
+  expect(consensus.split(NTP)).toHaveLength(3)
   expect(time).not.toContain(NTP)
 })
 
@@ -391,7 +392,7 @@ test('移した節の頭を前の段落につなげても、読み直して文�
   expect(consensus.split(NTP)).toHaveLength(2)
 })
 
-test('段落を消してから移し、残りをほかのアプリが直していたら、節をまるごと残して知らせる', async ({ app, page }) => {
+test('段落を消してから移し、残りをほかのアプリが直していたら、直した文を残して知らせる', async ({ app, page }) => {
   await app.rewrite(TIME, NTP, `${NTP}よその直し．`)
   await page.evaluate(() => {
     const d = window.__desk!
@@ -402,10 +403,13 @@ test('段落を消してから移し、残りをほかのアプリが直して�
   await move(page, TITLE, TIME, CONSENSUS)
   await page.keyboard.press('Meta+s')
   await discard(page)
-  await expect(page.locator('.toast').filter({ hasText: '同じ節が2つ残っていないか' })).toBeVisible()
+  await expect(page.locator('.toast').filter({ hasText: '同じ文が2か所にないか' })).toBeVisible()
   await settled(app)
-  const [time] = await both(app)
-  for (const said of [TITLE, '水晶発振器の周波数は', 'よその直し．']) expect(time).toContain(said)
+  const [time, consensus] = await both(app)
+  expect(time).toContain('よその直し．')
+  // 同じ段落が移した先にあるものだけを除く。
+  expect(time).not.toContain(TITLE)
+  expect(consensus).toContain(TITLE)
 })
 
 test('2つのラベルを入れ替えても、参照は元の段落を指す', async ({ app, page }) => {
@@ -551,7 +555,7 @@ test('移した先に少し違う同じ節があれば、どちらも残して�
   await outside(page, CONSENSUS, section)
   await clashOn(page)
   await discard(page)
-  await expect(page.locator('.toast').filter({ hasText: '同じ節が2つ残っていないか' })).toBeVisible()
+  await expect(page.locator('.toast').filter({ hasText: '同じ文が2か所にないか' })).toBeVisible()
   const ids = await page.evaluate((path) => {
     const out: string[] = []
     window.__desk!.project.chapter(path).doc.descendants((n) => void (n.attrs.bid && out.push(n.attrs.bid)))
@@ -646,4 +650,174 @@ test('元の章のファイルに、移した節しか残っていなくても�
   const [time, consensus] = await both(app)
   expect(time.trim()).toBe('')
   expect(consensus).toContain(NTP)
+})
+
+const alerted = (page: Page) => expect(page.locator('.toast').filter({ hasText: '同じ文が2か所にないか' })).toBeVisible()
+const reload = (page: Page, path: string) => page.evaluate((path) => window.__desk!.reload(path), path)
+
+test('節を移すと、すぐに両方の章を書く', async ({ app, page }) => {
+  expect(await page.evaluate(async ([from, to, title]) => {
+    const d = window.__desk!
+    const bid = d.project.chapter(from).doc.children.find((n) => n.type.name === 'heading' && n.textContent.includes(title))!.attrs.bid
+    return !!(await d.relocate(bid, from, to)) && !d.project.dirty
+  }, [TIME, CONSENSUS, TITLE] as const)).toBe(true)
+  const [time, consensus] = await both(app)
+  expect(time).not.toContain(NTP)
+  expect(consensus).toContain(NTP)
+})
+
+test('ファイルが変わっていたら、読み込んでから移す。ぶつかっていたら、移さずに知らせる', async ({ app, page }) => {
+  const relocate = () =>
+    page.evaluate(async ([from, to, title]) => {
+      const d = window.__desk!
+      const bid = d.project.chapter(from).doc.children.find((n) => n.type.name === 'heading' && n.textContent.includes(title))!.attrs.bid
+      return d.relocate(bid, from, to).then((x) => !!x, (e: Error) => e.message)
+    }, [TIME, CONSENSUS, TITLE] as const)
+  await app.show(CONSENSUS)
+  await app.caretAfter('選んだ値は後から変わらない．')
+  await page.keyboard.type('こちらの編集．')
+  await outside(page, CONSENSUS, 'ほかのアプリで足した文．')
+  expect(await relocate()).toContain('解決してから移動してください')
+  expect(await app.read(TIME)).toContain(NTP)
+  await discard(page)
+  await settled(app)
+  // 編集がなければ、ほかのアプリの変更を取り込んで、そのまま移せる。
+  await outside(page, TIME, '時間に足した文．')
+  await outside(page, CONSENSUS, '合意に足した文．')
+  expect(await relocate()).toBe(true)
+  const [time, consensus] = await both(app)
+  expect(time).toContain('時間に足した文．')
+  expect(consensus).toContain('合意に足した文．')
+  expect(time).not.toContain(NTP)
+  expect(consensus.split(NTP)).toHaveLength(2)
+})
+
+test('どちらの章にも同じ文の節があっても、移した節は失わない', async ({ app, page }) => {
+  for (const path of [TIME, CONSENSUS]) {
+    await outside(page, path, '## 演習\n\n準備中．')
+    await reload(page, path)
+  }
+  await outside(page, CONSENSUS, 'ほかのアプリで足した文．')
+  await move(page, '演習', TIME, CONSENSUS)
+  await clashOn(page)
+  await discard(page)
+  await settled(app)
+  const [time, consensus] = await both(app)
+  expect((time + consensus).split('準備中．')).toHaveLength(3)
+})
+
+test('隣り合う節を2つ移し、片方だけをほかのアプリが直していたら、もう片方は二重にならない', async ({ app, page }) => {
+  await outside(page, TIME, '## 前の節\n\n前の節の文．\n\n## 後の節\n\n後の節の文．')
+  await reload(page, TIME)
+  await app.rewrite(TIME, '後の節の文．', '後の節の文．よその直し．')
+  await move(page, '前の節', TIME, CONSENSUS)
+  await move(page, '後の節', TIME, CONSENSUS)
+  await clashOn(page)
+  await discard(page)
+  await alerted(page)
+  await settled(app)
+  const [time, consensus] = await both(app)
+  expect(time).not.toContain('前の節の文．')
+  expect(time).toContain('よその直し．')
+  expect(consensus.split('前の節の文．')).toHaveLength(2)
+})
+
+test('移した節のあいだにあって、移さずに消した節は、編集を捨てれば戻る', async ({ app, page }) => {
+  await outside(page, TIME, '## 節甲\n\n甲の文．\n\n## 節乙\n\n乙の文．\n\n## 節丙\n\n丙の文．')
+  await reload(page, TIME)
+  await outside(page, TIME, 'ほかのアプリで足した文．')
+  await move(page, '節甲', TIME, CONSENSUS)
+  await erase(page, TIME, '節乙')
+  await erase(page, TIME, '乙の文．')
+  await move(page, '節丙', TIME, CONSENSUS)
+  await clashOn(page)
+  await discard(page)
+  await settled(app)
+  const [time, consensus] = await both(app)
+  expect(time).toContain('乙の文．')
+  for (const said of ['甲の文．', '丙の文．']) (expect(time).not.toContain(said), expect(consensus.split(said)).toHaveLength(2))
+})
+
+test('移した先の、前からある段落を分けていても、二重にならない', async ({ app, page }) => {
+  await outside(page, CONSENSUS, '前半の文．後半の文．')
+  await reload(page, CONSENSUS)
+  await outside(page, CONSENSUS, 'ほかのアプリで足した文．')
+  await app.show(CONSENSUS)
+  await app.caretAfter('前半の文．')
+  await page.keyboard.press('Enter')
+  await move(page, TITLE, TIME, CONSENSUS)
+  await clashOn(page)
+  await discard(page)
+  await settled(app)
+  const [, consensus] = await both(app)
+  expect(consensus.split('後半の文．')).toHaveLength(2)
+  expect(consensus.split(NTP)).toHaveLength(2)
+})
+
+test('ほかの端末が、別の ID で書き足したメモも、移った先の段落に付く', async ({ app, page }) => {
+  await app.save()
+  await outside(page, TIME, 'ほかのアプリで足した文．')
+  // 別の端末は、同じ段落に、別の ID を付けている。
+  await page.evaluate(async ([path, words]) => {
+    const { project } = window.__desk!
+    const { backend } = project
+    const n = project.chapter(path).doc.children.find((n) => n.textContent.includes(words))!
+    const file = `.fude/${path}.json`
+    const text = await backend.readText(file)
+    const data = text ? JSON.parse(text) : { version: 1, anchors: {}, notes: [], evidence: [], findings: [] }
+    data.anchors = { ...data.anchors, 'other-id': { type: 'paragraph', text: n.textContent, label: null, at: 0.3 } }
+    data.notes = [...(data.notes ?? []), { id: 'n-other', block: 'other-id', quote: null, body: 'よその端末のメモ', created: '2026-12-25T00:00:00.000Z' }]
+    await backend.writeText(file, JSON.stringify(data, null, 2), text)
+  }, [TIME, NTP] as const)
+  await move(page, TITLE, TIME, CONSENSUS)
+  await clashOn(page)
+  await discard(page)
+  await settled(app)
+  const said = await page.evaluate((path) => {
+    const { sidecar, doc } = window.__desk!.project.chapter(path)
+    const note = sidecar.notes.find((n) => n.body === 'よその端末のメモ')
+    return note ? doc.children.find((n) => n.attrs.bid === note.block)?.textContent : 'メモがない'
+  }, CONSENSUS)
+  expect(said).toContain(NTP)
+})
+
+test('空の数式が残っていても、元の章に節が残らない', async ({ app, page }) => {
+  await app.show(TIME)
+  await page.evaluate((words) => {
+    const d = window.__desk!
+    let at = 0
+    d.state.doc.forEach((n, pos) => void (n.textContent.includes(words) && (at = pos + n.nodeSize)))
+    d.view.dispatch(d.state.tr.insert(at, d.state.schema.nodeFromJSON({ type: 'mathBlock', attrs: { tex: '' } })))
+  }, NTP)
+  await app.save()
+  await outside(page, TIME, 'ほかのアプリで足した文．')
+  await move(page, TITLE, TIME, CONSENSUS)
+  await clashOn(page)
+  await discard(page)
+  await settled(app)
+  expect(await app.read(TIME)).not.toContain(NTP)
+})
+
+test('ラベルの変更を取り消して、別の名前に替え直しても、参照が合う', async ({ app, page }) => {
+  const label = await page.evaluate((path) => [...window.__desk!.project.labels.values()].find((l) => l.path === path && l.label.startsWith('thm-'))!.label, TIME)
+  await app.show(CONSENSUS)
+  await app.caretAfter('選んだ値は後から変わらない．')
+  await page.evaluate((label) => window.__desk!.cite(label), label)
+  await app.save()
+  await outside(page, CONSENSUS, 'ほかのアプリで足した文．')
+  await page.evaluate(([path, from]) => {
+    const d = window.__desk!
+    const rename = (to: string) =>
+      d.rename(from, to, d.project.order, (state, p) => {
+        const { tr } = state
+        if (p === path) state.doc.descendants((n, pos) => void (typeof n.attrs.attrs === 'string' && n.attrs.attrs.includes(`#${from}`) && tr.setNodeAttribute(pos, 'attrs', n.attrs.attrs.replace(`#${from}`, `#${to}`))))
+        return tr
+      })
+    d.unamend(rename('thm-wrong'))
+    rename('thm-right')
+  }, [TIME, label] as const)
+  await clashOn(page)
+  await discard(page)
+  await settled(app)
+  expect(await app.read(CONSENSUS)).toContain('@thm-right')
 })
