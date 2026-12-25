@@ -35,3 +35,26 @@ jobs:
         with: { workspaces: src-tauri }
       - run: npm ci && npm run build
       - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+  # 画面のテストは Mac のキー操作（⌘）を前提に書いてあり、Chromium の編集操作も動かす端末の OS に従うので、macOS で走らせる。
+  e2e:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Chromium
+        run: npx playwright install chromium
+      # macOS の CI 機は3コアなので、手元の設定（6）より並列を減らす。
+      - run: npx playwright test --workers=3 --reporter=list,html --trace retain-on-failure
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14

@@ -51,7 +51,7 @@ npm run build                     # the Rust tests need the built user interface
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
 
-CI checks the types and runs `npm test` and the Rust tests. It does not run the UI tests, so run `npm run e2e` yourself if your change can affect what happens on the screen.
+CI checks the types and runs `npm test`, the Rust tests, and the UI tests (on macOS). When the UI tests fail, the run keeps the report and traces as `playwright-report`.
 
 After changing the user interface, saving, or syncing, also run the test that performs random operations. `CHAOS` takes the random seeds.
 

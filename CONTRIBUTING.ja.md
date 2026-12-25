@@ -51,7 +51,7 @@ npm run build                     # Rustのテストには、組み立てた画�
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
 
-CIでは、型の確認、`npm test`、Rustのテストを実行します。画面のテストは実行しないので、画面の動きに影響する変更では、手元で`npm run e2e`を実行してください。
+CIでは、型の確認、`npm test`、Rustのテスト、画面のテスト（macOS）を実行します。画面のテストが落ちたときは、CIの実行結果の`playwright-report`に、報告と記録が残ります。
 
 画面の操作、保存、同期を変更したときは、無作為な操作を重ねるテストも実行してください。`CHAOS`には、乱数の種を指定します。
 
