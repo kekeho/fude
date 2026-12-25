@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { bookFormats } from '../book'
 import { bookInfo } from '../cover/wiring'
 import { writeReasons } from '../reasons'
+import { writeTexBundle } from '../texExport'
 import type { Desk } from '../desk'
 import { checkRefs, type Problem } from '../review/refs'
 import { useDesk, useStored } from './hooks'
@@ -151,7 +152,11 @@ function ExportDialog({ desk, run, close }: { desk: Desk; run: (edition: Edition
   const [folder, setFolder] = useState(project.front)
   const edition = project.editions.find((e) => e.folder === folder)!
   useEffect(() => {
-    void bookFormats(edition.quarto, (p) => project.backend.readText(resolvePath(inFolder('_quarto.yml', '', folder), p) ?? p)).then(setAll)
+    const fronts = edition.shelf.map((p) => {
+      const first = project.chapter(p)?.doc.firstChild
+      return first?.type.name === 'frontmatter' ? String(first.attrs.text ?? '') : null
+    })
+    void bookFormats(edition.quarto, (p) => project.backend.readText(resolvePath(inFolder('_quarto.yml', '', folder), p) ?? p), fronts).then(setAll)
     void project.backend.exporter.profiles(folder).then(setProfiles, () => {})
   }, [project, folder])
   const picked = all.filter((f) => chosen.formats.includes(f.id))
@@ -169,6 +174,17 @@ function ExportDialog({ desk, run, close }: { desk: Desk; run: (edition: Edition
     close()
     try {
       const path = await writeReasons(project, bookInfo(project.info.quarto).title || project.info.name)
+      desk.say(t('{path} に書き出しました', { path }), { name: t('Finder で表示'), run: () => void project.backend.exporter.open(path, true).catch((e) => desk.say(String(e))) }, 15_000)
+    } catch (e) {
+      desk.say(e instanceof Error ? e.message : String(e))
+    }
+  }
+  /** 学会公式の TeX テンプレートから \input できる本文断片（_tex/body.tex）と図・文献を書き出す。 */
+  const exportTex = async () => {
+    close()
+    try {
+      if (!(await desk.save())) throw new Error(t('未保存の変更があります。'))
+      const path = await writeTexBundle(project, edition)
       desk.say(t('{path} に書き出しました', { path }), { name: t('Finder で表示'), run: () => void project.backend.exporter.open(path, true).catch((e) => desk.say(String(e))) }, 15_000)
     } catch (e) {
       desk.say(e instanceof Error ? e.message : String(e))
@@ -223,6 +239,12 @@ function ExportDialog({ desk, run, close }: { desk: Desk; run: (edition: Edition
         {folder === project.front && <Leftovers desk={desk} close={close} />}
         {folder && <Untranslated desk={desk} folder={folder} close={close} />}
         <p className="quiet">{t('Quarto で書き出します。書き出し済みのほかの形式は、そのまま残ります。')}</p>
+        <p className="quiet">
+          {t('学会の公式テンプレートから \\input できる本文と図・文献を書き出せます。')}
+          <button type="button" className="btn is-small" onClick={() => void exportTex()}>
+            {t('TeX（\\input 用）を書き出す')}
+          </button>
+        </p>
         {(project.noteCount > 0 || project.logic.edges.length > 0 || project.order.some((p) => project.chapter(p).sidecar.notes.length + project.chapter(p).sidecar.evidence.length > 0)) && (
           <p className="quiet">
             {t('メモと根拠は、本には載りません。')}

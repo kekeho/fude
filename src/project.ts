@@ -4,8 +4,10 @@ import type { Node } from '@tiptap/pm/model'
 import { parse as parseYaml } from 'yaml'
 import { appendChapter, canArrange, insertChapter, listedChapters as chapterFiles } from './chapters'
 import { backPageIn, dropRefTitle, INDEX_FILES, INDEX_FILTER, INDEX_YML, PAGE_FILES, pageText, usesExtension, type BackPage } from './qmd/backmatter'
-import { langOf, numbers, plainHead, type Part } from './book'
-import { editionFrom, inFolder, isLanguage, wordsFor, type Edition } from './editions/edition'
+import { bookParts, langOf, numbers, plainHead, type Part } from './book'
+import { bare, editionFrom, inFolder, isLanguage, wordsFor, type Edition } from './editions/edition'
+import { readFrontmatter } from './qmd/frontmatter'
+import { resolvePath } from './qmd/paths'
 import { digests, markOf, markText } from './editions/marks'
 import { anchorOf, keptAnchor, pair, unitFor, unitsOf, type Pairing } from './editions/pairs'
 import { schema } from './editor/schema'
@@ -258,6 +260,21 @@ export class Project {
     } catch {
       // 書きかけの設定ファイル
     }
+    // 原稿の YAML だけに bibliography を書いた論文フォルダからも読む。
+    for (const path of this.order) {
+      const fm = this.chapters.get(path)?.doc.firstChild
+      if (fm?.type.name !== 'frontmatter') continue
+      try {
+        const bib = (parseYaml(String(fm.attrs.text ?? '')) as { bibliography?: unknown } | null)?.bibliography
+        for (const v of [bib].flat()) {
+          if (typeof v !== 'string') continue
+          const resolved = resolvePath(path, v)
+          if (resolved) paths.add(resolved)
+        }
+      } catch {
+        // 書きかけの YAML
+      }
+    }
     const texts = await Promise.all([...paths].map(async (path) => ({ path, text: await this.backend.readText(path).catch(() => null) })))
     this.bibFiles = texts.map((f) => ({ path: f.path, text: f.text ?? '' }))
     this.bib = this.bibFiles.flatMap((f) => parseBib(f.text))
@@ -434,16 +451,29 @@ export class Project {
 
   title(path: string): string {
     const chapter = this.chapters.get(path)
+    if (chapter?.doc.firstChild?.type.name === 'frontmatter') {
+      const fm = readFrontmatter(String(chapter.doc.firstChild.attrs.text ?? ''))
+      if (fm?.title) return fm.title
+    }
     let title = ''
     chapter?.doc.forEach((n) => {
       if (!title && n.type.name === 'heading') title = readable(n)
     })
-    if (!title && chapter?.doc.firstChild?.type.name === 'frontmatter') title = /^title:\s*["']?(.*?)["']?\s*$/m.exec(chapter.doc.firstChild.attrs.text)?.[1] ?? ''
     return title || path
   }
 
-  /** 章の番号。付録は A, B, C。どの版の章も入る。 */
-  numbers = () => new Map(this.editions.flatMap((e) => (e.numbered ? [...numbers(e.parts, (p) => plainHead(this.chapter(p).doc))] : [])))
+  /** 章の番号。付録は A, B, C。どの版の章も入る。目次のない単一原稿（論文など）には付けない。 */
+  numbers = () =>
+    new Map(
+      this.editions.flatMap((e) => {
+        if (!e.numbered) return []
+        const hasChapters = bookParts(
+          e.shelf.map((f) => bare(f, e.folder)),
+          e.quarto,
+        ).length > 0
+        return hasChapters ? [...numbers(e.parts, (p) => plainHead(this.chapter(p).doc))] : []
+      }),
+    )
 
   reindex() {
     const number = this.numbers()

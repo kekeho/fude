@@ -201,8 +201,10 @@ export interface Backend {
   takeManuscript(): Promise<Taken | null>
   /** 画像や PDF を、本の `sources/` か `figures/`（言語版では `en/figures/` など）に置く。置いた場所を返す。 */
   addFile(folder: string, name: string, data: Uint8Array): Promise<string>
-  /** 言語版の `figures/` に、元の本の図を写す。もうあれば上書きする。 */
+  /** 言語版の `figures/` や `_tex/figures/` に図を写す。もうあれば上書きする。 */
   putFigure(path: string, data: Uint8Array): Promise<void>
+  /** SVG 文字列を PDF バイト列に変換する（デスクトップ版）。 */
+  svgToPdf?(svg: string): Promise<Uint8Array>
   /** 言葉の読みを、ひらがなで返す。 */
   kana(text: string): Promise<string>
   /** 設定で選んだ AI に頼む。構造化された答えを返す。 */

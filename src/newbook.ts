@@ -5,8 +5,8 @@ import JA_PDF from './ja-pdf.lua?raw'
 import JA_REFS from './ja-refs.lua?raw'
 import JA_STORY from './ja-story.lua?raw'
 
-/** 新しい本のひな形。Quarto ブックとして、そのまま PDF・EPUB・Web・Word に書き出せる形で作る。 */
-export type Kind = 'story' | 'practical'
+/** 新しい本・論文のひな形。Quarto プロジェクトとして、そのまま PDF・EPUB・Web・Word に書き出せる形で作る。 */
+export type Kind = 'story' | 'practical' | 'paper'
 export interface Plan {
   title: string
   author: string
@@ -39,7 +39,7 @@ const EN: Paper[] = [
   { id: 'a4', name: 'A4', width: 210, height: 297 },
 ]
 export const papersOf = (lang: Plan['lang']) => (lang === 'ja' ? JA : EN)
-export const usualPaper = (lang: Plan['lang'], kind: Kind) => (lang === 'ja' ? (kind === 'story' ? 'shiroku' : 'a5') : kind === 'story' ? 'digest' : 'trade')
+export const usualPaper = (lang: Plan['lang'], kind: Kind) => (lang === 'ja' ? (kind === 'story' ? 'shiroku' : kind === 'paper' ? 'a4' : 'a5') : kind === 'story' ? 'digest' : kind === 'paper' ? 'letter' : 'trade')
 
 const EPUB_TATE = `/* 縦書き */
 html { -epub-writing-mode: vertical-rl; -webkit-writing-mode: vertical-rl; writing-mode: vertical-rl; }
@@ -76,6 +76,43 @@ export function newBook(plan: Plan): Record<string, string> {
   const ja = lang === 'ja'
   const vertical = ja && kind === 'story' && plan.vertical
   const paper = papersOf(lang).find((p) => p.id === plan.paper) ?? papersOf(lang).find((p) => p.id === usualPaper(lang, kind))!
+
+  if (kind === 'paper') {
+    const pdf = ja
+      ? {
+          documentclass: 'jlreq',
+          classoption: ['article', `\`paper={${paper.width}mm,${paper.height}mm}\`{=latex}`, 'fontsize=10pt'],
+          'pdf-engine': 'lualatex',
+          indent: true,
+        }
+      : { documentclass: 'article', geometry: [`paperwidth=${paper.width}mm`, `paperheight=${paper.height}mm`, 'margin=25mm'], 'include-in-header': [{ text: TABLES }] }
+    const quarto = {
+      project: { 'output-dir': '_output' },
+      lang,
+      bibliography: 'bib/references.bib',
+      'reference-section-title': ja ? '参考文献' : 'References',
+      'number-sections': true,
+      ...(ja && { language: { 'crossref-sec-prefix': '節' } }),
+      ...(ja && { filters: ['_filters/ja-pdf.lua', 'quarto', '_filters/ja-refs.lua'] }),
+      format: {
+        pdf: { ...pdf, colorlinks: false },
+        html: 'default',
+        docx: 'default',
+      },
+    }
+    const fm: Record<string, unknown> = { title: plan.title.trim() }
+    if (plan.author.trim()) fm.author = [{ name: plan.author.trim() }]
+    const intro = ja ? 'はじめに' : 'Introduction'
+    const note = ja ? '# 論文の設定。\n' : '# Paper settings.\n'
+    return {
+      '_quarto.yml': note + stringify(quarto, { lineWidth: 0 }),
+      'paper.qmd': `---\n${stringify(fm, { lineWidth: 0 })}---\n\n# ${intro} {#sec-intro}\n`,
+      'bib/references.bib': '',
+      ...(ja && { '_filters/ja-pdf.lua': JA_PDF, '_filters/ja-refs.lua': JA_REFS }),
+      '.gitignore': '_output/\n.quarto/\n.DS_Store\n',
+    }
+  }
+
   const words = ja ? { preface: 'はじめに', first: kind === 'story' ? '第一章' : '最初の章' } : { preface: 'Preface', first: kind === 'story' ? 'Chapter One' : 'First Chapter' }
 
   const pdf = ja

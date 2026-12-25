@@ -2,7 +2,7 @@ import { putOff } from './near'
 import { cmdKey } from '../platform/keys'
 import type { Node } from '@tiptap/pm/model'
 import type { NodeViewConstructor } from '@tiptap/pm/view'
-import { isComment, divLabel, parseAttrs } from '../qmd/attrs'
+import { isComment, divLabel, isTableTwoCol, isTwoCol, parseAttrs } from '../qmd/attrs'
 import { backPageOf } from '../qmd/backmatter'
 import { parseCite } from '../qmd/markdown'
 import { TOUCH } from '../platform/screen'
@@ -204,7 +204,8 @@ export const views: Record<string, NodeViewConstructor> = {
       caption.innerHTML = qmdInlineHtml(text.replace(/^: /, '').replace(/\s*\{[^{}]*\}$/, '')) || t('表の説明')
       dom.append(caption)
       const label = /\{#(tbl-[^\s}]*)/.exec(text)?.[1]
-      if (label) dom.append(tag('text', label))
+      const wide = isTableTwoCol(text)
+      if (label || wide) dom.append(tag('text', [label, wide && t('2段')].filter(Boolean).join(' · ')))
     }
     else if (isComment(text)) {
       const note = el('p', markOf(text) ? 'comment is-mark' : 'comment', text.replace(/^\s*<!--\s*|\s*-->\s*$/g, '') || '<!-- -->')
@@ -241,9 +242,12 @@ export const views: Record<string, NodeViewConstructor> = {
           })
           if (src) void refs.drawn(src, view).then((yes) => key === shown && (draw.hidden = !yes))
         }
-        const width = parseAttrs(n.attrs.attrs).values.width
+        const parsed = parseAttrs(n.attrs.attrs)
+        const width = parsed.values.width
         img.style.width = width && /^\d+(\.\d+)?(%|px|em|cm|mm|in)$/.test(width) ? width : ''
-        head.append(img, tag('src', src || t('画像を選択'), t('画像のパス')), tag('attrs', parseAttrs(n.attrs.attrs).id ?? t('ラベル'), t('図のラベルと幅')), draw)
+        const wide = isTwoCol(n.attrs.attrs, 'fig')
+        const attrTag = [parsed.id ?? (wide ? null : t('ラベル')), wide && t('2段')].filter(Boolean).join(' · ')
+        head.append(img, tag('src', src || t('画像を選択'), t('画像のパス')), tag('attrs', attrTag, t('図のラベルと幅')), draw)
       },
       true,
     )(node, view, getPos, [], null as never)

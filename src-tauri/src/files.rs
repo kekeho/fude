@@ -267,11 +267,10 @@ fn is_figures(folder: &str) -> bool {
     folder == FIGURES || folder.strip_suffix(FIGURES).and_then(|f| f.strip_suffix('/')).is_some_and(is_lang)
 }
 
-/// 言語版に、元の本の図を写す。書き出すときに Quarto は、本のフォルダの外の画像を載せられないため。
-/// 写す先は言語版の `figures/` だけ。上書きしてよいかは、呼ぶ側が確かめる。
+/// 言語版の `figures/` や TeX 書き出し先の `_tex/figures/` に図を写す。
 pub fn put_figure(root: &Path, rel: &str, data: &[u8]) -> Result<(), String> {
     let mut parts = rel.split('/');
-    if !(parts.next().is_some_and(is_lang) && parts.next() == Some(FIGURES) && parts.next().is_some()) {
+    if !(parts.next().is_some_and(|f| f == "_tex" || is_lang(f)) && parts.next() == Some(FIGURES) && parts.next().is_some()) {
         return Err(say("この場所には図を置けません", "Figures can’t be placed there").into());
     }
     write_bytes(root, rel, data)
@@ -385,6 +384,8 @@ mod tests {
         put_figure(dir.path(), "en/figures/sub/b.svg", b"<svg/>").unwrap();
         put_figure(dir.path(), "en/figures/sub/b.svg", b"<svg></svg>").unwrap();
         assert_eq!(fs::read(dir.path().join("en/figures/sub/b.svg")).unwrap(), b"<svg></svg>");
+        put_figure(dir.path(), "_tex/figures/c.pdf", b"%PDF").unwrap();
+        assert_eq!(fs::read(dir.path().join("_tex/figures/c.pdf")).unwrap(), b"%PDF");
         for bad in ["figures/b.svg", "en/b.svg", "en/figures", "en/figures/../../x", "en/chapters/a.qmd"] {
             assert!(put_figure(dir.path(), bad, b"x").is_err(), "{bad}");
         }

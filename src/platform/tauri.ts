@@ -35,6 +35,7 @@ export const tauriBackend: Backend = {
   },
   addFile: (folder, name, data) => invoke('add_file', data, { headers: { folder, name: encodeURIComponent(name) } }),
   putFigure: (path, data) => invoke('put_figure', data, { headers: { path: encodeURIComponent(path) } }),
+  svgToPdf: async (svg) => new Uint8Array(await invoke<ArrayBuffer>('svg_to_pdf', { svg })),
   kana: (text) => invoke('kana', { text }),
   askAi: async ({ system, prompt, schema }) =>
     JSON.parse(await invoke<string>('ask_ai', { ...route(), system, prompt, schema: JSON.stringify(schema) })),

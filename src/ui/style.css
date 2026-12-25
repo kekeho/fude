@@ -658,7 +658,7 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 .goal input[type='number'] { width: 96px; text-align: right; }
 .goal p { flex: 0 0 100%; display: flex; align-items: center; gap: 12px; margin: 0; color: var(--ink-2); }
 .goal .meter { flex: 1; min-width: 80px; }
-.new-book .book-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.new-book .book-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .new-book .book-kinds button { display: grid; gap: 2px; align-content: start; padding: 10px 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); text-align: left; color: var(--ink); }
 .new-book .book-kinds button.is-on { box-shadow: inset 0 0 0 2px var(--accent); }
 .new-book .book-kinds small { color: var(--ink-2); line-height: 1.5; }
@@ -1183,3 +1183,11 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 .design .add input[type="text"] { flex: 1; min-width: 0; background: var(--paper); box-shadow: 0 0 0 1px var(--line-strong); }
 .design > .quiet { margin: 0 8px 10px; }
 @container (max-width: 430px) { .design :is(th, tr:not(.more) > td):nth-child(n + 4) { display: none; } }
+
+.frontmatter-form { display: grid; gap: 8px; width: min(520px, 86vw); }
+.frontmatter-form .fm-row { display: grid; gap: 4px; color: var(--ink-2); font-size: calc(12px * var(--ui)); }
+.frontmatter-form .fm-row :is(input, textarea) { width: 100%; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; font-size: calc(13px * var(--ui)); resize: vertical; }
+.frontmatter-form .fm-section { display: grid; gap: 6px; }
+.frontmatter-form .fm-head { display: flex; align-items: center; justify-content: space-between; color: var(--ink-2); font-size: calc(12px * var(--ui)); }
+.frontmatter-form .fm-author { display: grid; grid-template-columns: 1fr 1.2fr 1.2fr auto; gap: 6px; align-items: center; }
+.frontmatter-form .fm-author input { min-width: 0; padding: 5px 7px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; font-size: calc(12.5px * var(--ui)); }
