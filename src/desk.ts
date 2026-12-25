@@ -1450,9 +1450,9 @@ export class Desk {
   }
 
   /** ラベルや文献のキーを替えたとき、本の中の参照と引用をすべて合わせる。 */
-  rename(from: string, to: string): Amended[] {
-    return this.amend(this.project.order, (state) => {
-      const { tr } = state
+  rename(from: string, to: string, paths = this.project.order, start = (state: EditorState, _path: string) => state.tr): Amended[] {
+    return this.amend(paths, (state, path) => {
+      const tr = start(state, path)
       const set = (pos: number, node: Node, name: string, value: string) => value !== node.attrs[name] && tr.setNodeMarkup(pos, undefined, { ...node.attrs, [name]: value }, node.marks)
       state.doc.descendants((node, pos) => {
         if (node.type.name === 'cite') set(pos, node, 'raw', renameKey(node.attrs.raw, from, to))

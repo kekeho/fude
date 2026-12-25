@@ -29,7 +29,7 @@ function blocks(doc: Node, f: (node: Node, pos: number) => void) {
 }
 const CITED = /\[[^\][]*@[^\][]*\]/g
 /** ブロックの中の参照と引用。表などのソースの中は、角括弧で書いたものだけを拾う。 */
-function cited(node: Node): string[] {
+export function cited(node: Node): string[] {
   if (node.type.name === 'rawBlock') return (node.attrs.text as string).match(CITED) ?? []
   const out: string[] = []
   if (node.isTextblock && !node.type.spec.code) node.descendants((n) => void (n.type.name === 'cite' && out.push(n.attrs.raw)))

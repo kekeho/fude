@@ -106,6 +106,8 @@ fude saves two seconds after the last keystroke. Before writing, it checks that 
 
 `Desk.amend` performs changes that span the book, such as replacing text, correcting terms, and renaming labels. It edits chapters that aren't open as well, keeps an undo history for each, and moves the positions of notes. `unamend` reverts the whole change, leaving out any chapter that has been edited since.
 
+Changing the type of a block (`src/editor/blocktype.ts`) rewrites only its attributes and the prefix of its label (`retype`), along with the references in the same language edition. If other chapters refer to the block, the change stays out of the per-chapter histories and ⌘Z reverts all of it at once (`Desk.crossing`). Types without numbers, such as proofs, keep the label as `proof-name`, so the references can be restored when the block becomes a numbered type again.
+
 ## History (`src/history/`)
 
 - Paragraph IDs aren't in the manuscript, so a paragraph is traced through history by its text. fude goes back one version at a time, looking for the same label, the same text, and then similar text (`track.ts`). Small steps can follow a paragraph that has changed gradually, which a direct comparison with a distant version can't.

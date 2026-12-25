@@ -1,0 +1,173 @@
+import { devices, type Page } from '@playwright/test'
+import { CONSENSUS, expect, test, TIME, type App } from './app'
+
+const menu = (page: Page) => page.getByRole('menu', { name: '段落の操作' })
+const types = (page: Page) => page.getByRole('group', { name: 'ブロックの種類' })
+const pick = (page: Page, name: string) => types(page).getByRole('menuitemradio', { name, exact: true }).click()
+const field = (page: Page) => page.getByRole('textbox', { name: /^ブロックの種類とラベル/ })
+
+/** 段落の左の6点から、種類の一覧を開く。 */
+async function open(app: App, page: Page, text: string) {
+  await app.caretAfter(text)
+  await page.locator('.grip.is-here').click()
+  await menu(page).getByRole('menuitem', { name: 'ブロックの種類' }).click()
+  await expect(types(page)).toBeVisible()
+}
+
+/** ラベルのある囲みで、種類の一覧を開く。 */
+async function openAt(page: Page, label: string) {
+  await page.evaluate((l) => window.__desk!.caretIn(window.__desk!.project.labels.get(l)!.block), label)
+  await page.locator('.grip.is-here').click()
+  await menu(page).getByRole('menuitem', { name: 'ブロックの種類' }).click()
+}
+
+test('6点のメニューで種類を替える。題と中身と、ほかの段落は変わらない', async ({ app, page }) => {
+  const before = (await app.read(TIME))!
+  await open(app, page, '帰納法による．')
+  await expect(types(page).getByRole('menuitemradio', { checked: true })).toHaveText('証明')
+  await pick(page, 'ヒント')
+  await expect(types(page)).toBeHidden()
+  await expect(app.manuscript.locator('.div-callout .div-label')).toHaveText('ヒント')
+  await app.save()
+  expect(await app.read(TIME)).toBe(before.replace('::: {.proof}', '::: {.callout-tip}'))
+  await page.keyboard.press('Meta+z')
+  await app.save()
+  expect(await app.read(TIME)).toBe(before)
+})
+
+test('矢印と Enter で選び、Esc でやめる', async ({ app, page }) => {
+  const before = (await app.read(TIME))!
+  await open(app, page, '帰納法による．')
+  await page.keyboard.press('ArrowDown')
+  await expect(types(page).locator('.is-on')).toHaveText('例')
+  await page.keyboard.press('Escape')
+  await expect(menu(page)).toBeHidden()
+  await app.save()
+  expect(await app.read(TIME)).toBe(before)
+
+  await open(app, page, '帰納法による．')
+  await page.keyboard.press('Home')
+  await page.keyboard.press('Enter')
+  await app.save()
+  expect(await app.read(TIME)).toBe(before.replace('::: {.proof}', '::: {.callout-note}'))
+})
+
+test('ラベルの接頭辞が替わり、別の章の参照も合う。⌘Z で両方の章が戻る', async ({ app, page }) => {
+  const [time, consensus] = [(await app.read(TIME))!, (await app.read(CONSENSUS))!]
+  await openAt(page, 'def-hb')
+  await pick(page, '補足')
+  await expect(page.getByText('def-hb への参照を nte-hb に変更しました')).toBeVisible()
+  await app.save()
+  const swap = (s: string) => s.replace('{#def-hb', '{#nte-hb .callout-note').replaceAll('@def-hb', '@nte-hb')
+  expect(await app.read(TIME)).toBe(swap(time))
+  expect(await app.read(CONSENSUS)).toBe(swap(consensus))
+  await expect(app.manuscript.locator('.cite.is-unknown')).toHaveCount(0)
+
+  // 書き足してから戻しても、2つの章が揃って戻る。
+  await app.caretAfter('ならば')
+  await page.keyboard.type('x')
+  await page.keyboard.press('Meta+z')
+  await page.keyboard.press('Meta+z')
+  await app.save()
+  expect(await app.read(TIME)).toBe(time)
+  expect(await app.read(CONSENSUS)).toBe(consensus)
+})
+
+test('証明にすると参照先がなくなることを知らせ、番号の付く種類に戻すと結び直す', async ({ app, page }) => {
+  await app.show(CONSENSUS)
+  const before = (await app.read(CONSENSUS))!
+  await openAt(page, 'thm-flp')
+  await pick(page, '証明')
+  await expect(page.getByText('「証明」は参照できないため、thm-flp への参照（1件）の参照先がなくなりました')).toBeVisible()
+  await app.save()
+  expect(await app.read(CONSENSUS)).toBe(before.replace('{#thm-flp', '{#proof-flp .proof'))
+  await openAt(page, 'proof-flp')
+  await pick(page, '補題')
+  await app.save()
+  expect(await app.read(CONSENSUS)).toBe(before.replace('{#thm-flp', '{#lem-flp').replace('@thm-flp', '@lem-flp'))
+  await page.getByRole('button', { name: '取り消す' }).click()
+  await app.save()
+  expect(await app.read(CONSENSUS)).toBe(before.replace('{#thm-flp', '{#proof-flp .proof'))
+})
+
+test('同じラベルがあるときは番号を付け、参照もそれに合わせる', async ({ app, page }) => {
+  await app.show(CONSENSUS)
+  await app.rewrite(CONSENSUS, '[@def-hb]で定めた', '::: {#lem-flp}\nべつの補題．\n:::\n\n[@def-hb]で定めた')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(app.manuscript).toContainText('べつの補題．')
+  await openAt(page, 'thm-flp')
+  await pick(page, '補題')
+  await app.save()
+  const now = (await app.read(CONSENSUS))!
+  expect(now).toContain('{#lem-flp-2')
+  expect(now).toContain('[@lem-flp-2]は，')
+})
+
+test('入力欄からも種類を選べる。証明を定理にすると、続けて名前を書ける', async ({ app, page }) => {
+  const before = (await app.read(TIME))!
+  await app.manuscript.locator('.div-proof .div-label').click()
+  await expect(field(page)).toHaveValue('{.proof}')
+  await page.getByRole('button', { name: '種類を変更…' }).click()
+  await pick(page, '定理')
+  await expect(field(page)).toHaveValue('{#thm-}')
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.type('mono')
+  await page.keyboard.press('Enter')
+  await app.save()
+  expect(await app.read(TIME)).toBe(before.replace('::: {.proof}', '::: {#thm-mono}'))
+})
+
+test('書きかけのラベルから種類を替えても、参照は新しいラベルに合う', async ({ app, page }) => {
+  const before = (await app.read(TIME))!
+  await app.manuscript.locator('.div-def .div-label').click()
+  await field(page).fill('{#def-before}')
+  await page.getByRole('button', { name: '種類を変更…' }).click()
+  await page.keyboard.press('Escape')
+  await expect(field(page)).toBeFocused()
+  await page.getByRole('button', { name: '種類を変更…' }).click()
+  await pick(page, '命題')
+  await expect(app.manuscript.locator('.div-prp')).toBeVisible()
+  await app.save()
+  expect(await app.read(TIME)).toBe(before.replace('{#def-hb', '{#prp-before').replaceAll('@def-hb', '@prp-before'))
+  expect(await app.read(CONSENSUS)).toContain('[@prp-before]で定めた')
+})
+
+test('ふつうの段落のメニューには、種類を出さない', async ({ app, page }) => {
+  await app.caretAfter('逆は成り立たない．')
+  await page.locator('.grip.is-here').click()
+  await expect(menu(page)).toBeVisible()
+  await expect(menu(page).getByRole('menuitem', { name: 'ブロックの種類' })).toHaveCount(0)
+})
+
+for (const [name, viewport] of [['iPhone', { width: 375, height: 812 }], ['iPad', { width: 834, height: 700 }]] as const)
+  test.describe(name, () => {
+    test.use({ hasTouch: true, isMobile: true, deviceScaleFactor: 1, userAgent: devices['iPhone 15'].userAgent, viewport })
+    test('指でも種類を替えられ、メニューは画面に収まる', async ({ app, page }) => {
+      const before = (await app.read(TIME))!
+      const edit = page.getByRole('button', { name: '編集', exact: true })
+      if (name === 'iPhone') await edit.tap()
+      const fits = async (box: ReturnType<Page['locator']>) => {
+        const r = (await box.boundingBox())!
+        expect(r.y).toBeGreaterThanOrEqual(0)
+        expect(r.y + r.height).toBeLessThanOrEqual(viewport.height)
+      }
+      await app.manuscript.locator('.div-proof .div-label').tap()
+      await page.getByRole('button', { name: '種類を変更…' }).tap()
+      await fits(page.locator('.field'))
+      await types(page).getByRole('menuitemradio', { name: 'ヒント', exact: true }).tap()
+      const toast = page.getByText('ブロックの種類を「ヒント」に変更しました')
+      await expect(toast).toBeVisible()
+      expect((await toast.boundingBox())!.height).toBeLessThan(60)
+      if (name === 'iPad') {
+        // 札から替えたあとは、その囲みにカーソルが入る。
+        await page.locator('.grip.is-here').tap()
+        await fits(menu(page))
+        await expect(menu(page).getByRole('menuitem', { name: 'ブロックの種類' })).toBeVisible()
+        await page.keyboard.press('Escape')
+      }
+      await page.getByRole('button', { name: '取り消す' }).last().tap()
+      await expect(app.manuscript.locator('.div-proof')).toBeVisible()
+      await page.evaluate(() => window.__desk!.save())
+      expect(await app.read(TIME)).toBe(before)
+    })
+  })

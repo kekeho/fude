@@ -5,6 +5,7 @@ import { history, redo, undo } from '@tiptap/pm/history'
 import { Fragment, Slice, type Node, type NodeType } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { isBlockType, isUnnamed, retype, typeName } from '../qmd/attrs'
 import { parse, type Json } from '../qmd/parse'
 import { inlineToQmd, toQmd } from '../qmd/serialize'
 import { EMPTY_TABLE, writeTable } from '../qmd/table'
@@ -125,6 +126,12 @@ export const INSERTS: Insert[] = [
   { key: 'raw', name: 'Markdown ソース', words: 'genbun raw soosu source html' },
 ]
 
+/** 囲みの種類。`/` の一覧にあるものと、いまの種類。 */
+export const blockTypes = (now: string): { key: string; name: string }[] => {
+  const all = INSERTS.filter((i) => isBlockType(i.key))
+  return all.some((i) => i.key === now) ? all : [{ key: now, name: typeName(now) }, ...all]
+}
+
 /** 文の途中の `/` で出る一覧。 */
 export const INLINE_INSERTS: Insert[] = [
   { key: 'footnote', name: '脚注', words: 'kyakuchuu chuu footnote' },
@@ -166,13 +173,10 @@ export function insertBlock(view: EditorView, key: string, from: number, to: num
         return { node: schema.node('blockquote', null, [paragraph]), edit: null }
       case 'hr':
         return { node: schema.node('horizontalRule'), edit: null }
-      case 'proof':
-      case 'callout-note':
-      case 'callout-tip':
-      case 'callout-warning':
-        return { node: schema.node('div', { attrs: `{.${key}}` }, [paragraph]), edit: null }
-      default:
-        return { node: schema.node('div', { attrs: `{#${key}-}` }, [paragraph]), edit: 'attrs' }
+      default: {
+        const attrs = retype('', key)
+        return { node: schema.node('div', { attrs }, [paragraph]), edit: isUnnamed(attrs) ? 'attrs' : null }
+      }
     }
   }
   const { node, edit } = make()
