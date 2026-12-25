@@ -4,7 +4,7 @@ import type { Shape } from '../../figure/model'
 import type { SymbolId } from '../../figure/symbols'
 import { STARTS } from '../../figure/start'
 import type { FigureStore } from '../../figure/store'
-import { getBookLang, inBook, t } from '../../i18n'
+import { getBookLang, inBook, t, keys } from '../../i18n'
 import { TOUCH } from '../../platform/screen'
 import { useDesk, useKey, useOutside } from '../hooks'
 import { Icon, type IconName } from '../icons'
@@ -124,10 +124,10 @@ export function FigureEditor({ store, side, name, done, cancel }: { store: Figur
         </span>
         {begun && (
           <>
-            <button type="button" className="icon" aria-label={t('取り消す')} title={`${t('取り消す')} ⌘Z`} disabled={!store.canUndo} onClick={store.undo}>
+            <button type="button" className="icon" aria-label={t('取り消す')} title={`${t('取り消す')} ${keys('⌘Z')}`} disabled={!store.canUndo} onClick={store.undo}>
               <Icon name="undo" />
             </button>
-            <button type="button" className="icon" aria-label={t('やり直す')} title={`${t('やり直す')} ⇧⌘Z`} disabled={!store.canRedo} onClick={store.redo}>
+            <button type="button" className="icon" aria-label={t('やり直す')} title={`${t('やり直す')} ${keys('⇧⌘Z')}`} disabled={!store.canRedo} onClick={store.redo}>
               <Icon name="redo" />
             </button>
           </>
@@ -138,7 +138,7 @@ export function FigureEditor({ store, side, name, done, cancel }: { store: Figur
           </button>
         )}
         {begun && (
-          <button type="button" className="btn is-main" disabled={busy || (fresh && empty)} title="⌘↩" onClick={() => void finish()}>
+          <button type="button" className="btn is-main" disabled={busy || (fresh && empty)} title={keys('⌘↩')} onClick={() => void finish()}>
             {fresh ? (desk.drawing?.source ? t('資料に追加') : t('原稿に挿入')) : t('完了')}
           </button>
         )}

@@ -11,7 +11,7 @@ import { Past } from './Past'
 import { SyncBar, type SyncView } from './Sync'
 import { ofBook, type GitView } from './useGit'
 import { TOUCH } from '../platform/screen'
-import { t } from '../i18n'
+import { t, keys } from '../i18n'
 
 export type HistoryTab = 'changes' | 'past'
 
@@ -374,7 +374,7 @@ function Changes({ git, keeper, writing, wrote }: { git: GitView; keeper: Keeper
         />
         <button type="submit" className="btn is-main" disabled={busy || (!paths.length && !checking) || !!state.busy || !state.identity}>
           {state.head ? t('コミット') : t('最初のコミットを作成')}
-          <span className="key">⌘↩</span>
+          <span className="key">{keys('⌘↩')}</span>
         </button>
       </form>
       {!state.identity && writable && <Identity done={git.refresh} />}

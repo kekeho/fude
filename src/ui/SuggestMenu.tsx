@@ -5,7 +5,7 @@ import { unask } from '../editor/ask'
 import { useDesk, useKey } from './hooks'
 import { Icon } from './icons'
 import { tall, TOUCH } from '../platform/screen'
-import { t } from '../i18n'
+import { t, keys } from '../i18n'
 
 interface Option {
   key: string
@@ -46,7 +46,7 @@ export function SuggestMenu({ note, addReference }: { note: () => void; addRefer
       const blocks = INSERTS.filter((i) => hit(i.key, i.name, t(i.name), i.words)).map((i) => ({ key: i.key, kind: '', name: t(i.name), more: '', run: i.key === 'draw' || i.key === 'figure' ? () => (view.dispatch(state.tr.delete(trigger.from, trigger.to)), i.key === 'draw' ? void desk.drawFigure() : desk.pickFigure()) : () => insertBlock(view, i.key, trigger.from, trigger.to) }))
       const others = [
         { key: '@', kind: '', name: t('参照と文献'), more: '@', words: 'さんしょう ぶんけん いんよう ref cite', run: () => view.dispatch(state.tr.insertText('@', trigger.from, trigger.to)) },
-        { key: 'note', kind: '', name: t('この節にメモを追加'), more: TOUCH ? '' : '⇧⌘M', words: 'めも memo note', run: () => (view.dispatch(state.tr.delete(trigger.from, trigger.to)), note()) },
+        { key: 'note', kind: '', name: t('この節にメモを追加'), more: TOUCH ? '' : keys('⇧⌘M'), words: 'めも memo note', run: () => (view.dispatch(state.tr.delete(trigger.from, trigger.to)), note()) },
       ]
       return [...blocks, ...others.filter((o) => hit(o.name, o.words))]
     }

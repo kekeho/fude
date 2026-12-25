@@ -8,7 +8,7 @@ import { AskDesign, DesignTable } from './Design'
 import { composing, useDesk } from './hooks'
 import type { Picking } from './Links'
 import { UnitCard } from './Unit'
-import { t } from '../i18n'
+import { t, keys } from '../i18n'
 
 export function LogicPane({ focus, setFocus, pick, table, setTable }: { focus: Ref | null; setFocus: (r: Ref | null) => void; pick: (p: Picking) => void; table: boolean; setTable: (on: boolean) => void }) {
   const desk = useDesk()
@@ -26,7 +26,7 @@ export function LogicPane({ focus, setFocus, pick, table, setTable }: { focus: R
         <button type="button" className={`btn${view === 'side' ? ' is-on' : ''}`} aria-pressed={view === 'side'} onClick={() => (setPicked([]), setView('side'))}>
           {t('並べて表示')}
         </button>
-        <button type="button" className={`btn${table ? ' is-on' : ''}`} aria-pressed={table} title={`${t('段落ごとのトピックセンテンスと役割を、表で表示')} ⌥⌘P`} onClick={() => setTable(true)}>
+        <button type="button" className={`btn${table ? ' is-on' : ''}`} aria-pressed={table} title={`${t('段落ごとのトピックセンテンスと役割を、表で表示')} ${keys('⌥⌘P')}`} onClick={() => setTable(true)}>
           {t('パラグラフ設計表')}
         </button>
         {table && (

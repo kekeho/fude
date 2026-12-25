@@ -7,7 +7,7 @@ import { node, withAttrs, type SvgNode } from '../../cover/svg'
 import { lookOf, PT, sizeOf, withLook, withSize, type TextLook } from '../../cover/text'
 import { PAPERS } from '../../cover/wiring'
 import { TOUCH } from '../../platform/screen'
-import { getLang, t } from '../../i18n'
+import { getLang, t, keys } from '../../i18n'
 import type { Font } from '../../platform/backend'
 import { FULL } from '../../cover/picture'
 import { groundOf, isDrawn, type View } from './Canvas'
@@ -114,7 +114,7 @@ export function Inspector({ store, view, fonts, restart, fail }: { store: CoverS
                 >
                   <Icon name="behind" />
                 </button>
-                <button type="button" className="icon is-small" aria-label={t('複製')} title={`${t('複製')} ⌘D`} onClick={() => duplicate(store, view)}>
+                <button type="button" className="icon is-small" aria-label={t('複製')} title={`${t('複製')} ${keys('⌘D')}`} onClick={() => duplicate(store, view)}>
                   <Icon name="copy" />
                 </button>
                 <button type="button" className="icon is-small" aria-label={t('削除')} title={`${t('削除')} ⌫`} onClick={() => store.remove(store.chosen)}>
@@ -171,13 +171,13 @@ export function Inspector({ store, view, fonts, restart, fail }: { store: CoverS
             {!one && (
               <button type="button" className="btn is-fill" onClick={() => group(store)}>
                 {t('グループ化')}
-                <span className="key">⌘G</span>
+                <span className="key">{keys('⌘G')}</span>
               </button>
             )}
             {one && kindOf(one) === 'group' && (
               <button type="button" className="btn is-fill" onClick={() => ungroup(store)}>
                 {t('グループ解除')}
-                <span className="key">⇧⌘G</span>
+                <span className="key">{keys('⇧⌘G')}</span>
               </button>
             )}
           </section>

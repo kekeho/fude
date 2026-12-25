@@ -12,7 +12,7 @@ import type { Proposal } from '../sidecar/types'
 import { Pieces } from './Diff'
 import { fillImages, useDesk, useOutside } from './hooks'
 import { Icon, type IconName } from './icons'
-import { t } from '../i18n'
+import { t, keys } from '../i18n'
 
 /** 右の列。対になる章を、左と同じ編集画面で出す。 */
 export function TwinPane({ folder, close, glossary, survey }: { folder: string; close: () => void; glossary: () => void; survey: () => void }) {
@@ -59,7 +59,7 @@ export function TwinPane({ folder, close, glossary, survey }: { folder: string; 
           </span>
         )}
         {left && left.missing + left.stale + proposals.length > 0 && (
-          <button type="button" className="btn is-small" title={`${t('次の未訳か要更新の段落へ移動')} ⌘J`} onClick={() => goNext(desk)}>
+          <button type="button" className="btn is-small" title={`${t('次の未訳か要更新の段落へ移動')} ${keys('⌘J')}`} onClick={() => goNext(desk)}>
             {t('次へ')}
           </button>
         )}
@@ -84,7 +84,7 @@ export function TwinPane({ folder, close, glossary, survey }: { folder: string; 
           p && <Ask p={p} />
         )}
         <Menu p={p} glossary={glossary} survey={survey} />
-        <button type="button" className="icon is-small" aria-label={t('対訳を閉じる')} title={`${t('対訳を閉じる')} ⌥⌘T`} onClick={close}>
+        <button type="button" className="icon is-small" aria-label={t('対訳を閉じる')} title={`${t('対訳を閉じる')} ${keys('⌥⌘T')}`} onClick={close}>
           <Icon name="x" />
         </button>
       </header>
@@ -144,7 +144,7 @@ function SlotView({ slot: s }: { slot: Slot }) {
         <Warnings list={proposal.warnings ?? []} />
         {acts(
           <span>{t('訳案')}</span>,
-          act(t('反映'), () => (accept(desk, s.path, [proposal]), undefined), true, s.now ? '⌘↩' : ''),
+          act(t('反映'), () => (accept(desk, s.path, [proposal]), undefined), true, s.now ? keys('⌘↩') : ''),
           act(t('無視'), () => project.dropProposals(s.path, [proposal.id])),
         )}
       </div>
@@ -175,7 +175,7 @@ function SlotView({ slot: s }: { slot: Slot }) {
         <span>{said}</span>,
         ai && s.kind !== 'gone' && act(s.kind === 'copied' ? t('AI で翻訳') : t('AI で訳案を作成'), ask, true),
         s.kind === 'gone' ? act(t('削除'), () => remove(desk, s)) : null,
-        act(s.kind === 'stale' ? t('確認済みにする') : t('このままにする'), () => confirm(desk, s), false, s.kind === 'gone' ? '' : '⌘↩'),
+        act(s.kind === 'stale' ? t('確認済みにする') : t('このままにする'), () => confirm(desk, s), false, s.kind === 'gone' ? '' : keys('⌘↩')),
       )}
     </div>
   )

@@ -160,7 +160,7 @@ export function TableField({ table, pos, cell, source }: { table: Table; pos: nu
               if (composing(e)) return
               const el = e.currentTarget
               const [a, b] = [el.selectionStart, el.selectionEnd]
-              if (e.key === 'Escape' || (e.key === 'Enter' && e.metaKey)) close()
+              if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) close()
               else if (e.key === 'Tab') step(e.shiftKey ? -1 : 1)
               else if (e.key === 'Enter') row === last ? close() : go(row + 1, col)
               else if (e.key === 'ArrowUp' && row > 0) go(row - 1, col)

@@ -717,6 +717,8 @@ fn quit(app: &AppHandle) {
 fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let item = |id: &str, text: &str, key: &str| {
         let item = MenuItemBuilder::with_id(id, text);
+        // Windows と Linux には ⌘ がない。Ctrl にし、もとから Ctrl も使うものは Alt を足す。
+        let key = if cfg!(target_os = "macos") { key.to_string() } else { key.replace("Ctrl+Cmd+", "Ctrl+Alt+").replace("Alt+Cmd+", "Alt+Ctrl+") };
         if key.is_empty() { item } else { item.accelerator(key) }.build(app)
     };
     // macOS の標準の「終了」は、閉じる前の保存を待たずに終わる。窓を閉じる形にして、保存を通す。

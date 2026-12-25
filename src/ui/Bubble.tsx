@@ -3,7 +3,7 @@ import { TextSelection } from '@tiptap/pm/state'
 import { useDesk } from './hooks'
 import { Icon, type IconName } from './icons'
 import { addGloss } from '../editor/field'
-import { getBookLang, t } from '../i18n'
+import { getBookLang, t, keys } from '../i18n'
 
 export interface BubbleActions {
   note: () => void
@@ -105,7 +105,7 @@ export function Bubble({ note, evidence, premise, past, read, review, term, inde
       {more && (
         <div className={`float pulldown${at && at.top > 250 ? ' is-up' : ''}`} role="menu" aria-label={t('その他の操作')}>
           {item('review', t('選択範囲を校正'), '', review)}
-          {item('speaker', t('選択範囲を読み上げ'), '⇧⌘R', read)}
+          {item('speaker', t('選択範囲を読み上げ'), keys('⇧⌘R'), read)}
           {selection.to - selection.from <= 40 && (
             <>
               <hr />
@@ -114,13 +114,13 @@ export function Bubble({ note, evidence, premise, past, read, review, term, inde
             </>
           )}
           <hr />
-          {item('graph', t('前提となる段落を追加'), '⇧⌘L', premise)}
-          {item('clock', t('この段落の過去の表現を表示'), '⇧⌘H', past)}
+          {item('graph', t('前提となる段落を追加'), keys('⇧⌘L'), premise)}
+          {item('clock', t('この段落の過去の表現を表示'), keys('⇧⌘H'), past)}
           {item('note', t('原稿から外してメモに残す'), '', () => desk.setAside())}
           <hr />
           {getBookLang() === 'ja' && item('ruby', t('ルビを追加…'), '', () => gloss('ruby'))}
           {getBookLang() === 'ja' && item('kenten', t('圏点を追加'), '', () => gloss('kenten'))}
-          {item('italic', t('斜体'), '⌘I', () => editor.commands.toggleMark('italic'))}
+          {item('italic', t('斜体'), keys('⌘I'), () => editor.commands.toggleMark('italic'))}
         </div>
       )}
     </div>

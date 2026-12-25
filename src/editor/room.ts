@@ -238,7 +238,7 @@ export function roomPlugin() {
         if (event.isComposing || event.keyCode === 229) return false
         const { selection, doc } = view.state
         const { $from, $to, empty } = selection
-        if (event.key === 'Enter' && event.metaKey) return openAfter(view, topAt($to), true)
+        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) return openAfter(view, topAt($to), true)
         if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || !empty) return false
         if (event.key === 'Enter' && isEmpty($from.parent)) {
           // 空の段落を重ねても原稿には残らない。囲みの終わりなら外へ出る。

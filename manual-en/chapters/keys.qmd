@@ -37,3 +37,5 @@
 | Commit | ⇧⌘S |
 
 : Finishing {#tbl-keys-finish}
+
+On Windows and Linux, use Ctrl in place of ⌘ and Alt in place of Option. To move a paragraph, press Ctrl+Alt+↑ or ↓.

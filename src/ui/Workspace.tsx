@@ -45,7 +45,7 @@ import { TouchMenu } from './TouchMenu'
 import { nextUnwritten } from './tree'
 import { partTitle } from '../book'
 import { covered, SLIM, tall, TOUCH } from '../platform/screen'
-import { getBookLang, t } from '../i18n'
+import { getBookLang, t, keys } from '../i18n'
 import { languageName } from '../editions/edition'
 import { lendFigures } from '../editions/figures'
 import { goNext } from '../editions/twins'
@@ -56,10 +56,10 @@ const CoverEditor = lazy(() => import('./cover/CoverEditor').then((m) => ({ defa
 
 type Pane = 'sources' | 'logic' | 'review' | 'history' | 'chapter' | 'twin'
 const PANES: { id: Exclude<Pane, 'chapter' | 'twin'>; name: string; icon: IconName; key: string }[] = [
-  { id: 'sources', name: '資料', icon: 'doc', key: '⌘1' },
-  { id: 'logic', name: '論理関係', icon: 'graph', key: '⌘2' },
-  { id: 'review', name: '校正', icon: 'review', key: '⌘3' },
-  { id: 'history', name: '履歴', icon: 'clock', key: '⌘4' },
+  { id: 'sources', name: '資料', icon: 'doc', key: keys('⌘1') },
+  { id: 'logic', name: '論理関係', icon: 'graph', key: keys('⌘2') },
+  { id: 'review', name: '校正', icon: 'review', key: keys('⌘3') },
+  { id: 'history', name: '履歴', icon: 'clock', key: keys('⌘4') },
 ]
 /** サイドバーの幅。指で使う端末では、字を大きくする分だけ広い。 */
 const SIDE = TOUCH ? 320 : 272
@@ -547,7 +547,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   const unrecorded = git.state ? ofBook(git.state.changes, project.isPart) : 0
   const historyNote = [unrecorded && t('未コミット {n}件', { n: unrecorded }), git.state?.ahead && t('未プッシュ {n}件', { n: git.state.ahead })].filter(Boolean).join(t('、'))
   const sideButton = (
-    <button type="button" className="icon" aria-label={docked || over ? t('サイドバーを非表示') : t('サイドバーを表示')} title={`${docked || over ? t('サイドバーを非表示') : t('サイドバーを表示')} ⌘\\`} onClick={toggleSide}>
+    <button type="button" className="icon" aria-label={docked || over ? t('サイドバーを非表示') : t('サイドバーを表示')} title={`${docked || over ? t('サイドバーを非表示') : t('サイドバーを表示')} ${keys('⌘\\')}`} onClick={toggleSide}>
       <Icon name="sidebar" />
     </button>
   )
@@ -633,7 +633,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
               </button>
             )}
             {!slim && (
-              <button type="button" className="icon" aria-label="Zen" title="Zen ⌘." onClick={() => toggleZen(true)}>
+              <button type="button" className="icon" aria-label="Zen" title={keys('Zen ⌘.')} onClick={() => toggleZen(true)}>
                 <Icon name="zen" />
               </button>
             )}
@@ -647,7 +647,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
               </button>
             ))}
             {!slim && editions.length > 1 && (
-              <button type="button" className={`tab${pane === 'twin' ? ' is-on' : ''}`} aria-label={t('対訳')} aria-pressed={pane === 'twin'} title={`${t('対訳を並べて編集')} ⌥⌘T`} onClick={parallel}>
+              <button type="button" className={`tab${pane === 'twin' ? ' is-on' : ''}`} aria-label={t('対訳')} aria-pressed={pane === 'twin'} title={`${t('対訳を並べて編集')} ${keys('⌥⌘T')}`} onClick={parallel}>
                 <Icon name="twin" />
                 <span className="word">{t('対訳')}</span>
               </button>

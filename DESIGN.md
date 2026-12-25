@@ -1,325 +1,237 @@
-# fude 設計メモ
+# The Design of fude
 
-`fude` は仮の名前。日本語の技術書を Quarto で書くための、執筆に集中できる WYSIWYG エディタ。
+English | [日本語](DESIGN.ja.md)
 
-## 守ること
+This document records how fude is built and why. For how to use it, see the [manual](manual-en/index.qmd).
 
-1. **原稿の原本は `.qmd`。** fude がなくても、VS Code でも `quarto render` でも、そのまま使える。
-2. **触っていない段落は1バイトも変えない。** 開いて保存しただけで差分が出るエディタは、git でも、ほかの道具との併用でも使えない。
-3. **知らない記法を壊さない。** 解釈できないものは、原文のまま持つ「原文ブロック」として見せる。
-4. **メモ・根拠リンク・DAG は原稿に埋めない。** 別ファイルに持ち、段落IDで結ぶ。
-5. **結びつきを黙って失わない。** 段落が見つからなくなったメモはリンク先のないメモとして残し、表示する。
+## Rules
 
-## 構成
+Every design decision follows these five rules.
 
-| 層 | 使うもの | 場所 |
+1. **The `.qmd` files are the manuscript.** They must work without fude, in any text editor and with `quarto render`.
+2. **Paragraphs that weren't edited don't change by a single byte.** An editor that produces a diff when you merely open and save a file can't be used with Git or alongside other tools.
+3. **Unknown notation is preserved.** Anything fude can't interpret is kept and shown as a raw block.
+4. **Notes, evidence, and logic links stay out of the manuscript.** They live in separate files and refer to paragraphs by ID.
+5. **A link is never lost silently.** If the paragraph a note refers to can't be found, the note is kept and listed as detached.
+
+Three decisions about scope and appearance also shape the code.
+
+- fude is for everyone who writes books. Features for a particular field go inside symbols, templates, or later menu items, never in the main screen.
+- fude doesn't depend on tools the user may not have, such as `make`. On iPhone, iPad, and Android, no external command can run at all.
+- The mark that links a sentence to a source is a thin gray line. The author shouldn't notice it until they wonder why they wrote something.
+
+## Architecture
+
+| Layer | Technology | Location |
 |---|---|---|
-| 器 | Tauri 2（Rust はファイルの読み書きと、外部コマンドの呼び出しだけ） | `src-tauri/` |
-| 編集 | ProseMirror（Tiptap 3） | `src/editor/` |
-| 原稿の読み書き | markdown-it ＋ 自前の Quarto 規則、自前の書き出し | `src/qmd/` |
-| 数式、擬似コード | KaTeX、pseudocode.js（`quarto-pseudocode` の Web 出力と同じもの） | |
-| 段落IDとメタデータ | 自前 | `src/sidecar/` |
-| 本の構成と進み具合 | 自前 | `src/book.ts` |
-| 履歴 | Mac では git コマンド、iPhone と iPad では libgit2 | `src-tauri/src/git/`、`src/history/` |
-| iCloud Drive | `NSFileCoordinator` などを Rust から呼ぶ | `src-tauri/src/cloud.rs` |
-| iPhone と iPad | Tauri 2。画面は Mac と同じもの | `src-tauri/src/ios.rs`、`src/platform/screen.ts` |
-| 表紙 | 自前の SVG 編集。字の形は ttf-parser、書き出しは svg2pdf と resvg（Rust） | `src/cover/`、`src/ui/cover/`、`src-tauri/src/cover.rs` |
-| 画面 | React。配色は CSS の変数だけ | `src/ui/`、`src/ui/themes.css` |
+| Shell | Tauri 2. Rust handles files, Git, export, and the operating system | `src-tauri/` |
+| Editing | ProseMirror through Tiptap 3 | `src/editor/` |
+| Reading and writing manuscripts | markdown-it with our own Quarto rules, and our own serializer | `src/qmd/` |
+| Equations and pseudocode | KaTeX and pseudocode.js | |
+| Paragraph IDs and metadata | Our own | `src/sidecar/` |
+| Structure and progress of the book | Our own | `src/book.ts` |
+| History | The `git` command on desktop, libgit2 on mobile | `src-tauri/src/git/`, `src/history/` |
+| Covers | Our own SVG editor, with ttf-parser, svg2pdf, and resvg | `src/cover/`, `src-tauri/src/cover.rs` |
+| User interface | React, with colors defined only as CSS variables | `src/ui/` |
 
-## 原稿の読み書き（`src/qmd/`）
+### Operating systems
 
-読むとき、最上位のブロックごとに、できたノードと原文の組を覚えておく。
-書くとき、ノードが読んだときと同じなら原文をそのまま出し、違うときだけ書き出し直す。
-前後とも変わっていなければ、ブロックの間の空行も原文どおりにする。`:::` の中は同じことを再帰的に行う。
+All platforms share the same user interface. The parts that differ are confined to a few Rust files with a common set of function names.
 
-書き出したものはもう一度読み、編集中の文書と一致するか確かめる。一致しなければ保存の表示で知らせる。
+| Purpose | macOS, iOS | Windows, Linux, Android |
+|---|---|---|
+| File access | `cloud.rs`, through `NSFileCoordinator` | `plain_cloud.rs`, which writes a temporary file and renames it |
+| HTTPS | `NSURLSession` | ureq |
+| Pronunciation of kanji | The system dictionary (`CFStringTokenizer`) | None. Only katakana is converted to hiragana |
+| API keys and tokens | Keychain | Credential Manager on Windows, Secret Service on Linux, app-private storage on Android |
+| Mobile specifics | `ios.rs` | `droid.rs` |
 
-### 段落の中の改行
+Android's folder picker doesn't return an ordinary file path. On Android, books are therefore created in the app's own storage or cloned with Git.
 
-日本語の原稿では、一文ごとに改行することがある。編集画面では改行を見せず、書き戻すときに元の流儀に合わせる。
-元の段落が複数行なら一文一行、そうでなければ一行にする。新しい段落は、その文書で多いほうに合わせる。
+## Reading and writing manuscripts (`src/qmd/`)
 
-## 段落IDとメタデータ（`src/sidecar/`）
+When fude reads a file, it remembers each top-level block as a pair: the node and its source text. When it writes, a node that is unchanged is output as its original source, and only a changed node is serialized again. Blank lines between two unchanged blocks are also kept. The same procedure is applied recursively inside `:::`.
 
-原稿が `chapters/cycle1/time.qmd` なら、メタデータは `.fude/chapters/cycle1/time.qmd.json`。
-`.` で始まるフォルダは Quarto が読み飛ばす。git には入れる（著者のデータなので）。
+The output is then parsed again and compared with the document being edited. If they differ, the save indicator says so.
 
-段落IDは原稿に書かない。何かが結ばれている段落だけ、IDと一緒に手がかり（本文、種類、位置、`#thm-xxx` などのラベル）を残す。
-開くときは次の順に探す。
+Some authors put each sentence on its own line. The editor doesn't show those line breaks, and restores them on writing. A paragraph that had several lines is written one sentence per line, any other paragraph on a single line, and a new paragraph follows whichever style is more common in the file.
 
-1. ラベルが同じ
-2. 本文が同じ（複数あれば位置の近いもの）
-3. 本文が似ている（文字の2つ組の一致度に、位置の近さを少し加える）
-4. 見つからなければ、リンク先のないメモにする
+### Verifying the serializer
 
-これで、VS Code や Claude Code で原稿を直しても結びつきが残る。
+- For a changed block, fude tries candidate forms from the plainest to the most cautious and uses the first one that parses back to the same meaning (`FORMS`). Paragraphs and headings are also parsed as blocks, because an opening `` ``` `` or `*`, or a closing `{…}`, can turn them into something else.
+- Some sequences look right on the screen but break in the exported book, such as `^[note][@key]`, `[@a][@b]`, and `**bold**@key`. The parser follows Pandoc's reading, so the check above detects them and inserts an empty comment, `<!-- -->`, between the elements.
+- `tests/reopen.test.ts` opens and saves random strings and compares 6,000 combinations of adjacent elements with Pandoc on each run. `tests/qmd.test.ts` applies random edits. `e2e/chaos.spec.ts` performs random operations in the user interface.
+- Markdown can't represent an empty paragraph, so empty paragraphs aren't written.
 
-段落の中の範囲は、文字位置ではなく「引用した文と前後の文脈」で持つ（W3C Web Annotation の TextQuoteSelector と同じ考え方）。
+## Paragraph IDs and metadata (`src/sidecar/`)
+
+The metadata for `chapters/time.qmd` is stored in `.fude/chapters/time.qmd.json`. Quarto ignores folders whose names begin with a period. The metadata belongs to the author, so it is committed to Git.
+
+Paragraph IDs aren't written into the manuscript. Instead, for each paragraph that has something attached, fude stores its ID with clues for finding it: its text, type, position, and label. On opening, a paragraph is matched by the first rule that succeeds.
+
+1. The label is the same.
+2. The text is the same. If there are several, the nearest one is used.
+3. The text is similar. Similarity is the overlap of character pairs, adjusted slightly by position.
+4. Otherwise, the attached note is listed as detached.
+
+Links therefore survive edits made in other tools. A range inside a paragraph is stored as the quoted text with the words before and after it, as in the TextQuoteSelector of the W3C Web Annotation model, not as character offsets.
 
 ```jsonc
 {
   "version": 1,
   "anchors": { "k3f9…": { "type": "paragraph", "text": "…", "at": 0.12, "label": null } },
   "notes": [{ "id": "…", "block": "k3f9…", "quote": { "exact": "…", "prefix": "…", "suffix": "…" }, "body": "…", "created": "…" }],
-  "evidence": [{ "id": "…", "block": "k3f9…", "quote": { … }, "source": "sources/a.pdf", "target": { "kind": "text", "page": 3, "quote": { … }, "rects": [[0.1, 0.3, 0.5, 0.02]] }, "comment": "…" }],
-  "findings": []   // 校正の指摘。反映するか見送るまで残る
+  "evidence": [{ "id": "…", "block": "k3f9…", "quote": { … }, "source": "sources/a.pdf", "target": { "kind": "text", "page": 3, "quote": { … }, "rects": [[0.1, 0.3, 0.5, 0.02]] } }],
+  "findings": []
 }
 ```
 
-章をまたぐ DAG の辺は `.fude/logic.json` に置く。
+Blocks that contain only an HTML comment are often markers left by other tools. They are shown as a small faint line and left out of the outline, the progress figures, and search.
 
-## 本人が決めたこと（2026-12-24）
+### Sources
 
-- DAG の辺は「前提 → 帰結」の1種類だけ。辺に短いメモを付けられる。循環はつくれない。
-- 根拠の PDF や画像は、各プロジェクトの `sources/` にコピーする。fude がフォルダを作るときは、中身を git に入れない設定（`sources/.gitignore`）も置く。論文の PDF を公開リポジトリに載せないため。
-- AI の校正は、指摘と修正案を出すまで。「反映」を押したものだけ原稿に入る。翻訳も同じ。使う AI は、Claude Code、Codex、Antigravity のコマンドか、Claude、OpenAI、Google の API から設定で選ぶ（2026-12-25）。
-- `make` のような、利用者の端末にないかもしれない道具には頼らない。iPhone と iPad では、外のコマンドは何も動かせない（2026-12-25）。
-- 本文と資料のつながりの印は、薄い灰色。「なぜだっけ」と思うまでは、意識しなくてよい（2026-12-25）。
-- 手が止まって2秒で自動保存。ほかの道具が同じファイルを書き換えていたら、上書きせずに知らせる。
+PDFs and images used as evidence are copied into the book's `sources/` folder. When fude creates the folder, it adds a `.gitignore` that keeps the contents out of Git, so that papers under copyright don't end up in a public repository.
 
-- 原稿の中の `::: plan`、`::: memo`、`::: todo` は、メモとしてメタデータに移す。もう一方の周への案内（`tofirst`、`tosecond`）は本に載る文なので、原稿に残す。
-- アウトラインは本全体を見せる。配色は設定で選ぶ。履歴は git で、段落ごとに過去の表現を見られるようにする。
+### Logic links
 
-## 履歴（`src/history/`）
+A link has one meaning, from premise to conclusion, and may carry a short comment. Links are stored in `.fude/logic.json`, and cycles are rejected. Each link remembers the premise as it read when the link was made (`Edge.seen`). If the premise changes in more than punctuation or spaces, the dependent paragraph appears in the Review panel (`Project.stale`). This isn't necessarily an error, so it isn't counted in the badge.
 
-- 段落IDは原稿にないので、過去の版との対応は文から決める。1つずつ前の版へさかのぼり、ラベル、同じ文、似た文の順に、その段落の前の姿を探す（`track.ts`）。遠い版と直に比べるより、少しずつ変わった文を追える。
-- 控えは `git commit-tree` を一時の index で作り、`refs/fude/auto` だけを動かす。利用者の index、枝、作業ツリーに触らない。
-- 記録は `git commit --only` と同じ動きにする。準備してあったほかの変更は、そのまま残る。フックも動く。
-- 過去の表現に戻すのは、ふつうの編集。⌘Z で戻り、段落IDが変わらないのでメモや根拠も残る。原文を覚えておき、バイト単位で同じに書き戻す（`Source.revived`）。
+### Topic sentences (`src/topics.ts`)
 
-## 書く場所（`src/editor/room.ts`）
+The Paragraph Plan lists the topic sentence, role, and number of supporting sentences and sources for each paragraph. Until the author chooses otherwise, the first sentence is used, so the table is useful as soon as it is opened. A choice is stored as a quotation. It follows small changes to the sentence, and falls back to the first sentence if the quoted one is deleted. AI answers with sentence numbers and never overrides the author's choice.
 
-- 隙間を押したら、上のブロックのものとする。次の見出しの頭には入れない。
-- 空の節の線は飾りで、押したときに段落を足す。何も書かずに離れたら消す。
-- マウスを押している間は、上の空の段落を消さない。文が動いて、選ぶ範囲がずれるため。
+## Saving
 
-## iPhone と iPad
+fude saves two seconds after the last keystroke. Before writing, it checks that the file still has the content it last read. If another program has changed the file, fude reports it and doesn't overwrite.
 
-- 画面は Mac と同じ部品を使う。指で使う端末かどうかは `TOUCH` だけで決め、`<html data-touch>` で字と押すものを大きくする。幅が 700px より狭ければ、右の欄を画面いっぱいに出す。
-- iOS は、画面のキーボードが出ても画面の高さを変えない。見えている高さを `--tall` に入れ、骨組みをそれに合わせる。書く道具の帯は、骨組みのいちばん下の段なので、キーボードのすぐ上に来る。
-- 変換の途中でボタンを押すと、iOS は変換を続けたまま、ボタンの仕事を始める。打ちかけの文字がもう一度入るので、見えない欄をいちど挟んで確定させる（`settleComposition`）。
-- iPhone は読む状態（`Desk.reading`、編集できない ProseMirror）で開く。触っただけでキーボードが出ると、読み返しの妨げになるため。
-- 「入れる」「参照」は、本物の `/` と `@` を打って一覧を出す。選ばずに離れたら、その文字を消す（`src/editor/ask.ts`）。
-- 縦に持った iPad では、欄を右ではなく下に出す。本文の幅は、どの端末でも欄の出し入れで変えない。
-- `mousemove` で画面が変わると、iOS はそのタップを捨てる。マウスを乗せたときの見せ方は、指の端末では使わない。
-- 押した所のいちばん近い文に、iOS はあとから自分でカーソルを置く。行き先をこちらで決めるとき（空の節の線、段落の隙間）は、指を離した時点で受け取る（`src/editor/tap.ts`）。
-- アプリの外のフォルダは、本人が選んだときだけ触れる。選んだ印（ブックマーク）を残し、次からはそのまま開く。
-- 書体のファイルの場所は決まっていないので、CoreText に聞く。
+`Desk.amend` performs changes that span the book, such as replacing text, correcting terms, and renaming labels. It edits chapters that aren't open as well, keeps an undo history for each, and moves the positions of notes. `unamend` reverts the whole change, leaving out any chapter that has been edited since.
 
-## iCloud Drive での同期（`src-tauri/src/cloud.rs`、`git/share.rs`）
+## History (`src/history/`)
 
-- 原稿とメモは iCloud がそのまま運ぶ。読み書きは `NSFileCoordinator` で同期の係と順番を守り、書く直前にも、最後に読んだ中身と同じかを確かめる。
-- `.git` は本の中に置かない。小さなファイルがたくさんあり、順番どおりに届かないと壊れるため。端末ごとに、アプリの置き場所に持つ。Mac では `.git` という名前の小さなファイルが場所を指すので、ターミナルの git も使える。
-- 記録は、端末ごとに1つの bundle（`.fude/history/<端末>.bundle`）で届ける。書くのはその端末だけなので、ぶつからない。
-- 記録だけが先に届き、原稿がまだのときは、原稿が届くまで取り込まない。先に進めると、まだ古い原稿が「直した所」に見えてしまう。
-- 2つの端末が同時に合流を作っても同じ記録になるように、親の順、時刻、名前を決めておく。
-- 制約: 2台の Mac で利用者名が違うと、`.git` が指す場所がずれる。2台目では、履歴の欄から始め直す。
+- Paragraph IDs aren't in the manuscript, so a paragraph is traced through history by its text. fude goes back one version at a time, looking for the same label, the same text, and then similar text (`track.ts`). Small steps can follow a paragraph that has changed gradually, which a direct comparison with a distant version can't.
+- Automatic snapshots are made with `git commit-tree` and a temporary index, and only `refs/fude/auto` is moved. The user's index, branches, and working tree aren't touched.
+- A commit behaves like `git commit --only`. Changes that were already staged remain staged, and hooks run.
+- Restoring an earlier wording is an ordinary edit, so it can be undone, and the notes and sources stay attached.
 
-## 章の並び
+### Syncing with a remote
 
-- 並びの元は `_quarto.yml` だけ。`src/chapters.ts` は YAML を読んで章の行を見つけ、その行だけを動かす。書いたあとに読み直し、章の並びのほかが変わっていないことを確かめる。1行に並べた書き方（`[a.qmd, b.qmd]`）には触らない。
-- 並べ替えても、開いている原稿は読み直さない（`Project.arrange`）。取り消しの履歴も残る。
-- 目次にない原稿（訳した版など）は、アウトラインでは畳んでおく。
+Merging is done in memory with libgit2 on every platform. Files are replaced only after the merge is known to succeed. Conflicts are shown for the author to choose from, and conflict markers are never written into the manuscript. Conflicting JSON in `.fude/` is merged automatically against the common ancestor (`src/sidecar/merge.ts`).
 
-## 章をまたぐ移動（`src/transplant.ts`、`Desk.moveSection`）
+Desktop versions use the `git` command to communicate, so that the user's own authentication works. Mobile versions use libgit2 and keep the token in secure storage. The token isn't passed to the user interface.
 
-- 段落IDを変えずに移す。メモ、根拠、指摘は相手の章のメタデータへ、論理関係は指す先のファイル名だけを付け替える。
-- 結び付きは、文を入れる前に渡す。文を入れたときに、新しい場所を覚え直せる。
-- 章ごとの ⌘Z の履歴には入れない。片方の章だけが戻ると、節がどちらからも消えるため。移した直後の ⌘Z は、両方の章を戻す（`Desk.crossing`）。
-- どちらかの章を編集したあとは戻さない（書いたものを消さないため）。移してから書いたメモは、戻しても残す。
+## iCloud Drive (`cloud.rs`, `git/share.rs`)
 
-## 前提の書き換え（`Edge.seen`、`Project.stale`）
+- iCloud carries the manuscript and metadata as ordinary files. Reads and writes go through `NSFileCoordinator`.
+- `.git` isn't kept inside the book, because it consists of many small files that are corrupted if they arrive out of order. Each device keeps its own repository in the app's storage. On a Mac, a small file named `.git` points to it, so Git also works in a terminal.
+- Commits travel as one bundle per device, `.fude/history/<device>.bundle`. Only that device writes to the file, so there are no conflicts.
+- If commits arrive before the manuscript, they aren't imported until the manuscript arrives. Otherwise the older manuscript would look like a set of new edits.
+- When two devices create the same merge, the order of parents, the time, and the names are fixed so that both produce the same commit.
+- Limitation: if two Macs have different user names, the path in `.git` is wrong on the second. The history has to be set up again from the History panel there.
 
-- 論理関係を結んだときの前提の文を、辺に覚えておく。いまの文と、文字だけを比べる（句読点と空白の違いは数えない）。
-- 間違いとは限らないので、校正パネルで畳んで出し、件数の印（バッジ）には入れない。古い本の辺には覚え書きがないので、何も言わない。
+## Chapters
 
-## 参照のチェック
+`_quarto.yml` is the only source for the order of chapters. `src/chapters.ts` finds the lines that name chapters and moves only those, then reads the file back to confirm that nothing else has changed.
 
-- `src/review/refs.ts`。本全体を調べても数ミリ秒なので、書き換えるたびに調べ直す。結果は保存しない。直せば消える。
-- 組版が通る「どこからも参照されていない図と表」は、問題の数に入れず、畳んで出す。
+Moving a section to another chapter (`src/transplant.ts`) keeps its paragraph IDs. Notes, evidence, and findings move to the other chapter's metadata, and logic links are updated to the new file. The move isn't part of either chapter's undo history, because undoing only one side would delete the section from both. Undoing immediately after a move restores both chapters.
 
-## 本をまたぐ書き換え
+## Editions in other languages (`src/editions/`)
 
-- `Desk.amend` が、開いていない章も含めて書き換える。章ごとに取り消しの履歴を残し、メモや根拠の場所も動かす。`unamend` で、まとめて戻す（あとで手を入れた章は残す）。本全体の置換、表記の修正、ラベルや文献のキーの変更、索引は、みなこれを使う。
+- An edition is a folder such as `en/` inside the book, with its own `_quarto.yml` and the same chapter paths. It is a complete Quarto book.
+- The pairing of paragraphs is stored on the translation's side, together with the original as it read when it was translated (`Sidecar.pairs`). Comparing it with the current original shows whether the translation is out of date.
+- Paragraphs with no stored pairing are aligned in order by type, label, equations, citations, numbers, and length (`pairs.ts`). The aligner is cautious about treating two originals as one translation, because a mistake would hide an untranslated paragraph. On the two versions of the manual, with a fifth of the translations removed, it pairs 99% of paragraphs correctly (`tests/editions.test.ts`).
+- AI drafts (`Sidecar.proposals`) don't enter the manuscript until they are applied. `slipsIn` looks for missing equations, references, and citations, and fude asks once more if any are missing.
+- An edition uses the original book's figures unless it has its own. Quarto can't include images from outside the book's folder, so they are copied before export (`figures.ts`).
 
-## 表記のルール（`src/review/terms.ts`）
+## AI (`ai.rs`, `http.rs`, `src/ai.ts`)
 
-- textlint の prh と同じファイルを読む。場所は `.textlintrc.json` の `rulePaths`、なければ `prh.yml`。打つそばから調べるので、段落ごとに結果を覚えておく。
-- 下線は CSS の highlight で引く。DOM を変えないので、変換中の文字を壊さない。
-- 句読点は、変換が確定してから替える（`src/editor/punctuate.ts`）。iOS のキーボードでは `，．` を選べないため。
+AI review only produces findings with suggested corrections. The author can use a command (Claude Code, Codex, or Antigravity) on desktop, or an API (Claude, OpenAI, or Google) on any device.
 
-### 新しい本
+- Commands run in an empty folder outside the book, so that they don't read the manuscript or the author's settings on their own.
+- Every API is given a JSON Schema for the answer.
+- API keys are kept in secure storage. The user interface is told only whether a key exists.
 
-- ひな形は [newbook.ts](src/newbook.ts)。ふつうの Quarto ブックで、fude がなくても `quarto render` で組める。日本語は LuaLaTeX と jlreq、英語は scrbook。
-- 日本語の PDF では、Quarto が読み込む babel（`bidi=basic`）が句読点や括弧の位置をずらす。[ja-pdf.lua](src/ja-pdf.lua) が、PDF のときだけ言語の指定を外して避ける（2026-12-25 に TeX Live 2025 で確認）。
-- 縦書きは PDF と EPUB にだけ効く。編集画面は横書きのまま。
-- 縦書きでは、和文に接した1、2字の数字と「!?」を縦中横にする（[ja-story.lua](src/ja-story.lua)）。画面の縦書き表示も同じ決まり（`ChapterPane.tsx` の `upright`）。片方を変えたら、もう片方も変える。
-- 「……」と「――」は、Pandoc が欧文の命令に置き換え、点が片側に寄り、線が切れる。[ja-refs.lua](src/ja-refs.lua) が和文の字に直し、線は半字ずつ重ねて1本に見せる。英文の中の … と — には触らない。
-- 英語の小説では、区切り線を `* * *` にし、次の段落を字下げしない（[en-story.lua](src/en-story.lua)、EPUB は CSS）。
-- 文献の一覧には `reference-section-title` で見出しを付ける。1つも引いていなければ、何も出ない。
-- 短い表は、9行分の余地がなければ、表ごと次のページから始める（needspace）。
+## Review
 
-### 原稿の取り込み
+- **References** (`src/review/refs.ts`) are checked on every change, since checking the whole book takes a few milliseconds. Nothing is stored.
+- **Terms** (`src/review/terms.ts`) use the same rule files as textlint's prh. Underlines are drawn with CSS highlights, which don't change the DOM and so don't interfere with an input method in the middle of a conversion.
+- **Tracked changes** (`src/review/redline.ts`) from a Word file become findings of the same kind as AI suggestions. fude finds the paragraph, then locates the change by the text around it. If the surroundings don't match, the change becomes a note, because a note is better than a correction in the wrong place. A change is never dropped.
 
-- Word などは、Quarto に入っている Pandoc で Markdown にする。ただし Pandoc は、Word のルビを**親文字ごと**落とす（圏点も落とす）。先に [intake.rs](src-tauri/src/intake.rs) が `｜親文字《よみ》` と `《《文》》` に書き直してから渡す。
-- 章に分けるのは [intake.ts](src/intake.ts)。見出しがあればいちばん大きいもの、なければ「第一章」「プロローグ」のような行で分ける。テキストは UTF-8、EUC-JP、Shift_JIS、UTF-16 を見分ける。
-- Word のコメントは、Pandoc が標準では黙って捨てる。`--track-changes=all` で印の付いた形にして出し、[intake.ts](src/intake.ts) の `liftComments` がメモにする。付いていた文が見つからないものも、初めの章に付けて残す。変更の記録は、受け入れたあとの文にする。
-- 元のファイルには触らない。本にある章も上書きしない。例外は、ひな形で作ったままの空の章だけ。
+Searching for similar paragraphs first narrows the candidates with an index of four-character sequences. Comparing every pair took 48 seconds for 430,000 characters and 413 changes, and takes 0.4 seconds with the index.
 
-### 赤入れの受け取り
+## Importing
 
-- 書き出した Word が変更履歴つきで戻ってきたら、AI 校正と同じ「提案」にする。原稿に入るのは「反映」を押したものだけ。入口は「原稿を取り込む…」のまま増やさず、変更履歴のあるファイルのときだけ、章として足すかどうかを選べるようにする。
-- 照らし合わせるのは [redline.ts](src/review/redline.ts)。書き出した Word は、番号、文献、参照の書き方が原稿と違うので、段落を探してから、変更の前後の文で場所を決める。前後が合わなければ付けない。間違った所に付くより、メモで残るほうがよい。
-- 場所の分からない変更、表の中の変更、段落の追加は、もとの文を添えたメモにする。黙って捨てるものはない（2026-12-25 に、マニュアルの Word に機械的に入れた日本語 247 件、英語 369 件で確認）。
-- Pandoc は、変更の端の空白を印の外に出す。図の入った表は HTML で出す。どちらも `redline.ts` と `intake.ts` で揃える。
+- Word files are converted by the Pandoc that comes with Quarto. Pandoc drops ruby together with the base text, so `intake.rs` first rewrites ruby and emphasis dots as plain notation.
+- Pandoc also discards Word comments by default. fude asks for them with `--track-changes=all` and turns them into notes.
+- Text files may be in UTF-8, EUC-JP, Shift_JIS, or UTF-16. Chapters are divided at the largest heading or, if there are none, at lines such as "Chapter 1".
+- Pasted HTML is cleaned up first (`src/editor/pasted.ts`), because the standard parser silently loses tables, images, and ruby. Images on the web aren't downloaded, so that pasting never causes network traffic.
+- Text copied within fude carries a token that differs on each device. HTML from anywhere else loses its `data-` attributes, so that a web page can't pass off its contents as a raw block or executable code.
+- Photos are converted to JPEG if necessary and stripped of Exif data, including the location where they were taken.
 
-- 似た段落を探すときは、4文字の並びの索引で候補を絞ってから比べる。総当たりだと、43万字・413件で48秒かかった（いまは0.4秒）。
+## Figures (`src/figure/`)
 
-### 書式ごとの貼り付け
+- The basic tools are selection, shapes, arrows, and text. Parts for particular fields are one category under Symbols. All symbols were drawn for fude and are listed as paths in `shapes.ts`.
+- A figure stores what is connected to what, not only coordinates, so arrows follow the shapes they join.
+- Figures are saved as plain SVG. Text remains `<text>`, so that it can be translated in other tools and editions. The editable data is kept as JSON in a `data-fude` attribute.
+- Arrowheads are drawn as shapes, because some exporters lose the color of an SVG `marker`.
+- Older versions of Word can't display SVG, so a PNG is added to exported Word files (`word.rs`).
 
-- [pasted.ts](src/editor/pasted.ts) が、貼り付ける前の HTML を整える。表、画像、ふりがなは、標準の読み方では黙って落ちるか崩れるため。整えられなかったときは、元の HTML のまま貼る。
-- Web 上の画像は、取りに行かない（貼っただけで外と通信しないため）。場所を書いて残す。取り込めない画像は「（画像: 名前）」と文字で残す。
-- 見出しは1段ずつ下げる。章の題は1つだけなので。
-- fude の中で写したものには、端末ごとの合い言葉（`data-fude`）を付け、合うものだけをそのまま読む。それ以外からは `data-` の属性をすべて外す。外のページが、生のブロックや実行されるコードになりすませないようにするため。ほかの端末の fude から来たものは、一緒に来る文字（原稿の書き方のまま）を使う。
+## Export and preview
 
-### ルビと圏点
+- Export runs `quarto render`. The exit code comes from a wrapper shell, so success is judged by the `Output created:` line.
+- Preview runs `quarto preview` in a separate window. Quarto starts child processes, so fude stops the whole process group. On Unix, Quarto is started through a small shell script that ends it when its standard input closes, so nothing is left running if fude crashes.
+- TeX reports a line number and the text up to the point of failure. The line numbers don't match the manuscript, so fude looks for the paragraph that shares the longest text with the message (`src/exportError.ts`). If there is none, fude doesn't guess. The original error is always shown.
 
-- Pandoc に標準の書き方がないので、原稿では属性つきの文字 `[漢字]{ruby="かんじ"}`、`[文]{.kenten}` と書く。フィルターがなくても文字は残る。
-- 書き出しは [fude-ruby.lua](src/qmd/fude-ruby.lua) が受け持つ。初めて使ったときに、本の `_filters/` に置いて `_quarto.yml` の `metadata-files` に1行足す（表紙と同じ仕組み）。fude がなくても `quarto render` でルビが出る。自分のルビ用フィルターがある本には触らない。
-- LuaLaTeX は luatexja-ruby、pLaTeX 系は pxrubrica、どちらもなければ「漢字（かんじ）」になる。
+### Missing tools
 
-## 本に出ないコメント
+A tool that happens to be installed on the developer's computer may not exist on the user's. For each dependency, the behavior without it is defined.
 
-HTML のコメントだけのブロック（`<!-- src:… -->` など、ほかの道具の目印）は、原稿にあるので隠さない。小さく薄い1行で添え、アウトライン、進捗、検索、横に並べて読む画面には出さない（`isComment`、`OutlineItem.guide`）。
-
-## 言語版と対訳（`src/editions/`）
-
-- 言語版は、本のフォルダの中の `en/` のようなフォルダ。自分の `_quarto.yml` を持つふつうの Quarto ブックで、章の場所は元の本と同じ。fude がなくても、それだけで組める。
-- 段落の対応は、訳の側のメタデータに「訳したときの原文」として持つ（`Sidecar.pairs`）。いまの原文と比べれば、訳したあとで変わったと分かる。原文が大きく変わっても見失わないように、保存のたびに、いまの文（`Anchor.now`）も添える。
-- 記録のない段落は、並び順を守ったまま、種類、ラベル、式、文献、数、長さで組にする（`pairs.ts`）。2つの原文を1つの訳とみなすのは慎重にする。誤ると、訳していない段落が隠れてしまう。付属のマニュアルの日英で、訳を2割抜いても 99% を正しく組にする（`tests/editions.test.ts` で測っている）。
-- 欧文どうしの印（同じ語があるか）は当てにならないので、式、文献、数、略語だけを見る。和文と欧文では、和文の中の欧文の語が相手にあるかを見る。
-- 原稿に `<!-- src:要約 -->` の目印がある本では、その目印を読み、訳を直したら付け直す（`marks.ts`）。要約の計算は自前で、外の道具は要らない。
-- 編集画面を2つ持つ（`Desk.main` と `twin`）。いま書いているほうが `on` で、メモや参照はそちらに付く。
-- 訳案（`Sidecar.proposals`）は「反映」するまで原稿に入らない。式、参照、文献の抜けは `slipsIn` で調べ、1度だけ頼み直す。
-- 図は、言語版に自分のものがなければ元の本のものを使う。Quarto は本のフォルダの外の画像を載せられないので、書き出す前に写す（`figures.ts`）。
-
-## 巻末のページ（`src/qmd/backmatter.ts`、`fude-index.lua`）
-
-- 参考文献は `#refs`、索引は `#index-terms` の囲みを置いた、ふつうの原稿。目次に載り、順番も動かせる。
-- 索引は Lua のフィルターが組む。`makeindex` は使わない。PDF ではページ番号、ほかでは章へのリンク。ふつうの Quarto ブックでは `\index{}` は何も出さないので、ページを足すまで索引は載らない。
-- 索引だけを足すと、文献の一覧が索引のあとに題もなく続く。文献のある本では、文献のページも一緒に足す。
-- フィルターは実際の Quarto で確かめる（`tests/quarto.test.ts`）。1度、部のない本で止まらなくなったことがある。
-
-## パラグラフ設計表（`src/topics.ts`、`src/ui/Design.tsx`）
-
-- 段落ごとのトピックセンテンス、役割、支持文の数、根拠の数を並べる。何も決めていない段落では一文目を採るので、開いただけで使える。
-- 選んだ文は、引用として持つ（`Sidecar.topics`）。文が少し変わっても付いていき、消えたら一文目に戻る。
-- AI は文の番号で答える。書き手が決めたものは上書きしない。指摘は、段落を直したら出さない。
-- 主な画面のボタンは増やさず、「論理関係」の3つ目の見せ方にした。
-
-## AI の呼び出し（`src-tauri/src/ai.rs`、`http.rs`、`src/ai.ts`）
-
-- コマンドは、本のフォルダの外の空のフォルダで動かす。本人の設定や原稿を、勝手に読ませない。
-- API は NSURLSession で呼ぶ。Mac でも iOS でも同じ。どの会社にも、答えの形を JSON Schema で渡す。
-- キーはキーチェーン（`fude.ai`）。画面の側には、登録してあるかどうかだけを伝える。
-
-## 書き出しの失敗（`src/exportError.ts`）
-
-- TeX のエラーは、行番号と「つまずいた所までの文」を残す。原稿の行とは番号が合わないので、文の重なりがいちばん長い段落を探す。見つからなければ、当て推量はしない。
-- 波括弧の数が合わないときだけは、どこで始まったかを TeX も言えない。式の中の波括弧を数えて探す。
-- もとのエラーは、必ずそのまま見せる。人に聞くときや、検索するときに要るため。
-
-## ほかの人の Mac で動くこと
-
-この Mac にたまたま入っている道具に頼ると、ほかの人の手元で動かない。頼るときは、ない場合を必ず決めておく。
-
-| 道具 | ないとき |
+| Tool | Without it |
 |:---|:---|
-| Quarto、TeX | 書き出すときに、入れ方を案内する |
-| `git` | 組み込みの git（iPad と同じもの）で履歴を残す。リモートとの同期だけは、`git` を入れるよう案内する |
-| `rsvg-convert` | fude 自身が図を変換する |
-| `claude`、`textlint` | 使うときに、ないと伝える |
+| Quarto, TeX | fude explains how to install them at the time of export |
+| `git` | History is kept with the built-in libgit2. Only syncing with a remote requires installing `git` |
+| `rsvg-convert` | fude converts the figures itself, by placing a stand-in with the same name on the `PATH` |
+| `claude`, `textlint` | fude says so when they are needed |
 
-開発ツールを入れていない Mac の `/usr/bin/git` は、呼ぶたびに「インストールしますか」という窓を出す。呼ばずに、`xcode-select -p` で見分ける（`git/mod.rs` の `has_git`）。
-`FUDE_NO_GIT=1 FUDE_STAND_IN=1 sh scripts/selftest.sh` で、どちらもない Mac を模して通しで確かめられる。画面は Safari 18 の機能を使うので、macOS 15 以降を求める（`tauri.conf.json` の `minimumSystemVersion`）。
+On a Mac without the developer tools, every call to `/usr/bin/git` opens a dialog that offers to install them. fude checks with `xcode-select -p` instead of calling it. `FUDE_NO_GIT=1 FUDE_STAND_IN=1 sh scripts/selftest.sh` simulates such a Mac.
 
-## 図（`src/figure/`）
+## New books and Japanese typesetting (`src/newbook.ts`)
 
-- 本を書く人みんなが使うもの。基本の道具は、選択、図形、矢印、テキストだけにする。分野に固有のもの（時間軸の上の出来事や期間など）は「記号」の一分類に、時空図などはテンプレートの後ろに置く。論理クロックの計算は、時間軸のあいだに矢印がある図でだけ出す。
-- 記号は [src/figure/shapes.ts](src/figure/shapes.ts) の表に、0〜100 の座標のパスで書く。増やすときは表と `symbols.ts` の分類に足すだけ。すべて自作の線画で、外の素材は使っていない。
-- 座標ではなく、何と何を結ぶかで持つ。出来事は時間軸に、矢印は出来事や図形に付く。
-- 書き出しは素の SVG。文字は `<text>` のまま残す（ほかの道具や言語版で、図の中の言葉を訳せるように）。元の中身は `data-fude` 属性に JSON で入れ、また開けるようにする。
-- `marker` は使わず、矢じりも形で描く。書き出す道具によって色が抜けるため。
-- PDF に入れる SVG は、Quarto が `rsvg-convert` で変換する。それがない Mac では、図が1つあるだけで書き出し全体が失敗する。ないときは、fude 自身を呼ぶ同じ名前の小さなファイルを PATH に置き、`fude --rsvg-convert …` が変換する（`tools.rs` の `path_for_quarto`、`stand_in`）。開発ビルドでは `FUDE_STAND_IN=1` で、入っていてもこちらを試せる。
-- Word には、Pandoc が SVG だけを入れる。古い Word、Google ドキュメント、Pages では見えないので、書き出したあとに同じ図の PNG を添える（[word.rs](src-tauri/src/word.rs)）。
-- 論理クロックは、線の上の順とメッセージから因果の順を決めて計算する。循環していたら断る。
+- A new book is an ordinary Quarto project. Books in Japanese use LuaLaTeX with jlreq, and books in English use scrbook.
+- Babel's `bidi=basic`, which Quarto loads, shifts Japanese punctuation. `ja-pdf.lua` removes the language setting for PDF output only.
+- In vertical text, one- and two-digit numbers are set upright. `ja-story.lua` and `upright` in `ChapterPane.tsx` implement the same rule and must be changed together.
+- Pandoc has no standard notation for ruby and emphasis dots. fude writes `[漢字]{ruby="かんじ"}` and `[文]{.kenten}`, which remain readable without a filter. On first use it adds `fude-ruby.lua` to the book, so that `quarto render` also produces ruby without fude.
 
-## 文献（`src/qmd/bibfile.ts`）
+### References and index (`src/qmd/backmatter.ts`)
 
-- いまあるファイルから、字下げ、`=` の位置、キーの形、並び順を読み取り、同じ書き方で足す。ほかの項目には触らない。
-- 検索の結果は、語の近さと引用された数で並べ直す。Crossref の順のままだと、有名な論文が埋もれる。
+The references and index pages are ordinary files that contain `#refs` and `#index-terms`. The index is made by a Lua filter rather than `makeindex`. PDFs show page numbers, and other formats link to chapters. `tests/quarto.test.ts` checks the filter with the real Quarto.
 
-## プレビューと書き出し
+When a reference is added to a `.bib` file, fude follows the indentation, alignment, key format, and order already used there. Search results from Crossref are sorted again by similarity and number of citations, because well-known papers are otherwise hard to find.
 
-- 書き出しは `src-tauri/src/export.rs`。`quarto render --no-clean --to 形式`。終わりの番号は包んだシェルのものなので、`Output created:` の行で成否を見る。
-- `src-tauri/src/preview.rs`。手元の `quarto preview --no-clean` を動かし、別の窓に出す。更新は Quarto に任せる。
-- Quarto は子のプロセスで動くので、プロセスのまとまりごと止める。fude が急に止まっても残らないように、標準入力のつながりが切れたら自分で止まる形で起動する（Quarto の `--timeout` は効かなかった）。
+## Covers (`src/cover/`, `src-tauri/src/cover.rs`)
 
-## 画像の取り込み
+The original is a single file, `cover/cover.svg`. Text is stored as outlines so that it looks the same without the fonts, and the original string, font, and size are kept in `data-*` attributes so that it can be edited again. PDF and PNG files are made in Rust without external commands. The book itself changes by one line in `_quarto.yml`.
 
-- 画面が受け取ったファイル（カメラ、ドロップ、ペースト）は、`src/platform/files.ts` で本に入れられる形にする。HEIC と大きすぎる写真は JPEG に直す。付加情報（Exif）の入った写真も書き直し、撮影場所を本に残さない。
-- ドロップを画面で受け取るため、Tauri の窓では `dragDropEnabled` を切ってある。
+## iPhone, iPad, and Android
 
-## 送り先との同期
+- `TOUCH` alone decides whether the device is operated by touch. On screens narrower than 700 px, panels fill the screen. Opening a panel never changes the width of the text on any device.
+- iOS doesn't change the window height when the keyboard appears. fude stores the visible height in `--tall` and fits the layout to it.
+- If a button is tapped during a conversion, iOS runs the button's action while the conversion continues, and the text is entered twice. fude first moves the focus to a hidden field to end the conversion (`settleComposition`).
+- On an iPhone, books open in reading mode, so that the keyboard doesn't appear while the author is rereading.
+- iOS cancels a tap if `mousemove` changes the page. Hover effects aren't used on touch devices.
+- Folders outside the app can be opened only after the user chooses them. fude keeps a bookmark and reopens the same folder next time.
 
-- 合流はどの端末でも libgit2 で、メモリの上で行う。ぶつからないと分かってから、手元のファイルを替える。
-- 通信は、Mac では git コマンド（本人の認証の設定を使うため）、iOS では libgit2。iOS のトークンはキーチェーンにしまい、画面の側には渡さない。
-- `.fude/` の JSON がぶつかったら、分かれる前の版と比べて自動で合わせる（`src/sidecar/merge.ts`）。
+## Language of the interface (`src/i18n.ts`, `src/en.ts`)
 
-## 表紙（`src/cover/`、`src-tauri/src/cover.rs`）
+- Japanese strings in the code are the keys, and English is looked up in a table. `t()` returns text for the interface, and `inBook()` returns text that appears in the book. The two can be in different languages.
+- Terms follow macOS, iOS, and Git. fude doesn't invent its own.
+- `tests/i18n.test.ts` finds missing and unused translations. `e2e/english.spec.ts` opens every screen in English and looks for remaining Japanese and overflowing text.
 
-- 元は `cover/cover.svg` の1枚。文字は、書体のない環境でも同じに見えるよう、字の形（パス）にして書く。元の文字列、書体、大きさは `data-*` に残すので、あとから打ち直せる。
-- 字の形と縦組みは Rust で組む。PDF と PNG も Rust で SVG から作り、外のコマンドは要らない。
-- 本の側で読むのは `cover/cover.yml` だけ。`_quarto.yml` には `metadata-files` に1行を足す。PDF は最初のページ全体に置き、もとの題のページは残す。
-- 英語の題は、語の切れ目で行を分けて大きく組む。縦書きの案は日本語の題のときだけ出す。
+## Notes on WebKit
 
-## 言葉（`src/i18n.ts`、`src/en.ts`）
+- `-webkit-line-clamp` cuts lines that contain equations in the middle. Limit the height instead.
+- Both the page and the menu receive ⌘ shortcuts. If the same command arrives from the two within 150 ms, the second is ignored (`commands.ts`).
+- fude uses features introduced in Safari 18, so it requires macOS 15 or later.
 
-- 日本語の文がそのまま見出しで、英語は対訳表を引く。コードを読むときに、画面に何が出るかが分かる。同じ日本語を訳し分けるときは `中|太さ` のように書く。数で形が変わる英語は関数にする。
-- `t()` は画面の言葉、`inBook()` は本に載る言葉。別の言語になりうる。
-- 画面の言葉は、macOS、iOS、Git の一般的な用語に合わせる。言い換えや造語は使わない。主なもの: 追加、編集、削除、キャンセル、コミット、同期、リモート、クローン、（自動）スナップショット、論理関係、構想メモ、未決事項、解決、レイヤー。コードのコメントとこの文書では「記録」（コミット）、「控え」（スナップショット）、「送り先」（リモート）と書いている所がある。
-- 定数の表には日本語を書き、出すときに `t()` を通す。言語を替えたら本を開き直すので、編集画面の中の言葉も替わる。
-- `tests/i18n.test.ts` は、訳のない日本語、使わない訳、差し込みの食い違いを見つける。`e2e/english.spec.ts` は、英語の本で全部の画面を開き、日本語の残りと枠からのはみ出しを見つける。
-- メニューバーと Rust の側の断りは `lang.rs` の `say("日本語", "English")`。macOS が足す項目（作文ツールなど）は、`Info.plist` の `CFBundleLocalizations` により、Mac の言語で出る。
+## Self-test
 
-## WebKit で気をつけること
-
-- `-webkit-line-clamp` は、数式を含む行を途中で切る。高さで切る。
-- 画面とメニューの両方が ⌘ のキーを受け取る。違う口から 150 ミリ秒以内に来た同じ操作は、2つ目を捨てる（`commands.ts`）。
-
-## 書き戻しの確かめ方
-
-- 触っていないブロックは原文をそのまま出すので、変わりようがない。変えたブロックは、素直な書き方から順に試し、読み直して同じ意味になったものを使う（`FORMS`）。段落と見出しは、ブロックとしても読み直す。頭の ``` や `*`、終わりの `{…}` で、別のものに化けることがあるため。
-- 確かめ方は2つ。[reopen.test.ts](tests/reopen.test.ts) は、でたらめな文字の並びを開いて保存する。[chaos.spec.ts](e2e/chaos.spec.ts) は、画面の操作をでたらめな順に重ねる。`CHAOS=1,2,3` で種を変えられる。
-- 画面では正しく見えて、本では崩れる並びがある（`^[注][@key]`、`[@a][@b]`、`**太字**@key` など）。読み取り（`markdown.ts`）を Pandoc と同じ読み方にしておくと、書き出しの確かめで違いに気付き、間に `<!-- -->` を挟める。脚注、文献、数式、書式の隣り合わせは、`reopen.test.ts` が毎回 6,000 通りを Pandoc とも照らす。
-- 画面を切り替えたあとで原稿に戻るときは `desk.focusSoon()` を使う。その間に開いた欄から入力先を奪うと、欄に打った文が原稿に入る（[focus.spec.ts](e2e/focus.spec.ts)）。
-- 太字と斜体がくっつく所や、数式の直後に数字が来る所は、pandoc が読める形がない。間に空の注釈 `<!-- -->` を入れて分ける。
-- 空の段落は Markdown で表せないので、書き出さない。
-- `tests/qmd.test.ts` は、でたらめな編集を 400 通り試し、書き出しが編集中の文書と同じ意味になるか、pandoc も同じに読むかを確かめる。
-
-## 自己診断
-
-開発ビルド（`npx tauri build --debug --bundles app`）は、環境変数で本物の窓の中を確かめられる。配布用のビルドには入らない。
-
-- `FUDE_PROJECT`: 開くフォルダ
-- `FUDE_SELFTEST`: 画面の中で動かすスクリプト。`selftest_report` に `{ report, done }` を渡すと、`FUDE_REPORT` のファイルに書き、`done` なら終わる
-
-## 段階
-
-- [x] **1 書ける**: 開く、WYSIWYG で書く、保存、アウトライン（段落の一文目まで）、Zen
-- [x] **2 メモ**: 選択してメモ、段落IDの張り直し
-- [x] **3 根拠リンク**: PDF は文か領域、画像は領域
-- [x] **4 DAG**: 辺の編集、全体図、対応する段落を並べて出す、ポップアップで出す
-- [x] **5 読み上げ**: 文単位のハイライト、数式と記号の読み方、辞書
-- [x] **6 校正**: 範囲と観点を選んで AI に見せ、指摘を段落に結ぶ。textlint も同じ場所に出す
-- [x] **7 作り直し**: 本全体のアウトライン、余白のメモ、執筆メモの移行、配色、履歴、段落ごとの過去の表現、原稿の中の検索
+A development build (`npx tauri build --debug --bundles app`) can be tested inside its real window. `FUDE_PROJECT` names the folder to open, `FUDE_SELFTEST` the script to run, and `FUDE_REPORT` the file for the results. `scripts/selftest.sh` sets all three. Release builds don't contain this feature.

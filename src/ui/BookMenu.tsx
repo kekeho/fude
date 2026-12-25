@@ -3,7 +3,7 @@ import type { Backend } from '../platform/backend'
 import { useOutside } from './hooks'
 import { Icon } from './icons'
 import { TOUCH } from '../platform/screen'
-import { t } from '../i18n'
+import { t, keys } from '../i18n'
 
 export interface BookActions {
   create: () => void
@@ -100,14 +100,14 @@ export function BookMenu({ backend, name, path, adjust, language, intake, create
               <Icon name="plus" />
             </span>
             {t('新しい本を作成…')}
-            <span className="key">⇧⌘N</span>
+            <span className="key">{keys('⇧⌘N')}</span>
           </button>
           <button type="button" role="menuitem" onClick={run(pick)}>
             <span className="tick">
               <Icon name="folder" />
             </span>
             {t('本のフォルダを開く…')}
-            <span className="key">⌘O</span>
+            <span className="key">{keys('⌘O')}</span>
           </button>
           {clone && (
             <button type="button" role="menuitem" onClick={run(clone)}>
@@ -140,12 +140,12 @@ export function Welcome({ backend, message, error, create, manual, pick, recent,
       <button type="button" className="btn is-main" onClick={create}>
         <Icon name="plus" />
         {t('新しい本を作成…')}
-        <span className="key">⇧⌘N</span>
+        <span className="key">{keys('⇧⌘N')}</span>
       </button>
       <button type="button" className="btn" onClick={pick}>
         <Icon name="folder" />
         {t('本のフォルダを開く…')}
-        <span className="key">⌘O</span>
+        <span className="key">{keys('⌘O')}</span>
       </button>
       {clone && (
         <button type="button" className="btn" onClick={clone}>

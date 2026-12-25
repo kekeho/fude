@@ -50,7 +50,7 @@ export function useTexHints(input: RefObject<HTMLTextAreaElement | null>, kind: 
       if (e.key === 'ArrowDown') setOn((on + 1) % list.length)
       else if (e.key === 'ArrowUp' && on >= 0) setOn(on - 1)
       else if (e.key === 'Tab') put(list[Math.max(on, 0)])
-      else if (e.key === 'Enter' && on >= 0 && !e.metaKey) put(list[on])
+      else if (e.key === 'Enter' && on >= 0 && !e.metaKey && !e.ctrlKey) put(list[on])
       else if (e.key === 'Escape') setShut(true)
       else return false
       e.preventDefault()

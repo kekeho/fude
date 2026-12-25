@@ -4,7 +4,7 @@ import { useDesk, useOutside, useResize } from './hooks'
 import { Icon, type IconName } from './icons'
 import { UnitCard } from './Unit'
 import { tall, TOUCH } from '../platform/screen'
-import { t } from '../i18n'
+import { t, keys } from '../i18n'
 
 export interface Picking {
   of: Ref
@@ -162,17 +162,17 @@ function ParagraphMenu({ at, block, close, connected, ...a }: { at: { top: numbe
   )
   return (
     <div ref={box} className="float pulldown" role="menu" aria-label={t('段落の操作')} style={{ left: Math.max(8, at.left - 34), ...(up ? { bottom: `calc(100% - ${at.top - 14}px)` } : { top: at.top + 14 }) }}>
-      {item('why', t('この段落の理由…'), '⌥⌘R', a.reasons)}
+      {item('why', t('この段落の理由…'), keys('⌥⌘R'), a.reasons)}
       <hr />
       {premises.length + consequences.length > 0 && item('graph', t('関連する段落を表示'), '', () => connected(block))}
-      {item('graph', t('前提となる段落を追加'), '⇧⌘L', () => a.pick({ of: block, as: 'premise' }))}
-      {item('clock', t('過去の表現を表示'), '⇧⌘H', a.past)}
-      {item('note', t('メモを追加'), '⇧⌘M', a.note)}
+      {item('graph', t('前提となる段落を追加'), keys('⇧⌘L'), () => a.pick({ of: block, as: 'premise' }))}
+      {item('clock', t('過去の表現を表示'), keys('⇧⌘H'), a.past)}
+      {item('note', t('メモを追加'), keys('⇧⌘M'), a.note)}
       <hr />
-      {item('up', t('上へ移動'), '⌃⌘↑', () => a.shift(-1))}
-      {item('dn', t('下へ移動'), '⌃⌘↓', () => a.shift(1))}
+      {item('up', t('上へ移動'), keys('⌃⌘↑'), () => a.shift(-1))}
+      {item('dn', t('下へ移動'), keys('⌃⌘↓'), () => a.shift(1))}
       <hr />
-      {item('speaker', t('ここから読み上げ'), '⇧⌘R', a.read)}
+      {item('speaker', t('ここから読み上げ'), keys('⇧⌘R'), a.read)}
       {!TOUCH && item('review', t('この段落を校正'), '', a.review)}
     </div>
   )

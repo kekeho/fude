@@ -38,3 +38,5 @@
 | コミット | ⇧⌘S |
 
 : 確かめる、仕上げる {#tbl-keys-finish}
+
+WindowsとLinuxでは、⌘をCtrlに、OptionをAltに読み替えてください。段落の移動には、Ctrl＋Alt＋↑、↓を使います。

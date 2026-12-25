@@ -6,7 +6,7 @@ import { isSvg, picture } from '../../cover/picture'
 import { importSvg, node, parseCover, serialize, type SvgNode } from '../../cover/svg'
 import { makeText, PT } from '../../cover/text'
 import { bookInfo, trimSize } from '../../cover/wiring'
-import { t } from '../../i18n'
+import { t, keys } from '../../i18n'
 import type { Font } from '../../platform/backend'
 import { choose, pictures } from '../../platform/files'
 import { useDesk, useKey, useOutside } from '../hooks'
@@ -188,10 +188,10 @@ export function CoverEditor({ store, side, leave }: { store: CoverStore; side: R
         </span>
         {cover && (
           <>
-            <button type="button" className="icon" aria-label={t('取り消す')} title={`${t('取り消す')} ⌘Z`} disabled={!store.canUndo} onClick={store.undo}>
+            <button type="button" className="icon" aria-label={t('取り消す')} title={`${t('取り消す')} ${keys('⌘Z')}`} disabled={!store.canUndo} onClick={store.undo}>
               <Icon name="undo" />
             </button>
-            <button type="button" className="icon" aria-label={t('やり直す')} title={`${t('やり直す')} ⇧⌘Z`} disabled={!store.canRedo} onClick={store.redo}>
+            <button type="button" className="icon" aria-label={t('やり直す')} title={`${t('やり直す')} ${keys('⇧⌘Z')}`} disabled={!store.canRedo} onClick={store.redo}>
               <Icon name="redo" />
             </button>
             {store.wired ? (

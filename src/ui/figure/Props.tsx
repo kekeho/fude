@@ -2,7 +2,7 @@ import { SYMBOLS } from '../../figure/symbols'
 import { COLORS, FILLS, hasMessages, INK, lamport, patch, vector, type Event, type Figure, type Head, type Item, type Link, type Mark, type Process, type Shaped, type Side, type Words } from '../../figure/model'
 import { rectOf } from '../../figure/draw'
 import type { FigureStore } from '../../figure/store'
-import { t } from '../../i18n'
+import { t, keys } from '../../i18n'
 import { Seg, Slide } from '../cover/parts'
 import { useOutside } from '../hooks'
 import { Icon, type IconName } from '../icons'
@@ -119,7 +119,7 @@ export function Props({ store, edit }: { store: FigureStore; edit: () => void })
             {t('ラベルを編集')}
           </button>
         )}
-        <button type="button" className="btn is-small is-fill" title="⌘D" onClick={() => store.duplicate()}>
+        <button type="button" className="btn is-small is-fill" title={keys('⌘D')} onClick={() => store.duplicate()}>
           <Icon name="copy" />
           {t('複製')}
         </button>

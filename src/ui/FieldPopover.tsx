@@ -182,7 +182,7 @@ export function FieldPopover() {
             }}
             onKeyDown={(e) => {
               if (composing(e) || hints.key(e)) return
-              if (e.key === 'Escape' || (e.key === 'Enter' && (inline || e.metaKey))) {
+              if (e.key === 'Escape' || (e.key === 'Enter' && (inline || e.metaKey || e.ctrlKey))) {
                 e.preventDefault()
                 e.stopPropagation()
                 close()

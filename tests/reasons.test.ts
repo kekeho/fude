@@ -23,18 +23,18 @@ describe('残した理由の書き出し', () => {
   it('メモ、根拠、前提を、段落の文と一緒に載せる', async () => {
     const { project } = await open()
     const text = reasonsText(project, '題')
-    expect(text).toMatch(/^# 「題」に残した理由\n\n## 1 文が理由を覚えている\n\n> /)
-    expect(text).toContain('- **メモ** 「残さなかった文があっても、fudeは何も言いません」 メモを書くよう促す表示は')
+    expect(text).toMatch(/^# 「題」に残した理由\n\n## 1 fudeが解く問題\n\n> /)
+    expect(text).toContain('- **メモ** 「メモのない文があっても、fudeは警告を出しません」 メモを書くよう促す表示は')
     expect(text).toContain('- **根拠** speed.pdf　1ページ 「1文字を処理する時間は約6ミリ秒」')
     expect(text).toContain('- **未決事項** 校正のパネルの')
     expect(text.match(/^- \*\*前提\*\*/gm)).toHaveLength(project.logic.edges.length)
     // 何も残していない章は、見出しも出さない
-    expect(text).not.toContain('最初の一冊を作る')
+    expect(text).not.toContain('本を作る')
     // 普通の Markdown として読める
     expect(parse(text).doc.content!.filter((n) => n.type === 'heading')).toHaveLength(4)
   })
   it('段落が消えたメモも落とさない', async () => {
-    const why = files['chapters/why.qmd'].replace(/理由を文に預けて[\s\S]*$/, '')
+    const why = files['chapters/why.qmd'].replace(/理由は、書いている最中に[\s\S]*$/, '')
     const { project } = await open({ 'chapters/why.qmd': why })
     expect(reasonsText(project, '題')).toContain('義務だと感じると')
   })

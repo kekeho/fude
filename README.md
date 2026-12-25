@@ -1,175 +1,94 @@
 # fude
 
-技術書を Quarto（`.qmd`）で書くためのエディタ。画面は日本語と英語。原稿の原本は `.qmd` のままなので、VS Code や `quarto render` と行き来できる。
+English | [日本語](README.ja.md)
 
-## 始め方
+fude is an editor for writing long books. To any sentence in the manuscript you can attach notes, the sources behind it, the paragraphs it depends on, and its earlier wordings. The manuscript itself is a set of ordinary [Quarto](https://quarto.org) files (`.qmd`), so you can edit it with other tools and export it as a PDF, an EPUB, a website, or a Word file.
 
-```bash
-npm install
-npx tauri build --bundles app   # src-tauri/target/release/bundle/macos/fude.app ができる
-```
+![The fude window, with the outline of the book on the left, the manuscript in the center, and notes in the margin on the right](site/img/en-try-light.webp)
 
-開発中は `npm run app` を使う（ウインドウが開き、変更がその場で反映される）。ブラウザだけで確認するときは `npm run dev`。サンプルの本（`sample/`）が開き、変更はメモリ上にだけ保存される。
+- Try fude in your browser on the [product page](https://kekeho.github.io/fude/#en), with nothing to install.
+- Read the [manual](manual-en/index.qmd), which is also available from the Help menu in the app.
 
-fude を起動したら、⌘O で本のフォルダ（`_quarto.yml` を含むフォルダ）を開く。次回からは同じフォルダが自動で開く。`en/` のように、言語の名前が付き、自分の `_quarto.yml` を持つフォルダは、その本の言語版として一緒に開く。
+## Download
 
-## iPad と iPhone
+[Releases](https://github.com/kekeho/fude/releases/tag/latest) holds the latest build of the `main` branch. It is rebuilt automatically on every push.
 
-同じアプリが iPad と iPhone でも動く（iOS 18 以降）。画面もファイルも Mac 版と共通で、次の点だけが異なる。
-
-- textlint、プレビュー、書き出しは Mac 版のみ。AI の校正と翻訳は、API を使えば iPad や iPhone でも動く（Claude Code などのコマンドは Mac 版のみ）。
-- 操作は、キーボードの上のツールバー（挿入、参照、メモ、根拠、取り消すなど）と、右上の「…」にまとめてある。
-- iPhone は閲覧用の画面で開く。右下の鉛筆か、空の節の線をタップすると編集できる。キーボードを閉じると閲覧用に戻る。閲覧中も、文を長押しすればメモや根拠を追加できる。
-- 余白のない幅では、現在の節のメモを画面下部に1行で表示する。タップすると全文が開き、編集、本文に挿入、解決ができる。
-
-本を開く方法は2つある。
-
-| 方法 | 向いている場面 | 手順 |
+| OS | File | Status |
 |---|---|---|
-| iCloud Drive | Mac と iPad で同じ本を書く | Mac で本のフォルダを iCloud Drive に置く。どのデバイスでも「本のフォルダを開く…」からそのフォルダを選ぶ |
-| Git | GitHub などに置いた本を使う | iPad で「Git からクローン…」。編集したら「履歴」の「同期」でプッシュする |
+| macOS 15 or later | `.dmg` | The main platform for development and testing |
+| iOS 18 or later (iPad and iPhone) | `.ipa`, unsigned | Tested in the simulator |
+| Windows 10 or later | `-setup.exe`, `.msi` | Builds, but has not been tested by hand |
+| Linux (x64) | `.AppImage`, `.deb`, `.rpm` | Builds, but has not been tested by hand |
+| Android (arm64) | `.apk` | Builds, but has not been tested by hand |
 
-iCloud Drive の本では、次のように動く。
+None of these files carries a signature that identifies the developer. macOS shows a warning the first time you open the app. To continue, go to System Settings > Privacy & Security and choose Open Anyway. To install the `.ipa` on a device, you need to sign it again with your own Apple ID.
 
-- まだダウンロードされていない章があれば、すべてそろうまで待ってから開く。
-- 2台のデバイスで同じ章を同時に編集すると、通知が出る。比較して選択し、選ばなかったほうは `.fude/backup/` に残る。メモや根拠は両方を残す。
-- 履歴（`.git`）は、同期中に壊れるおそれがあるため iCloud には置かない。デバイスごとに持ち、コミットは `.fude/history/` のファイルで互いに受け渡す。Mac で `.git` ごと iCloud Drive に移した本では、「履歴」に「履歴を iCloud の外へ移動」が表示される。
+Export and preview also require [Quarto](https://quarto.org/docs/download/), and PDF export requires TeX. Both features are available on desktop only.
 
-### デバイスへのインストール
+## Features
+
+**Record why you wrote it.** Select a sentence and attach a note or a source. A source can be a passage in a PDF or a photo of a handwritten page. If you link a paragraph to the ones it depends on, fude tells you which paragraphs to check when you rewrite a premise.
+
+**Write in a form close to the finished book.** Equations, figures, tables, footnotes, and citations are edited in place, and figures can be drawn in the built-in drawing screen. Books in Japanese can use ruby and show a vertical preview.
+
+**Revise.** A table of topic sentences shows how a chapter is built. Inconsistent terms, broken references, and comments from an AI review are listed in one panel.
+
+**Write in several languages.** Edit two language editions side by side. When you change the original, the paragraphs whose translations need updating are marked.
+
+**Work on several devices.** The manuscript and its notes sync through iCloud Drive or Git. Earlier versions are kept as Git history.
+
+## How fude treats your manuscript
+
+fude never changes a paragraph you haven't edited, not even by a single character. Notation it doesn't support is saved as it was written. Notes and links to sources are stored in the `.fude/` folder of the book, not in the manuscript. Results of an AI review or translation enter the manuscript only when you click Apply.
+
+fude sends data to outside services in three cases only.
+
+| Action | Sent to | What is sent |
+|---|---|---|
+| Searching for references | Crossref, DataCite | The title or number you typed |
+| AI review, translation, and topic sentence extraction | The AI service chosen in Settings | The range you chose and the text around it |
+| Git sync and clone | The remote you set up | The manuscript, notes, and history |
+
+## Development
+
+You need Node.js 24 or later and stable Rust. For what each operating system requires, see the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
 
 ```bash
-scripts/ios-sim.sh        # シミュレータ用
-scripts/ios-device.sh     # 接続した iPhone、iPad 用（自分の Apple ID での署名が必要）
+npm ci
+npm run app      # run the app in development mode
+npm run dev      # run in a browser with a sample book; changes are not saved
 ```
 
-## 画面
+To build an app for distribution, use one of these commands.
 
-- **左**: 本全体のアウトライン。部、章、節、段落の冒頭を表示する。未執筆の節には構想メモが出る。⌘\ で表示と非表示を切り替える
-- **中央**: 原稿。幅は変わらない
-- **右の余白**: 現在の節のメモと根拠。ウインドウが狭いときは、原稿の下か右のパネルの上に出る
-- **右のパネル**: 資料（⌘1）、論理関係（⌘2）、校正（⌘3）、履歴（⌘4）。言語版のある本では、対訳（⌥⌘T）も加わる。ウインドウが狭いときは、本文の幅を変えないように下に出る
+```bash
+npx tauri build                 # for the operating system you are using
+sh scripts/ios-sim.sh           # for the iOS simulator
+sh scripts/ios-device.sh        # for a connected iPhone or iPad, signed with your Apple ID
+```
 
-配色は6種類。設定（⌘,）で、ライトモード用とダークモード用を選ぶ。フォント、サイズ、1行の文字数もここで変える。
+The tests require pandoc.
 
-表示言語も設定で選ぶ（初期設定ではシステムに合わせる）。「定理」や「第3章」のように本に載る言葉は、表示言語ではなく本の言語（`_quarto.yml` か、そこから読む設定ファイルの `lang`）に合わせる。読み上げの声と AI 校正も同じ。
+```bash
+npm test                        # reading and writing manuscripts, attaching notes, review
+npm run e2e                     # the user interface, with Playwright
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+npm run check                   # all of the above, plus a run in the real Mac app
+```
 
-## できること
+After changing the user interface, saving, or syncing, also run the test that performs random operations. `CHAOS` takes the random seeds.
 
-| 目的 | 操作 |
+```bash
+CHAOS=1,2,3 npx playwright test e2e/chaos.spec.ts
+```
+
+| Location | Contents |
 |---|---|
-| 本を開く、切り替える | 左上の本の名前をクリックする。⌘O でフォルダを開く |
-| 本文を書く | そのまま入力する。`# ` で見出し、`- ` で箇条書き、`$…$` で数式、`$$ ` で別行立ての数式、`**太字**`。空の節は、見出しの下の線をクリックする |
-| 定理や図を挿入する | 行頭で `/` を入力し、一覧から選ぶ |
-| 参照を挿入する | `@` を入力すると、定理や図のラベルと文献の候補が出る |
-| 原稿の取り込み | 本の名前のメニューから「原稿を取り込む…」。Word（.docx）、テキスト、Markdown などを章に分けて追加する。「第一章」「プロローグ」などの行で分かれ、`漢字《かんじ》` はルビになる。Word のコメントは、付いていた文のメモになる。Word の変換には Quarto を使う |
-| 赤入れを受け取る | 書き出した Word に、編集者が変更履歴やコメントを付けて返してきたら、同じ「原稿を取り込む…」で選ぶ。変更は「校正」に並び、1つずつ「反映」できる。押すと次の指摘へ移るので、Return で順に進められる。コメントはメモになる。反映するまで原稿は変わらない |
-| 書式ごと貼り付ける | Word、Google ドキュメント、Web ページから。見出し、太字、リスト、表、リンク、ふりがなを引き継ぎ、文字の色や大きさは持ち込まない |
-| 縦書きで確認 | ⌥⌘5。書いている章を、横のパネルに縦書きで映す。書いた所から、そのまま反映される（日本語の本） |
-| 本の設定 | 左上の本の名前のメニューから。書名、副題、著者、判型、縦書き／横書き、番号の有無を変えられる。`_quarto.yml` は、変えた所だけが書き換わる |
-| 目標と締め切り | 進捗（サイドバー下のグラフの印）で目標の字数と締め切りを決めると、残りと1日あたりの字数が出る。原稿用紙の枚数も分かる |
-| 使い方を読む | メニューの「ヘルプ」→「fude の使い方…」（iPad と iPhone では、本の名前のメニューの下）。付属のマニュアルを、選んだ場所に写して開く。元の原稿は `manual/`（日本語）と `manual-en/`（英語）で、画面の言語のほうが開く。そのまま Quarto で組める |
-| 新しい本を作る | ⇧⌘N。書名、種類（小説・読み物／実用書・技術書）、本の言語、縦書き／横書き、判型を決めると、そのまま PDF・EPUB・Web・Word に書き出せる本のフォルダができる。「書きながら履歴を残す」を外さなければ、最初の日から過去の表現を見返せる |
-| ルビと圏点 | 文字を選択し、「…」→「ルビを追加…」か「圏点を追加」。読みは自動で入り、直せる。`｜漢字《かんじ》` や `《《文》》` と打っても（貼り付けても）変わる。PDF・Web・EPUB・Word に書き出せる |
-| 脚注 | 文の切れ目で `/` を入力し「脚注」。`^[注の文]` と打ってもよい |
-| 図を描く | 行頭で `/` を入力し「図を描く」。フローチャート、構成図、階層図、サイクル図、年表などのテンプレートか、白紙から始める。図形を矢印でつなぐと、動かしてもつながりが保たれる。「記号」には、基本の図形、矢印、流れ図の部品、人や建物、機器、自然、乗り物、印、時間軸など約110種があり、名前で検索できる（日本語でも英語でも）。`figures/` に SVG で保存し、図をダブルクリックするとまた編集できる |
-| 画像を挿入する | 原稿にドロップするか、ペーストする。`/` から「画像」、またはメニューの「画像を挿入…」でファイルも選べる。SVG、PNG、JPEG、GIF、WebP に対応する（GIF と WebP は PNG にする）。`figures/` に保存され、図になる。続けて説明文を入力する |
-| 表を作る、編集する | `/` から「表」。マス目をクリックして入力する。Tab で次へ、最後のマス目で Tab を押すと行が増える。行と列の追加、削除、移動、揃えは、表の上のツールバーから。Excel などの表もペーストできる |
-| 記法で書く | `[@key]`、`^[脚注]`、`::: {#thm-name}`、`![説明](図.svg)`、`---`、`| a | b |` なども、打ち終えた所でその形に変わる |
-| 参照先を確認する | クリックすると小窓に表示される。⌘クリックで移動し、⌘[ で戻る |
-| 数式、擬似コードを編集する | クリックするとソースの入力欄が開く。`\` のあとに打つと命令の候補が出る。`notation.tex` などで定義した命令は、定義の行のコメントも一緒に出る。Tab で入れる |
-| 検索する | ⌘F で章内、⇧⌘F で本全体（⌥⌘F で置換）。本全体の置換は、まとめて取り消せる。⌘P で見出し、段落の冒頭、構想メモへ移動 |
-| 次に書く節へ移る | ⌘J で、次の未執筆の節へ |
-| 別の章を見ながら書く | ⌘5 か、アウトラインで章を ⌥クリック。読むだけの形で右に出る。1周目と2周目のように、`tofirst`、`tosecond` の案内でつながる章は、対の章として選ばれる |
-| 進み具合を見る | サイドバー下の棒グラフのボタン。日ごとに書いた量と、章ごとの字数 |
-| 手直しに集中する | ⌘. で Zen モード。Esc で終了 |
-| 章を追加、並べ替え | 左のアウトラインで章を右クリックするか「…」を押す。ドラッグと ⌥↑ ⌥↓ でも動かせる。`_quarto.yml` の章の行だけを変更する。同じ並びの `en/_quarto.yml` があれば、そちらも同じように動かす |
-| 文献を追加、引用する | `@` のあとに題名の一部を打ち、「検索して文献を追加」。題名、DOI、arXiv の番号で検索するか、BibTeX をペーストする。キーと書き方は、いまの文献ファイルに合わせる。「資料」の「文献」で一覧、引用箇所、編集 |
-| 参考文献の一覧 | 引用した文献は、書き出すと本の最後に並ぶ。「資料」の「文献」で「参考文献のページを追加」を押すと、題の付いたページになり、目次にも載る。引用していない文献も載せられる |
-| 索引に載せる | 語を選択し「…」→「索引に追加…」。読みは自動で入る。「資料」の「索引」で一覧と編集。「索引のページを追加」を押すと、本の最後に五十音順（英字は ABC 順）の索引が付く。PDF ではページ番号、EPUB・Web・Word では章へのリンクになる |
-| 表記を統一する | `prh.yml` のルールと違う書き方に下線が付く。クリックで、その箇所か本全体を修正する。語を選択し「…」→「表記ルールに追加…」で登録。「校正」の「表記ルール」を押すと、一覧と削除ができる。入力した句読点も、ルールに合わせて変わる（設定で無効にできる） |
-| ラベルを変更する | ラベルを書き換えると、本の中の参照も一緒に変わる |
-| PDF や EPUB を書き出す | ⌥⌘E。Quarto で書き出す（Mac のみ）。失敗したときは、よくある間違いなら言葉で説明し、もとになった段落へ移れる。`_quarto-名前.yml` のプロファイルも選べる |
-| 仕上がりを確認する | ⇧⌘P でプレビュー。Quarto で組んだページが別のウインドウに開き、保存するたびに更新される（Mac のみ） |
-| 構成を組み替える | 左のアウトラインでドラッグするか ⌥↑ ⌥↓。見出しは Tab と ⇧Tab で階層を変える。原稿の中では ⌃⌘↑ ⌃⌘↓ |
-| 節を別の章へ移す、章を分ける | アウトラインで節を右クリックし「別の章へ移動…」か「ここから新しい章にする…」。メモ、根拠、論理関係も一緒に移る。通知の「元に戻す」で戻せる |
-| メモを追加する | テキストを選択して「メモ」（⇧⌘M）。何も選択していなければ、その段落か節に付く |
-| 外した文を取っておく | 文を選択して「…」→「原稿から外してメモに残す」。使うときは、メモの「本文に挿入」で戻す |
-| 原稿の執筆メモを取り出す | ファイル →「執筆メモを原稿から移動…」。`::: plan`、`::: memo`、`::: todo` がメモになる。同じメニューから原稿に戻せる |
-| 手書きのメモを取り込む | 「資料」の「写真やファイルを追加」から撮影する（iPad、iPhone）。Mac では「資料」に画像をドロップするか、ペーストする。写真に入っている撮影場所などの情報は、取り込むときに除く |
-| PDF を読む | 「資料」で開き、拡大、ページ移動、検索ができる。一覧の上の欄では、すべての PDF を検索する。「…を引用」で、対応する文献の引用を入れる |
-| 段落に残した理由をまとめて見る | ⌥⌘R か、段落の左のハンドルから。メモ、根拠、前提、ひとつ前の表現が1つの窓に並び、足りないものをそこから追加できる |
-| 資料を fude で描く | 「資料」の「図を描く」。本文の図と同じ作図の画面で描き、`sources/` に入る。本には載らない |
-| 根拠をリンクする | テキストを選択して「根拠」（⇧⌘E）。右の資料でテキストを選択するか、「範囲を選択」で図を囲み、Return。資料のファイル名を文献のキーと同じにしておくと（または `.bib` の `file` に書いてあれば）、カードに著者と年が出る。資料の名前を変えたときは、「校正」の「見つからない資料」からつなぎ直せる |
-| 段落の設計を見る | ⌥⌘P か、「論理関係」の「パラグラフ設計表」。章の段落が1行ずつ並び、トピックセンテンス、役割、支持文の数、根拠の数が分かる。最初は一文目を採り、違う文にも、自分か AI で選び直せる。見出しの後ろに言いたいことを1文ずつ足して、書く前の設計にも使える |
-| 別の言語でも書く | 本の名前のメニューから「言語版を追加…」。⌥⌘T で左右に並べ、対応する段落の高さをそろえて書く。まだ訳していない段落と、訳したあとで原文が変わった段落には印が付く。⌘J で次へ、⌘Return で反映か確認済み。「AI で翻訳」は訳案を出し、「反映」を押すまで原稿に入らない |
-| 論理関係を付ける | 段落の左のハンドルから「前提となる段落を追加」（⇧⌘L）。循環する関係は作れない |
-| 論理関係をたどる | 段落の左の ↑1 ↓2 をクリックする。「論理関係」のパネルでは、全体図と、段落を並べた表示を切り替えられる |
-| 前提の変化に気付く | 論理関係で結んだ前提の文を書き換えると、それに頼っている段落が「校正」に並ぶ。変わった所を見て「確認済みにする」で消える |
-| 読み上げる | ツールバーの「読み上げ」（⇧⌘R）。テキストを選択していれば、その範囲だけ。Esc で停止 |
-| 校正する | 「校正」で範囲（選択範囲、節、章、複数の章、本全体）とチェック項目を選ぶ。「反映」を押した指摘だけが原稿に入る。⌘Z で本文と指摘の両方が元に戻る |
-| 参照の誤りを直す | 「校正」に「参照と数式の問題」が自動で表示される。存在しないラベルや文献、見つからない図、重複したラベル、内容のない脚注、書き出すと必ず失敗する数式が対象。打ち間違いなら「修正」で直せる |
-| コミットする | 「履歴」で変更した段落を確認し、メッセージを入力して「コミット」（⇧⌘S から ⌘Return） |
-| 表紙をデザインする | 左上の「表紙」。テンプレートを選び、文字、図形、パターン、画像を編集する。画像（SVG、PNG、JPEG）はドロップで入り、「画像から作成…」で、できあがった表紙も取り込める。「本の表紙に設定…」で、PDF の1ページ目、Web のタイトルの横、EPUB の表紙になる |
-| 段落の過去の表現を見る | 段落にカーソルを置いて ⇧⌘H。全体でも、違う箇所だけでも戻せる |
+| `src/` | The user interface and the reading and writing of manuscripts (TypeScript, React, ProseMirror) |
+| `src-tauri/` | Files, Git, export, and integration with the operating system (Rust, Tauri) |
+| `manual/`, `manual-en/` | The manual in Japanese and English; `scripts/manual.sh` turns it into PDFs |
+| `sample/` | The sample book used in development |
+| `site/` | The product page; `scripts/site.sh` builds the trial version it contains |
+| `.github/workflows/` | Tests, builds for each operating system, and publication of the product page |
 
-入力が止まってから2秒後に自動保存する。⌘S ですぐに保存できる。別のアプリが同じ原稿を変更していた場合は、上書きせずに知らせる。
-
-## 履歴
-
-- **コミット**は、通常の Git のコミット。ほかのツールで作ったコミットも同じ一覧に並ぶ。選択した章と、図、文献、表記ルール、`_quarto.yml` を含め、`git add` 済みのほかの変更には触れない。GitHub などへプッシュするのは、「履歴」の下部でリモートを設定して「同期」を押したときだけ。
-- **同期**では、先にリモートの変更を取得し、その後にプッシュする。編集中の章に関わる変更は取得せず、先にコミットするよう知らせる。同じ箇所が競合したら、比較して選択する。原稿に `<<<<<<<` の印は書き込まない。
-- **自動スナップショット**は、編集中に自動で残るもの。`refs/fude/auto` に置くので、`git log`、`git status`、ブランチには現れない。設定で無効にできる。
-
-## AI と textlint
-
-- 校正、翻訳、パラグラフ設計表で使う AI は、設定（⌘,）で選ぶ。Mac では、手元のコマンド（Claude Code、Codex、Antigravity）を、いまの契約のまま使える。Claude、OpenAI、Google の API は、どの端末でも使える。API キーは端末のキーチェーンに保存し、本のフォルダには書かない。
-- 参照の問題は、保存や操作を待たずに自動で調べる。外部のコマンドは使わないので、iPad や iPhone でも動く。
-- 「textlint を実行」は、本のフォルダの `.textlintrc.json` に従って `textlint` を実行する。
-
-## 外部に送信されるもの
-
-- 文献の検索では、入力した題名か番号だけを Crossref（arXiv の番号は DataCite）に送る。
-- AI の校正と翻訳では、選択した範囲の本文と、前後の理解に要る部分を、設定で選んだ AI の会社に送る。頼んだときだけ送る。
-- リモートを設定した本では、「同期」を押したときに Git の送信先へプッシュする。
-
-## 保存されるファイル
-
-| 場所 | 内容 | Git |
-|---|---|---|
-| `.fude/<原稿の場所>.json` | メモ、根拠、指摘、トピックセンテンス、訳と原文の対応と、リンク先の段落を探す手がかり | 含める |
-| `en/` など | 言語版。元の本と同じ章立ての、自分の `_quarto.yml` を持つ本 | 含める |
-| `.fude/<言語>/glossary.json` | 訳語集 | 含める |
-| `_filters/fude-index.*` | 索引を組むためのフィルター。索引のページを追加したときに置く | 含める |
-| `.fude/logic.json` | 前提と帰結の論理関係 | 含める |
-| `.fude/reading.json` | 読み上げの辞書（自分で書く）。`{ "Paxos": "パクソス" }` | 含める |
-| `cover/` | 表紙。`cover.svg` が元データで、ほかのファイルは「本の表紙に設定」したときと、その後に保存するたびに作成する。`cover.css` と `cover.yml` は、手で編集したら上書きしない | 含める |
-| `sources/` | 根拠の PDF や画像 | 含めない（fude がフォルダを作るとき `.gitignore` も置く） |
-| `.fude/backup/` | 執筆メモを移動するときの元の原稿と、iCloud で選ばなかったバージョン | 含めない（`.fude/.gitignore`） |
-| `.fude/history/` | iCloud Drive の本で、デバイス間のコミットの受け渡しに使うファイル。中身は Git の bundle | 含めない（同上） |
-
-原稿には、メモや根拠のための印を書き加えない。`_quarto.yml` を変更するのは、本の表紙を設定または解除したとき（`metadata-files` の1行。変更前に、差分を表示する）と、章や巻末のページを追加または移動したとき（その行だけ）、文献ファイルのない本に初めて文献を追加したとき（`bibliography` の1行）。段落を書き換えても、リンクは維持される。リンク先が見つからなくなったものは「リンク先の文が見つからないメモと根拠」として残る。
-
-## 製品ページ
-
-`site/index.html` が製品ページ。日本語と英語が1つのファイルに入っていて、末尾の `#ja` と `#en` で切り替わる。中の試用版（`site/demo/`）は、アプリを変更したら `scripts/site.sh` で作り直す。試用版で開く本は `site/book.js` と `site/book-en.js`。英語の本の元の原稿は `site/book-en/`。
-
-## テスト
-
-```bash
-npm run check                               # 下のすべてと、実際の Mac アプリでの通し（npm run dev を動かしておく。3分ほど）
-npm test                                    # 読み書き、結びつき、校正、読み上げなど（pandoc が要る）
-npm run e2e                                 # 画面の動作（npm run dev が動いていれば、それを使う）
-cd src-tauri && cargo test                  # ファイル、git、iCloud での受け渡し、外部コマンド
-```
-
-でたらめな順で操作や同期を重ねる試験がある。保存、読み取り、同期に手を入れたら、数を増やして回す。
-
-```bash
-CHAOS=1,2,3,4,5 npx playwright test e2e/chaos.spec.ts      # 画面の操作（番号は乱数の種）
-SLOW=6 npx playwright test --workers 4                     # 6分の1の速さで画面のテスト（時間差の不具合を探す）
-SEED=101 npx vitest run tests/reopen.test.ts               # 隣り合う要素の組み合わせを、別の種で
-FUDE_ROUNDS=20 cargo test --manifest-path src-tauri/Cargo.toml --lib any_order   # 2台での同期
-sh scripts/selftest.sh                                     # 実際の Mac アプリで通し（dist を付けると配布版と同じ組み方）
-```
-
-設計の考え方は [DESIGN.md](DESIGN.md)。
+[DESIGN.md](DESIGN.md) explains the reasons behind the design.

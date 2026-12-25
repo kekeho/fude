@@ -262,7 +262,7 @@ export function Field({ label, value, placeholder, close }: { label: string; val
           // ⌘S は、欄の中身を付けてから、そのまま保存へ渡す。
           if (e.key === 's' && (e.metaKey || e.ctrlKey)) return finish(text)
           if (e.key === 'Escape') finish(null)
-          else if (e.key === 'Enter' && e.metaKey) finish(text)
+          else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) finish(text)
           else return
           e.preventDefault()
           e.stopPropagation()

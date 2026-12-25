@@ -9,6 +9,11 @@ const cmd =
   (e) =>
     (e.metaKey || (!ctrl && e.ctrlKey)) && e.shiftKey === shift && e.altKey === alt && (!ctrl || e.ctrlKey) && e.key.toLowerCase() === key
 
+const alted =
+  (code: string): Match =>
+  (e) =>
+    (e.metaKey || e.ctrlKey) && e.altKey && !e.shiftKey && e.code === code
+
 const KEYS: [string, Match][] = [
   ['undo', cmd('z')],
   ['redo', cmd('z', { shift: true })],
@@ -23,26 +28,26 @@ const KEYS: [string, Match][] = [
   ['find', cmd('f')],
   ['find-all', cmd('f', { shift: true })],
   // ⌥ を押すと、ƒ のような別の文字が届く。
-  ['replace', (e) => e.metaKey && e.altKey && !e.shiftKey && e.code === 'KeyF'],
+  ['replace', alted('KeyF')],
   ['find-next', cmd('g')],
   ['find-back', cmd('g', { shift: true })],
-  ['export', (e) => e.metaKey && e.altKey && !e.shiftKey && e.code === 'KeyE'],
+  ['export', alted('KeyE')],
   ['zen', cmd('.')],
   ['sources', cmd('1')],
   ['logic', cmd('2')],
-  ['design', (e) => e.metaKey && e.altKey && !e.shiftKey && e.code === 'KeyP'],
+  ['design', alted('KeyP')],
   ['review', cmd('3')],
   ['history', cmd('4')],
   ['beside', cmd('5')],
-  ['twin', (e) => e.metaKey && e.altKey && !e.shiftKey && e.code === 'KeyT'],
-  ['tate', (e) => e.metaKey && e.altKey && !e.shiftKey && e.code === 'Digit5'],
+  ['twin', alted('KeyT')],
+  ['tate', alted('Digit5')],
   ['back', cmd('[')],
   ['forward', cmd(']')],
   ['next-blank', cmd('j')],
   ['note', cmd('m', { shift: true })],
   ['evidence', cmd('e', { shift: true })],
   ['past', cmd('h', { shift: true })],
-  ['reasons', (e) => e.metaKey && e.altKey && !e.shiftKey && e.code === 'KeyR'],
+  ['reasons', alted('KeyR')],
   ['link', cmd('l', { shift: true })],
   ['read', cmd('r', { shift: true })],
   ['record', cmd('s', { shift: true })],

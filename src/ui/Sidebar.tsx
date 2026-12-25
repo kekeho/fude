@@ -16,7 +16,7 @@ import { Icon, type IconName } from './icons'
 import { HEIGHTS, isHit, progressOf, sectionAt, treeRows, type ChapterInfo, type Depth, type Only, type Row } from './tree'
 import { TOUCH } from '../platform/screen'
 import { totalOf } from '../progress'
-import { getLang, t } from '../i18n'
+import { getLang, t, keys } from '../i18n'
 
 const DEPTHS: { id: Depth; name: string }[] = [
   { id: 'auto', name: '現在の章だけ展開' },
@@ -246,8 +246,8 @@ export function Sidebar({ head, foot, finding, done, over, openCover, note, besi
           <hr />
           {item('plus', t('後ろに章を追加…'), () => setAdding(path))}
           <hr />
-          {item('up', t('上へ移動'), () => shift(row, -1), '⌥↑', fixed)}
-          {item('dn', t('下へ移動'), () => shift(row, 1), '⌥↓', fixed)}
+          {item('up', t('上へ移動'), () => shift(row, -1), keys('⌥↑'), fixed)}
+          {item('dn', t('下へ移動'), () => shift(row, 1), keys('⌥↓'), fixed)}
           <hr />
           {item('x', t('目次から外す'), () => void arrange((q) => removeChapter(q, own(path)), t('「{title}」を目次から外しました。原稿のファイルは残っています', { title })), '', fixed)}
         </>
@@ -257,12 +257,12 @@ export function Sidebar({ head, foot, finding, done, over, openCover, note, besi
     const { bid } = row.item
     return (
       <>
-        {item('up', t('上へ移動'), () => shift(row, -1), '⌥↑')}
-        {item('dn', t('下へ移動'), () => shift(row, 1), '⌥↓')}
+        {item('up', t('上へ移動'), () => shift(row, -1), keys('⌥↑'))}
+        {item('dn', t('下へ移動'), () => shift(row, 1), keys('⌥↓'))}
         {row.kind === 'section' && (
           <>
             <hr />
-            {item('left', t('見出しのレベルを上げる'), () => run(shiftLevel(state, bid, -1)), '⇧Tab')}
+            {item('left', t('見出しのレベルを上げる'), () => run(shiftLevel(state, bid, -1)), keys('⇧Tab'))}
             {item('toright', t('見出しのレベルを下げる'), () => run(shiftLevel(state, bid, 1)), 'Tab')}
             {project.shelf.length > 1 && item('back', t('別の章へ移動…'), () => setMoving({ path: row.path, bid }))}
             {isListed(quarto, own(row.path)) && !!sliceAt(project.chapter(row.path).doc, bid) && item('plus', t('ここから新しい章にする…'), () => setMoving({ path: row.path, bid, split: true }))}
@@ -320,7 +320,7 @@ export function Sidebar({ head, foot, finding, done, over, openCover, note, besi
           </>
         ) : (
           <>
-            {!TOUCH && <span className="count">⌘P</span>}
+            {!TOUCH && <span className="count">{keys('⌘P')}</span>}
             <div ref={depth}>
               <button type="button" className={`icon is-small${menu ? ' is-on' : ''}`} aria-label={t('表示する階層')} title={t('表示する階層')} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
                 <Icon name="depth" />
@@ -435,7 +435,7 @@ export function Sidebar({ head, foot, finding, done, over, openCover, note, besi
         <button type="button" className="search-text" onClick={() => (searchText(query.trim()), setQuery(''), done())}>
           <Icon name="search" />
           <span>{t('「{x}」を本文から検索', { x: query.trim() })}</span>
-          {!TOUCH && <span className="count">⇧⌘F</span>}
+          {!TOUCH && <span className="count">{keys('⇧⌘F')}</span>}
         </button>
       )}
       {asked && (
