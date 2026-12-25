@@ -206,7 +206,7 @@ On a Mac without the developer tools, every call to `/usr/bin/git` opens a dialo
 
 - A new book is an ordinary Quarto project. Books in Japanese use LuaLaTeX with jlreq, and books in English use scrbook.
 - Babel's `bidi=basic`, which Quarto loads, shifts Japanese punctuation. `ja-pdf.lua` removes the language setting for PDF output only.
-- In vertical text, one- and two-digit numbers are set upright. `ja-story.lua` and `upright` in `ChapterPane.tsx` implement the same rule and must be changed together.
+- In vertical text, short runs next to Japanese are set upright: one- and two-digit numbers, decimals like 8.6, `!?`, and single letters, including one-letter formulas such as $\rho$. This follows [JLReq](https://www.w3.org/TR/jlreq/), which sets single letters and two-digit numbers upright and turns words and long formulas sideways. JLReq does not cover decimals, so 8.6 is fude's own choice. `ja-story.lua` and `upright` in `src/tate.ts` implement the same rule and must be changed together.
 - Pandoc has no standard notation for ruby and emphasis dots. fude writes `[漢字]{ruby="かんじ"}` and `[文]{.kenten}`, which remain readable without a filter. On first use it adds `fude-ruby.lua` to the book, so that `quarto render` also produces ruby without fude.
 
 ### References and index (`src/qmd/backmatter.ts`)
