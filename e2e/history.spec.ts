@@ -349,3 +349,29 @@ test('段落に残した理由を、四つの問いでまとめて見る', async
   await expect(dialog).toBeHidden()
   await expect(app.pane('履歴')).toContainText('過去の表現が1件あります')
 })
+
+for (const width of [1440, 402])
+  test.describe(`幅 ${width}`, () => {
+    test.use({ viewport: { width, height: 874 } })
+    test('最初のコミットの前は、比べ終わってもボタンが動かない', async ({ app, page }) => {
+      await expect(app.manuscript).toBeVisible()
+      // 章を比べる前の 20ms の間を、こちらで合図するまで延ばす。
+      await page.evaluate(() => {
+        const real = window.setTimeout
+        const held: (() => void)[] = []
+        let free = false
+        window.setTimeout = ((f: () => void, ms?: number, ...rest: unknown[]) => (ms === 20 && !free ? held.push(f) : real(f, ms, ...rest))) as typeof setTimeout
+        window.__next = () => ((free = true), held.forEach((f) => f()))
+      })
+      await page.keyboard.press('Meta+4')
+      const pane = app.pane('履歴')
+      const button = pane.getByRole('button', { name: /最初のコミットを作成/ })
+      await expect(pane.getByText('比較中…')).toBeVisible()
+      await expect(pane).toContainText('図・文献・設定')
+      const before = await button.boundingBox()
+      await page.evaluate(() => window.__next())
+      await expect(pane.getByText('比較中…')).toHaveCount(0)
+      await expect(pane.locator('.change', { hasText: '原稿' }).locator('.count')).toHaveText('3')
+      expect(await button.boundingBox()).toEqual(before)
+    })
+  })
