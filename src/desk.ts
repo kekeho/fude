@@ -1188,8 +1188,7 @@ export class Desk {
     const [a, b] = [project.chapter(from), project.chapter(to)]
     // 消すと、いまの場所の覚え書きも動く。先に写しを取っておく。
     const kept = { a: structuredClone(a.sidecar), b: structuredClone(b.sidecar), logic: project.logic }
-    project.gave(from, to)
-    ids.forEach((id) => project.shifted.add(id))
+    project.gave(from, to, ids)
     // ⌘Z で片方の章だけが戻ると、節がどちらからも消える。章ごとの取り消しには入れない。
     const done = this.amend([from], (state) => state.tr.delete(range.from, range.to).setMeta('addToHistory', false))
     // 結び付きは、文を入れる前に渡す。入れたときに、新しい場所を覚え直せる。
@@ -1214,7 +1213,7 @@ export class Desk {
       this.syncPins()
       const now = { a: a.sidecar, b: b.sidecar }
       this.unamend(done)
-      project.gave(to, from)
+      project.gave(to, from, ids)
       // 移してから書いたメモなどは残し、前からあるものは、元の章の元の場所に戻す。
       const back = <K extends 'notes' | 'evidence' | 'findings'>(key: K, side: 'a' | 'b') => {
         type Item = { id: string; block: string; quote: Place['quote'] }
@@ -1451,6 +1450,16 @@ export class Desk {
     this.focus()
   }
 
+  /** ラベル `label` の付いた段落。 */
+  private labelled(label: string, paths: string[]): string | undefined {
+    for (const p of paths) for (const [bid, l] of labelsIn(this.project.chapter(p).doc)) if (l === label) return bid
+  }
+  /** いくつものラベルを、いちどに替える。入れ替えていても、替えたばかりのものをもう一度替えないように、仮の名前を挟む。 */
+  private renameAll(pairs: [from: string, to: string][], paths: string[]): boolean {
+    const quiet = (state: EditorState) => state.tr.setMeta('addToHistory', false)
+    const steps = pairs.some(([, to]) => pairs.some(([from]) => from === to)) ? [...pairs.map(([from], i) => [from, `fude-moving-${i}`]), ...pairs.map(([, to], i) => [`fude-moving-${i}`, to])] : pairs
+    return steps.map(([from, to]) => this.rename(from, to, paths, quiet).length).some((n) => n > 0)
+  }
   /** ラベルや文献のキーを替えたとき、本の中の参照と引用をすべて合わせる。 */
   rename(from: string, to: string, paths = this.project.order, start = (state: EditorState, _path: string) => state.tr): Amended[] {
     const done = this.amend(paths, (state, path) => {
@@ -1465,7 +1474,7 @@ export class Desk {
       })
       return tr
     })
-    if (done.length) this.project.renames.push({ from, to, paths: new Set(done.map((d) => d.path)) })
+    if (done.length) this.project.renames.push({ from, to, paths: new Set(done.map((d) => d.path)), block: this.labelled(to, this.project.editionOf(done[0].path).shelf) })
     return done
   }
 
@@ -1590,42 +1599,49 @@ export class Desk {
     const { project } = this
     const { path } = old
     const known = (key: string, p = path) => project.editionOf(p).labels.has(key) || project.bib.some((b) => b.key === key)
-    let joined = false
     // この章の参照。続けて替えていたら、最後のラベルまでたどる。
-    const now = new Map<string, string>()
-    for (const { from, to } of project.renames.slice(old.renames).filter((r) => r.paths.has(path))) {
-      for (const [first, last] of now) if (last === from) now.set(first, to)
-      if (!now.has(from)) now.set(from, to)
+    const now = new Map<string, { to: string; block: string | undefined }>()
+    for (const { from, to, paths, block } of project.renames.slice(old.renames)) {
+      if (!paths.has(path)) continue
+      for (const [first, last] of now) if (last.to === from) now.set(first, { to, block })
+      if (!now.has(from)) now.set(from, { to, block })
     }
-    for (const [from, to] of now) if (!known(from) && known(to)) joined = this.rename(from, to, [path]).length > 0 || joined
+    const shelf = project.editionOf(path).shelf
+    // 替える前の名前が、別の段落に付いていることもある。替えたときと同じ段落に、いまのラベルが付いているなら合わせる。
+    const ours = [...now].filter(([from, { to, block }]) => from !== to && known(to) && (!known(from) || (block !== undefined && this.labelled(to, shelf) === block)))
+    let joined = this.renameAll(ours.map(([from, { to }]) => [from, to]), [path])
     // この章のラベル。読み直して元に戻ったら、ほかの章の参照も戻す。
-    const [saved, was] = [labelsIn(old.saved), labelsIn(old.doc)]
+    const saved = labelsIn(old.saved)
     const is = new Set(labelsIn(project.chapter(path).doc).values())
-    for (const [bid, label] of was) {
-      const back = saved.get(bid)
-      if (!back || back === label || !is.has(back) || known(label)) continue
-      joined = this.rename(label, back, project.order.filter((p) => p !== path && !known(label, p))).length > 0 || joined
-    }
+    const back = [...labelsIn(old.doc)].flatMap(([bid, label]): [string, string][] => {
+      const was = saved.get(bid)
+      // いまのラベルが、ほかの章の段落にも付いているなら、どちらへの参照か分からない。
+      return was && was !== label && is.has(was) && (!known(label) || is.has(label)) ? [[label, was]] : []
+    })
+    joined = this.renameAll(back, project.order.filter((p) => p !== path && !back.some(([label]) => known(label, p) && project.editionOf(p) !== project.editionOf(path)))) || joined
     return joined
   }
   async reload(path: string) {
     const col = this.columnOf(path)
-    if (col) this.syncPins(col)
     const { project } = this
     const old = project.chapter(path)
     let [mended, twice] = [false, false]
+    let told: string[] = []
+    // メモなどを、ほかの章に渡すことがある。
+    this.syncAll()
     await project.reload(path, (old) => {
       const kept = carried(old, [...project.chapters.values()].filter((c) => c !== old), project.shifted)
-      return { came: kept.came, into: (fresh) => void ({ mended, twice } = kept.into(fresh)) }
+      return { came: kept.came, same: kept.same, into: (fresh) => void ({ mended, twice, told } = kept.into(fresh)) }
     })
     this.states.delete(path)
     if (col) {
       col.editor.view.updateState(this.fresh(path, col.plugins))
       this.resetPins(col)
     }
+    for (const c of this.columns) if (told.includes(c.path)) this.resetPins(c)
     if (this.status.kind === 'conflict') this.status = { kind: 'saved', message: '' }
     mended = this.rejoin(old) || mended
-    if (twice) this.say(t('移した節がほかのアプリで変更されていたため、元の章にも残しました。両方の章を確認してください'), undefined, 20_000)
+    if (twice) this.say(t('移した節が、ほかのアプリで変更されていました。元の章にも残っていないか確認してください'), undefined, 20_000)
     else if (mended) this.say(t('ほかの章と食い違わないように、章をまたぐ変更（節の移動やラベルの変更）は残しました'), undefined, 10_000)
     if (this.project.dirty) this.schedule()
     this.changed()

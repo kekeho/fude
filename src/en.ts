@@ -318,7 +318,7 @@ export const EN: Record<string, Entry> = {
   '{c}章の{n}か所を置換しました': (v) => `Replaced ${count(v.n, 'match', 'matches')} in ${count(v.c, 'chapter', 'chapters')}`,
   '{c}章の{n}か所を置換しました（数式や参照の中の{left}か所は対象外）': (v) => `Replaced ${count(v.n, 'match', 'matches')} in ${count(v.c, 'chapter', 'chapters')} and left ${v.left} inside math or references`,
   置換を取り消しました: 'Undid the replacement',
-  '移した節がほかのアプリで変更されていたため、元の章にも残しました。両方の章を確認してください': 'Another app changed the section you moved, so it was also kept in its original chapter. Check both chapters.',
+  '移した節が、ほかのアプリで変更されていました。元の章にも残っていないか確認してください': 'Another app changed the section you moved. Check whether a copy is still in its original chapter.',
   'ほかの章と食い違わないように、章をまたぐ変更（節の移動やラベルの変更）は残しました': 'Kept your changes that span chapters (moved sections, renamed labels) so the chapters still match',
   '置換を取り消しました（その後に編集した{n}章は変更していません）': (v) => `Undid the replacement (left ${count(v.n, 'chapter', 'chapters')} you edited afterwards)`,
   前へ: 'Previous',
