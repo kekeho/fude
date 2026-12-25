@@ -1045,6 +1045,7 @@ export class Project {
       this.beforeSave(path)
       const { doc } = c
       const renames = this.renames.length
+      const landed = [...this.landing].flatMap(([id, to]) => (to === path ? [id] : []))
       const text = serialize(doc, c.opened.source)
       c.sidecar.anchors = this.anchorsFor(c)
       const meta = c.sidecarDisk !== null || !isEmpty(c.sidecar) ? writeSidecar(this.tidy(c)) : null
@@ -1068,6 +1069,7 @@ export class Project {
       if (meta !== null) c.sidecarDisk = await put(sidecarPath(path), meta, c.sidecarDisk)
       // 書いているあいだにも、編集は進む。書いた中身のほうを、メモまで書けてから覚えておく。
       Object.assign(c, { saved: doc, renames })
+      for (const id of landed) if (this.landing.get(id) === path) this.landing.delete(id)
       if (touched.logic) this.logicDisk = await put(LOGIC_FILE, logic, this.logicDisk)
     } catch (e) {
       c.dirty = true
@@ -1112,12 +1114,14 @@ export class Project {
   private after = new Map<string, Set<string>>()
   /** 章をまたいで移したことのある段落と、最後に移した先。 */
   readonly shifted = new Map<string, string>()
+  /** そのうち、移した先にまだ書いていないもの。 */
+  readonly landing = new Map<string, string>()
   /** 替えたラベルと、そのときに参照を書き換えた章。古い順。 */
   readonly renames: { from: string; to: string; paths: ReadonlySet<string>; /** 替えたあとで `to` の付いていた段落。 */ block: string | undefined }[] = []
   gave(from: string, to: string, ids: ReadonlySet<string> = new Set()) {
     this.after.get(to)?.delete(from)
     this.after.set(from, (this.after.get(from) ?? new Set<string>()).add(to))
-    ids.forEach((id) => this.shifted.set(id, to))
+    for (const id of ids) (this.shifted.set(id, to), this.landing.set(id, to))
   }
 
   /** 本の中身にあたるファイル。原稿と、それに結んだメモなど。 */
