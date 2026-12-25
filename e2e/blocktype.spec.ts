@@ -57,7 +57,7 @@ test('矢印と Enter で選び、Esc でやめる', async ({ app, page }) => {
 test('ラベルの接頭辞が替わり、別の章の参照も合う。⌘Z で両方の章が戻る', async ({ app, page }) => {
   const [time, consensus] = [(await app.read(TIME))!, (await app.read(CONSENSUS))!]
   await openAt(page, 'def-hb')
-  await pick(page, '補足')
+  await pick(page, 'ノート')
   await expect(page.getByText('def-hb への参照を nte-hb に変更しました')).toBeVisible()
   await app.save()
   const swap = (s: string) => s.replace('{#def-hb', '{#nte-hb .callout-note').replaceAll('@def-hb', '@nte-hb')
@@ -203,11 +203,11 @@ test('OS の「取り消す」でも、別の章の参照がまとめて戻る',
 
 test('Tab で移った種類が、Enter で選ばれる', async ({ app, page }) => {
   await openAt(page, 'thm-lamport')
-  await types(page).getByRole('menuitemradio', { name: '補足', exact: true }).focus()
-  await expect(types(page).locator('.is-on')).toHaveText('補足')
+  await types(page).getByRole('menuitemradio', { name: 'ノート', exact: true }).focus()
+  await expect(types(page).locator('.is-on')).toHaveText('ノート')
   await page.keyboard.press('Tab')
   await page.keyboard.press('ArrowDown')
-  await expect(types(page).getByRole('menuitemradio', { name: '注意', exact: true })).toBeFocused()
+  await expect(types(page).getByRole('menuitemradio', { name: '警告', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
   await expect(page.getByText('def-lamport')).toBeAttached()
@@ -336,3 +336,21 @@ for (const [name, viewport] of [['iPhone', { width: 375, height: 812 }], ['iPad'
       expect(await app.read(TIME)).toBe(before)
     })
   })
+
+test('`/` の一覧は、前の版での名前でも見つかる', async ({ app, page }) => {
+  await app.caretAfter('逆は成り立たない．')
+  await page.keyboard.press('End')
+  await page.evaluate(() => {
+    const { view, state } = window.__desk!
+    const at = state.selection.$from.after()
+    view.dispatch(state.tr.insert(at, state.schema.node('paragraph')))
+    window.__desk!.editor.commands.setTextSelection(at + 1)
+  })
+  const list = page.getByRole('listbox', { name: '挿入' })
+  await page.keyboard.type('/')
+  for (const [old, name] of [['演習', '練習'], ['補足', 'ノート'], ['注意', '警告']]) {
+    await page.keyboard.insertText(old)
+    await expect(list.getByRole('option')).toHaveText([name])
+    for (const _ of old) await page.keyboard.press('Backspace')
+  }
+})

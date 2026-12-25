@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { blockTypes } from '../src/editor/extensions'
+import { blockTypes, INSERTS } from '../src/editor/extensions'
+import { inBook, withBookLang } from '../src/i18n'
 import { blockType, divLabel, refKind, retarget, retype, typeName } from '../src/qmd/attrs'
 import { renameKey } from '../src/qmd/markdown'
 
@@ -41,9 +42,9 @@ it('種類を替えられる囲みだけを見分ける', () => {
   for (const { key, name } of blockTypes('cnj')) expect([blockType(retype('', key)), typeName(key)]).toEqual([key, name])
 })
 
-it('補足などのラベルも、参照できるものとして読む', () => {
+it('ノートなどのラベルも、参照できるものとして読む', () => {
   expect(divLabel('{#tip-a .callout-tip title="試す"}')).toEqual({ kind: 'callout', name: '試す', id: 'tip-a' })
-  expect(refKind('nte-a')).toBe('補足')
+  expect(refKind('nte-a')).toBe('ノート')
 })
 
 it('引用符の中に波括弧があっても、種類が分かる', () => {
@@ -58,6 +59,38 @@ it('ラベルを替えるとき、波括弧で書いた参照も、全体が同�
   expect(renameKey('[@{thm-a}; @thm-a, 3; -@thm-a-b]', 'thm-a', 'lem-a')).toBe('[@{lem-a}; @lem-a, 3; -@thm-a-b]')
   expect(renameKey('[@{thm-a.}]', 'thm-a', 'lem-a')).toBe('[@{thm-a.}]')
   expect(renameKey('[@{thm-a.}]', 'thm-a.', 'lem-a')).toBe('[@{lem-a}]')
+})
+
+// quarto-cli の `src/resources/language/_language-ja.yml` と `_language.yml` にある、`callout-*-title`、`crossref-*-title`、`environment-*-title`。
+const PRINTED: [raw: string, ref: string | null, ja: string, en: string][] = [
+  ['{.callout-note}', 'nte-a', 'ノート', 'Note'],
+  ['{.callout-tip}', 'tip-a', 'ヒント', 'Tip'],
+  ['{.callout-warning}', 'wrn-a', '警告', 'Warning'],
+  ['{.callout-important}', 'imp-a', '重要', 'Important'],
+  ['{.callout-caution}', 'cau-a', '注意', 'Caution'],
+  ['{#thm-a}', 'thm-a', '定理', 'Theorem'],
+  ['{#lem-a}', 'lem-a', '補題', 'Lemma'],
+  ['{#cor-a}', 'cor-a', '系', 'Corollary'],
+  ['{#prp-a}', 'prp-a', '命題', 'Proposition'],
+  ['{#cnj-a}', 'cnj-a', '予想', 'Conjecture'],
+  ['{#def-a}', 'def-a', '定義', 'Definition'],
+  ['{#exm-a}', 'exm-a', '例', 'Example'],
+  ['{#exr-a}', 'exr-a', '練習', 'Exercise'],
+  ['{.proof}', null, '証明', 'Proof'],
+  ['{.remark}', null, '注釈', 'Remark'],
+  ['{#rem-a}', 'rem-a', '注釈', 'Remark'],
+  ['{.solution}', null, '解答', 'Solution'],
+  ['{#sol-a}', 'sol-a', '解答', 'Solution'],
+]
+it.each(PRINTED)('%s は、Quarto が本に印刷するのと同じ名前で呼ぶ', (raw, ref, ja, en) => {
+  for (const [lang, name] of [['ja', ja], ['en', en]] as const)
+    withBookLang(lang, () => {
+      expect(divLabel(raw).name).toBe(name)
+      if (ref) expect(refKind(ref)).toBe(name)
+    })
+  // `/` の一覧と、種類の一覧。
+  const key = blockType(raw)!
+  for (const { name } of [...INSERTS, ...blockTypes(key)].filter((x) => x.key === key)) expect([inBook(name, {}, 'ja'), inBook(name, {}, 'en')]).toEqual([ja, en])
 })
 
 it('参照先の属性だけを替え、ほかの属性の値の中の同じ文字には触らない', () => {

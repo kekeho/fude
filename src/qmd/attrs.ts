@@ -33,7 +33,7 @@ export function parseAttrs(raw: string): Attrs {
   return out
 }
 
-/** 相互参照の種類。接頭辞は Quarto の決まり。使うときに、本の言語に直す。 */
+/** 相互参照の種類。接頭辞は Quarto の決まり。使うときに、本の言語に直す。囲みの名前は、Quarto が本に印刷するものに合わせる。 */
 export const REF_KINDS: Record<string, string> = {
   thm: '定理',
   lem: '補題',
@@ -42,20 +42,20 @@ export const REF_KINDS: Record<string, string> = {
   cnj: '予想',
   def: '定義',
   exm: '例',
-  exr: '演習',
+  exr: '練習',
   sol: '解答',
-  rem: '注意|所見',
+  rem: '注釈|所見',
   alg: 'アルゴリズム',
   fig: '図',
   tbl: '表',
   eq: '式',
   sec: '節',
   lst: 'コード|番号付き',
-  nte: '補足',
+  nte: 'ノート',
   tip: 'ヒント',
-  wrn: '注意',
+  wrn: '警告',
   imp: '重要',
-  cau: '警告',
+  cau: '注意',
 }
 
 /** 定理のように、ラベルの接頭辞だけで種類が決まる囲み。 */
@@ -80,13 +80,13 @@ const DIV_CLASSES: Record<string, string> = {
   memo: '構想メモ',
   todo: '未決事項',
   proof: '証明',
-  remark: '注意|所見',
+  remark: '注釈|所見',
   solution: '解答',
-  'callout-note': '補足',
+  'callout-note': 'ノート',
   'callout-tip': 'ヒント',
-  'callout-warning': '注意',
+  'callout-warning': '警告',
   'callout-important': '重要',
-  'callout-caution': '警告',
+  'callout-caution': '注意',
 }
 
 export const refKind = (key: string): string | null => {
@@ -148,7 +148,7 @@ export function retype(raw: string, key: string, taken: (label: string) => boole
   else if (name !== null) label = `${CLASSED[key] ?? key}-${name}`
   if (label && label !== id && !label.endsWith('-')) for (let n = 2, base = label; taken(label); n++) label = `${base}-${n}`
 
-  // 題は、補足などでは title、定理や証明では name に書く。
+  // 題は、ノートなどでは title、定理や証明では name に書く。
   const [from, to] = key.startsWith('callout-') ? ['name', 'title'] : ['title', 'name']
   const rest = (body.match(/[\w:-]+=(?:"[^"]*"|'[^']*'|\S+)|\S+/g) ?? [])
     .filter((x) => x !== `#${id}` && !(x.startsWith('.') && x.slice(1) in CLASSED))
