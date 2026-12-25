@@ -55,8 +55,8 @@ export function follow(block: Span, view: Span, line: () => Span | null): number
   const edge = 24
   const room = view.right - view.left - 2 * edge
   // 長い段落の端に合わせると、送るたびに、頭と終わりを行き来する。
-  const show = block.right - block.left <= room ? block : line()
-  if (!show) return 0
+  // 題のない図のように字がなければ、段落の頭を見せる。
+  const show = block.right - block.left <= room ? block : (line() ?? { left: block.right - 2 * edge, right: block.right })
   // 続きが見えるように、端から少し離して止める。
   const gap = edge + Math.min((view.right - view.left) / 3, Math.max(0, room - (show.right - show.left)))
   if (show.left < view.left + edge) return show.left - view.left - gap
@@ -66,7 +66,7 @@ export function follow(block: Span, view: Span, line: () => Span | null): number
 /** 縦書きに描いた段落 `el` の中で、`node` の頭から `offset` までの続きがある行。そこまでを同じように描き、その字数で探す。 */
 function lineAt(el: Element, node: Node, offset: number): Span | null {
   const head = document.createElement('template')
-  head.innerHTML = upright(nodeHtml(node.cut(0, Math.max(0, Math.min(offset, node.content.size)))))
+  head.innerHTML = nodeHtml(node.cut(0, Math.max(0, Math.min(offset, node.content.size))))
   let left = head.content.textContent!.length
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
   let last: DOMRect | null = null
@@ -113,7 +113,8 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
   const { selection } = desk.state
   const now = path === desk.path ? blockAt(desk.state.doc, selection.from) : null
   const here = now?.node.attrs.bid
-  const at = now ? selection.from : -1
+  // 打っているあいだは測らない。縦書きの画面が合ってから、書いている所へ送る。
+  const at = useRested(now ? selection.from : -1, path, vertical ? REST : 0)
   useEffect(() => {
     const [el, view] = [here && box.current?.querySelector(`[data-block="${here}"]`), box.current]
     if (!el || !view || !vertical) return
