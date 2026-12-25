@@ -42,6 +42,18 @@ export function moved(content: Fragment, from: string, to: string, top = false):
 }
 
 /** まとまりの中の、段落IDのすべて。 */
+/** ID を除いて比べた、段落の中身。 */
+const bare = (node: Node) => JSON.stringify(node.toJSON(), (key, value) => (key === 'bid' ? undefined : value))
+/** `doc` の中で、`content` と同じ段落が続いている所。なければ null。 */
+export function findRun(doc: Node, content: Fragment): { from: number; to: number } | null {
+  const want = Array.from({ length: content.childCount }, (_, i) => bare(content.child(i)))
+  const have = doc.children.map(bare)
+  const at = want.length ? have.findIndex((_, i) => want.every((x, k) => have[i + k] === x)) : -1
+  if (at < 0) return null
+  let from = 0
+  for (let i = 0; i < at; i++) from += doc.child(i).nodeSize
+  return { from, to: from + content.size }
+}
 export function bidsOf(content: Fragment): Set<string> {
   const ids = new Set<string>()
   content.descendants((n) => void (n.attrs.bid && ids.add(n.attrs.bid as string)))

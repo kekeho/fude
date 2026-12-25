@@ -413,15 +413,19 @@ export class Project {
     })
   }
 
-  /** ディスクの中身を読み直す。メモなどは、いまの段落から付け直す。 */
-  async reload(path: string): Promise<Chapter> {
+  /**
+   * ディスクの中身を読み直す。メモなどは、いまの段落から付け直す。
+   * `gone` の段落は、ディスクにはまだないので、付け直す先を探さない。`mend` は、読み直した章を、ほかから見える前に直す。
+   */
+  async reload(path: string, gone: ReadonlySet<string> = new Set(), mend: (fresh: Chapter, old: Chapter) => void = () => {}): Promise<Chapter> {
     const old = this.chapters.get(path)!
     this.settlePairs(path)
     const [text, meta] = await Promise.all([this.backend.readText(path), this.backend.readText(sidecarPath(path))])
     const replaced = meta !== null && meta !== old.sidecarDisk
-    const sidecar = replaced ? readSidecar(meta) : { ...old.sidecar, anchors: this.anchorsFor(old) }
+    const sidecar = replaced ? readSidecar(meta) : { ...old.sidecar, anchors: Object.fromEntries(Object.entries(this.anchorsFor(old)).filter(([bid]) => !gone.has(bid))) }
     const fresh = this.build(path, text ?? '', replaced ? meta : old.sidecarDisk, sidecar)
     fresh.dirty = old.dirty && !replaced // まだ書いていないメモがあれば、次の保存で書く
+    mend(fresh, old)
     this.chapters.set(path, fresh)
     this.reindex()
     this.changed()

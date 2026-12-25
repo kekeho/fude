@@ -138,6 +138,8 @@ Desktop versions use the `git` command to communicate, so that the user's own au
 
 Moving a section to another chapter (`src/transplant.ts`) keeps its paragraph IDs. Notes, evidence, and findings move to the other chapter's metadata, and logic links are updated to the new file. The move isn't part of either chapter's undo history, because undoing only one side would delete the section from both. Undoing immediately after a move restores both chapters.
 
+A change that spans chapters can meet a conflict: another app changed one of the files before fude saved it, and the author chooses to discard their edits and reload. fude then repeats its part of the change in the reloaded chapter (`Desk.reload`). A moved section goes back to the end of its new chapter, or is removed from the old one, unless the other app edited that section. References follow whichever label is still defined.
+
 ## Editions in other languages (`src/editions/`)
 
 - An edition is a folder such as `en/` inside the book, with its own `_quarto.yml` and the same chapter paths. It is a complete Quarto book.
