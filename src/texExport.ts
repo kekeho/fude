@@ -10,6 +10,7 @@ import { readFrontmatter } from './qmd/frontmatter'
 import { parseCite } from './qmd/markdown'
 import { resolvePath } from './qmd/paths'
 import { readTable } from './qmd/table'
+import { remember } from './settings'
 
 export interface TexFigure {
   /** プロジェクト内での元の図のパス */
@@ -436,6 +437,8 @@ export async function writeTexBundle(project: Project, edition: Edition): Promis
   const dir = edition.folder ? `_tex/${edition.folder}` : '_tex'
 
   await writeOverwrite(project, `${dir}/body.tex`, bundle.body)
+  // #55: 共著者から戻ってきた TeX の差分を取るため、書き出した時点の本文を端末内に控えておく。
+  remember<string>(`texBase:${project.info.path}:${edition.folder}`, '').set(bundle.body)
   if (bundle.abstract) await writeOverwrite(project, `${dir}/abstract.tex`, bundle.abstract)
 
   for (const bib of bundle.bibs) {

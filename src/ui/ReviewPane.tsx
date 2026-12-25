@@ -7,6 +7,10 @@ import { qmdInlineHtml } from '../editor/render'
 import { ASPECTS, lintFindings, review, units, type Aspect, type Scope } from '../review/review'
 import { checkAcronyms } from '../review/acronyms'
 import { checkRetractions, type RetractionNotice } from '../review/retractions'
+import { captureBaseline, emptyRebuttal, splitReviewText, writeDiffHtml, writeResponseLetter, type PeerComment, type RebuttalState } from '../review/rebuttal'
+import { importTexEdits } from '../review/texImport'
+import { newId } from '../editor/ids'
+import { remember } from '../settings'
 import { outlineOf, partTitle } from '../book'
 import { fileName } from '../evidence/name'
 import { citedIn, type Problem } from '../review/refs'
@@ -187,6 +191,8 @@ export function ReviewPane({ range, setRange, problems, variants, addTerm }: { r
         <Problems name={t('参照と数式の問題 {n}件', { n: problems.filter((p) => !p.minor).length })} list={problems.filter((p) => !p.minor)} />
         <AcronymIssues />
         <RetractionCheck />
+        <RebuttalSection />
+        <TexImportSection />
         <Stale />
         <MissingSources />
         {!project.front && <TermGroups variants={variants} add={addTerm} />}
@@ -324,6 +330,185 @@ function RetractionCheck() {
           </div>
         </article>
       ))}
+    </section>
+  )
+}
+
+/** 査読コメントの紐付け・回答書・色付き差分（#54）。査読文は端末内だけに保存し、Git や AI には送らない。 */
+function RebuttalSection() {
+  const desk = useDesk()
+  const { project, path, state } = desk
+  const [open, setOpen] = useState(false)
+  const [paste, setPaste] = useState('')
+  const [rebuttal, setRebuttal] = useStored<RebuttalState>(`rebuttal:${project.info.path}`, emptyRebuttal())
+  const remaining = rebuttal.comments.filter((c) => !c.done).length
+  const total = rebuttal.comments.length
+  const label = total ? t('査読コメント（残り {left}/{total}件）', { left: remaining, total }) : t('査読コメント')
+
+  const currentBlock = () => {
+    const $pos = state.selection.$from
+    for (let d = $pos.depth; d >= 1; d--) {
+      const bid = $pos.node(d).attrs.bid
+      if (bid) return String(bid)
+    }
+    return null
+  }
+
+  const addComments = () => {
+    const parsed = splitReviewText(paste)
+    if (!parsed.length) return
+    const fresh: PeerComment[] = parsed.map((p) => ({ id: newId(), reviewer: p.reviewer, body: p.body, reply: '', target: null, done: false }))
+    const baseline = Object.keys(rebuttal.baseline).length ? rebuttal.baseline : captureBaseline(project)
+    const baselineAt = rebuttal.baselineAt ?? new Date().toISOString()
+    setRebuttal({ baseline, baselineAt, comments: [...rebuttal.comments, ...fresh] })
+    setPaste('')
+  }
+
+  const patchComment = (id: string, patch: Partial<PeerComment>) =>
+    setRebuttal({ ...rebuttal, comments: rebuttal.comments.map((c) => (c.id === id ? { ...c, ...patch } : c)) })
+  const removeComment = (id: string) => setRebuttal({ ...rebuttal, comments: rebuttal.comments.filter((c) => c.id !== id) })
+  const takeBaseline = () => {
+    setRebuttal({ ...rebuttal, baseline: captureBaseline(project), baselineAt: new Date().toISOString() })
+    desk.say(t('現在の原稿を査読前の基準版として記録しました'))
+  }
+  const exportLetter = async () => {
+    try {
+      const out = await writeResponseLetter(project, rebuttal)
+      desk.say(t('{path} に書き出しました', { path: out }), { name: t('Finder で表示'), run: () => void project.backend.exporter.open(out, true).catch((e) => desk.say(String(e))) }, 15_000)
+    } catch (e) {
+      desk.say(e instanceof Error ? e.message : String(e))
+    }
+  }
+  const exportDiff = async () => {
+    try {
+      const out = await writeDiffHtml(project, rebuttal)
+      desk.say(t('{path} に書き出しました', { path: out }), { name: t('Finder で表示'), run: () => void project.backend.exporter.open(out, true).catch((e) => desk.say(String(e))) }, 15_000)
+    } catch (e) {
+      desk.say(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  return (
+    <section aria-label={label}>
+      <div className="group">
+        <button type="button" className="fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'down' : 'right'} />
+          {label}
+        </button>
+      </div>
+      {open && (
+        <div style={{ display: 'grid', gap: 8, padding: '4px 10px 8px' }}>
+          <p className="quiet" style={{ margin: 0 }}>
+            {t('査読文は端末内だけに保存され、Git や AI には送られません。')}
+          </p>
+          <textarea rows={3} value={paste} placeholder={t('査読コメントを貼り付け（Reviewer 1 / 番号 / 箇条書きで自動分割）')} onChange={(e) => setPaste(e.target.value)} />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            <button type="button" className="btn is-small is-main" disabled={!paste.trim()} onClick={addComments}>
+              {t('コメントを取り込む')}
+            </button>
+            <button type="button" className="btn is-small" onClick={takeBaseline}>
+              {t('いまの原稿を基準版にする')}
+            </button>
+            {total > 0 && (
+              <>
+                <button type="button" className="btn is-small" onClick={() => void exportLetter()}>
+                  {t('回答書を書き出す')}
+                </button>
+                <button type="button" className="btn is-small" onClick={() => void exportDiff()}>
+                  {t('色付き差分を書き出す')}
+                </button>
+              </>
+            )}
+          </div>
+          {rebuttal.comments.map((c) => (
+            <article key={c.id} className="finding">
+              <header>
+                <span className="category">{c.reviewer || t('コメント')}</span>
+                <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <input type="checkbox" checked={c.done} onChange={(e) => patchComment(c.id, { done: e.target.checked })} />
+                  {t('対応済み')}
+                </label>
+              </header>
+              <p>{c.body}</p>
+              <textarea rows={2} value={c.reply} placeholder={t('回答の下書きを入力')} onChange={(e) => patchComment(c.id, { reply: e.target.value })} />
+              <div className="replies">
+                {c.target ? (
+                  <button type="button" className="btn is-small" onClick={() => desk.reveal(c.target!.path, { block: c.target!.block, quote: null })}>
+                    {t('紐付け段落へ移動')}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn is-small"
+                  onClick={() => {
+                    const bid = currentBlock()
+                    if (bid) patchComment(c.id, { target: { path, block: bid } })
+                  }}
+                >
+                  {t('現在の段落に紐付け')}
+                </button>
+                <button type="button" className="btn is-small" onClick={() => removeComment(c.id)}>
+                  {t('削除')}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** 書き出した TeX に共著者が加えた修正を「提案」として取り込む（#55）。 */
+function TexImportSection() {
+  const desk = useDesk()
+  const { project } = desk
+  const [open, setOpen] = useState(false)
+  const [returned, setReturned] = useState('')
+  const [status, setStatus] = useState('')
+  const apply = () => {
+    const base = remember<string>(`texBase:${project.info.path}:${project.front}`, '').get()
+    if (!base) {
+      setStatus(t('先に「書き出し」から TeX（\\input 用）を書き出してください。'))
+      return
+    }
+    const res = importTexEdits(project, project.book, base, returned)
+    if (res.findings.length) desk.addFindings(res.findings, (f) => f.category === t('TeX の修正'))
+    for (const u of res.unmatched) project.addNote(u.path, u.place, u.body)
+    setStatus(
+      res.findings.length || res.unmatched.length
+        ? t('提案 {n}件、メモ {m}件を取り込みました。', { n: res.findings.length, m: res.unmatched.length })
+        : t('書き出した TeX との違いは見つかりませんでした。'),
+    )
+    setReturned('')
+  }
+  return (
+    <section aria-label={t('TeX の修正を取り込む')}>
+      <div className="group">
+        <button type="button" className="fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'down' : 'right'} />
+          {t('TeX の修正を取り込む')}
+        </button>
+      </div>
+      {open && (
+        <div style={{ display: 'grid', gap: 6, padding: '4px 10px 8px' }}>
+          <input
+            type="file"
+            accept=".tex"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) void file.text().then(setReturned)
+            }}
+          />
+          <textarea rows={3} value={returned} placeholder={t('共著者が修正した body.tex を選択するか、ここに貼り付け')} onChange={(e) => setReturned(e.target.value)} />
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <button type="button" className="btn is-small is-main" disabled={!returned.trim()} onClick={apply}>
+              {t('提案として取り込む')}
+            </button>
+          </div>
+          {status && <p className="quiet" style={{ margin: 0 }}>{status}</p>}
+        </div>
+      )}
     </section>
   )
 }
