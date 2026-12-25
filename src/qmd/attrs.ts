@@ -76,9 +76,11 @@ export const refKind = (key: string): string | null => {
 
 /** `:::` の囲みの見出し。 */
 export function divLabel(raw: string): { kind: string; name: string; id: string | null } {
-  const { id, classes } = parseAttrs(raw)
+  const { id, classes, values } = parseAttrs(raw)
   const prefix = id && /^([a-z]+)-/.exec(id)?.[1]
   if (prefix && REF_KINDS[prefix]) return { kind: prefix, name: inBook(REF_KINDS[prefix]), id }
+  // 題の付いた囲みは、本に載るのと同じ題で見せる。
+  if (values.title && classes.some((c) => c.startsWith('callout-'))) return { kind: 'callout', name: values.title, id }
   for (const c of classes) if (DIV_CLASSES[c]) return { kind: /^(plan|memo|todo)$/.test(c) ? 'other' : c.replace(/^callout-.*/, 'callout'), name: /^(plan|memo|todo)$/.test(c) ? t(DIV_CLASSES[c]) : inBook(DIV_CLASSES[c]), id }
   return { kind: 'other', name: classes[0] ?? id ?? t('ブロック'), id }
 }

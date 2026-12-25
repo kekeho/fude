@@ -20,7 +20,7 @@ fude has its own drawing screen. Choose Draw a figure from the `/` menu, and sta
 
 Parts such as people, buildings, documents, and devices are under Symbols, where you can search for them by name. The red lines that appear as you move a shape show where its edges or center line up with other shapes. To change a figure later, double-click it in the manuscript.
 
-::: {.callout-tip}
+::: {.callout-tip title="Try it in fude"}
 Double-click [@fig-sentence] and move one of the shapes. The arrow moves with it.
 :::
 

@@ -92,3 +92,7 @@ CHAOS=1,2,3 npx playwright test e2e/chaos.spec.ts
 | `.github/workflows/` | テスト、各OS用のビルド、製品ページの公開 |
 
 設計の理由は、[DESIGN.ja.md](DESIGN.ja.md)に書いています。
+
+## ライセンス
+
+fudeは[MITライセンス](LICENSE)で公開しています。

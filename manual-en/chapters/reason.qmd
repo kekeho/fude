@@ -12,7 +12,7 @@ If you can’t decide whether to cut a passage, move it to a note. Select it, cl
 
 When a note has been dealt with, mark it resolved. It is hidden but not deleted, so you can look at it again later. Notes don’t appear in the exported book. To share them with a co-author or an editor, use the export window to save notes and evidence as a separate document.
 
-::: {.callout-tip}
+::: {.callout-tip title="Try it in fude"}
 Go to [@sec-forget]. A note from the writing of this book is shown in the margin.
 :::
 
@@ -20,7 +20,7 @@ Go to [@sec-forget]. A note from the writing of this book is shown in the margin
 
 Evidence lets you open the relevant part of a source directly from a sentence. First, add PDFs or images to the Sources panel (⌘1). Handwritten notes can be added as photos. On an iPad or iPhone, you can take the photo from within fude.
 
-Next, select a sentence in the manuscript, press ⇧⌘E, and select the matching passage in the source. For a picture or handwriting, choose Select Area and draw a box around it. To use an entire picture, click Use the Whole Image. The sentence is marked with a thin gray line, and you can move between it and the source in either direction. In [@sec-flow], a record of the measurement is attached to the figure of about six milliseconds.
+Next, select a sentence in the manuscript, press ⇧⌘E, and select the matching passage in the source. For a picture or handwriting, choose Select Area and draw a box around it. To use an entire picture, click Use the Whole Image. The sentence is marked with a thin gray line, and you can move between it and the source in either direction. As an example, a record of the measurement is attached to the figure of about six milliseconds in [@sec-flow]. Open this manual in fude to see the record from the sentence.
 
 You can also draw a diagram for your own use and keep it as a source. Click Draw a Figure in the Sources panel. The diagram doesn’t appear in the book.
 

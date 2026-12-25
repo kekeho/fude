@@ -6,12 +6,17 @@ fude is an editor that keeps a book and the reasons behind it together. To any s
 
 This book is the manual for fude. Part I explains the problem fude is meant to solve and the principles behind its design. Part II covers each task in the order you are likely to meet it, from creating a book to exporting it. To start using fude right away, go to [@sec-start].
 
-## Try things out in this book {#sec-try .unnumbered}
+## Open this manual in fude {#sec-try .unnumbered}
 
-The manuscript you have open is a copy of the manual. Rewriting the text or deleting figures and chapters has no effect on fude itself. To get the original back, open the manual again, and fude will make a new copy.
+This manual is a book written in fude. If you are reading it on the web or as a PDF, try opening it in fude as well. There you can do more than read it.
 
-Boxes like this one suggest something to try.
+- Edit the text and figures to try each feature.
+- See the notes, sources, and logic links recorded while it was written.
 
-::: {.callout-tip}
+To open it, [install fude](https://fude.kekeho.net/#en) and choose fude Manual from the Help menu. On an iPad or iPhone, choose it from the menu under the book’s name. Pick a place to save it, and fude opens a copy. Because it is a copy, rewriting the text or deleting figures and chapters has no effect on fude itself. To get the original back, open the manual the same way again.
+
+Boxes like the one below suggest something to try. The steps in them assume that you have this manual open in fude.
+
+::: {.callout-tip title="Try it in fude"}
 Click this paragraph and type. Two seconds after you stop, fude saves the manuscript. Press ⌘Z to undo what you typed.
 :::

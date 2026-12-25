@@ -92,3 +92,7 @@ CHAOS=1,2,3 npx playwright test e2e/chaos.spec.ts
 | `.github/workflows/` | Tests, builds for each operating system, and publication of the product page |
 
 [DESIGN.md](DESIGN.md) explains the reasons behind the design.
+
+## License
+
+fude is available under the [MIT License](LICENSE).
