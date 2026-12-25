@@ -15,6 +15,8 @@ const open = async (page: Page) => {
 /** 右の章の文の後ろに書く。 */
 const writeRight = async (app: App, page: Page, after: string, text: string) => {
   await app.caretAfter(after, RIGHT)
+  // 押した直後（20ミリ秒ほど）は、まだ画面にカーソルが出ていないことがある。
+  await expect.poll(() => page.evaluate((root) => !!getSelection()?.anchorNode?.parentElement?.closest(root), RIGHT)).toBe(true)
   await page.keyboard.type(text)
   await expect(right(page)).toContainText(after + text)
 }
