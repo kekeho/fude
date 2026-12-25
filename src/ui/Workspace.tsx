@@ -37,7 +37,7 @@ import { ReferenceDialog, type Citing } from './References'
 import { ReviewPane, type Range as ReviewRange } from './ReviewPane'
 import { chapterInfo, Sidebar } from './Sidebar'
 import { SourcesPane, type Opened } from './SourcesPane'
-import { Tabs } from './Tabs'
+import { DropSeat, Tabs } from './Tabs'
 import { SuggestMenu } from './SuggestMenu'
 import { RivalBanner, useShared, useSync } from './Sync'
 import { TermDialog, TermMarks, useVariants } from './Terms'
@@ -52,7 +52,7 @@ import { getBookLang, t, keys } from '../i18n'
 import { languageName } from '../editions/edition'
 import { lendFigures } from '../editions/figures'
 import { goNext } from '../editions/twins'
-import type { Column, Desk } from '../desk'
+import { nextTo, type Column, type Desk } from '../desk'
 
 const FigureEditor = lazy(() => import('./figure/FigureEditor').then((m) => ({ default: m.FigureEditor })))
 const CoverEditor = lazy(() => import('./cover/CoverEditor').then((m) => ({ default: m.CoverEditor })))
@@ -87,6 +87,8 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   const [split, setSplit] = useState(desk.splitting)
   /** 章を選ぶ一覧を、どちらの列のタブの横に出しているか。 */
   const [choosing, setChoosing] = useState<Column | null>(null)
+  /** ドラッグしているタブの章。 */
+  const [held, setHeld] = useState('')
   const [tate, setTate] = useStored('beside:tate', false)
   const pane: Pane | null = panel ?? (split && project.chapters.has(desk.aside) ? 'chapter' : null)
   const [zen, setZen] = useState(false)
@@ -403,6 +405,20 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     setPane(null)
     setSplit(true)
   }
+  /** 章のタブを横の列に移し、そのまま書けるようにする。まだ横の列がなければ、作って移す。1つしかないタブは移せないので、同じ章を横に映す。 */
+  const across = (path: string) => {
+    desk.keepTab(path)
+    const other = desk.split ? desk.columns.find((c) => !c.tabs.list.includes(path)) : undefined
+    if (other) desk.moveTab(path, other)
+    else {
+      const next = nextTo(left.tabs.list, path)
+      if (path === left.path && next) desk.open(next)
+      if (next) setTate(false)
+      showBeside(path)
+    }
+    // 列は、画面が替わってから組まれる。
+    if (!TOUCH) afterPaint(() => (desk.show(path), desk.focus()))
+  }
   const closeBeside = () => {
     if (desk.split) desk.closeTwin()
     setSplit(false)
@@ -658,7 +674,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
       if (at) choose(at.inside >= 0 ? at.inside : at.pos)
     },
   }
-  const tabs = (col: Column, end: ReactNode) => <Tabs col={col} picking={choosing === col} setPicking={(on) => setChoosing(on ? col : null)} beside={showBeside} end={end} />
+  const tabs = (col: Column, end: ReactNode) => <Tabs col={col} picking={choosing === col} setPicking={(on) => setChoosing(on ? col : null)} across={across} hold={setHeld} end={end} />
   // 検索の欄は、カーソルのある列の上に出す。列を移っても、入れた文字と打鍵を残す。
   const [finder] = useState(() => Object.assign(document.createElement('div'), { className: 'finder-seat' }))
   useLayoutEffect(() => {
@@ -852,6 +868,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
               </Guard>
             </aside>
           )}
+          {held && <DropSeat path={held} stacked={width < 2 * COLUMN - 100} across={across} done={() => setHeld('')} />}
         </div>
         {TOUCH && notes && !zen && !roomy && !noting && !covering && !((slim || low) && pane) && !(desk.reading && state.selection instanceof TextSelection && !state.selection.empty) && <NotesLine open={reviewing} setOpen={setReviewing} openEvidence={openEvidence} />}
         {TOUCH && !picking && !noting && !covering && (

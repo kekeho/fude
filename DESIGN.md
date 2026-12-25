@@ -158,6 +158,7 @@ Moving a section to another chapter (`src/transplant.ts`) keeps its paragraph ID
 - Each column has its own tabs. The tabs of the side that isn't on screen are kept in `Desk.hidden`.
 - A chapter has one tab across both columns. Opening a chapter that has a tab in the other column goes there, so the same chapter can never be edited in two places.
 - A chapter you have only looked at (`glance`) gives its tab to the next one you open. Editing it, ⌘-clicking it, opening it with ⌘T, or double-clicking its tab keeps the tab.
+- Dropping a tab on the right side of the manuscript (the lower side in a narrow window) makes the second column and moves it there. With two columns, it can be dropped anywhere on the other one (`DropSeat`).
 - Closing a tab keeps the manuscript and the undo history. A tab only says which chapters are at hand.
 - Closing the last tab of a column removes the column. ⌘W on the only tab left closes the window. If the preview window is in front, ⌘W closes that one (`lib.rs`).
 - Tabs and the two sides are remembered per book on the device (`places`), not in the book's folder.

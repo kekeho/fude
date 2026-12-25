@@ -116,6 +116,50 @@ test('左右の列がそれぞれのタブを持ち、同じ章は2つ開かな�
   await expect.poll(() => shown(page)).toEqual([['index', '*time']])
 })
 
+test('タブを原稿の右側へ引くと、左右に分かれる。もう片方の列へも引ける', async ({ app, page }) => {
+  await row(page, CONSENSUS).click({ modifiers: ['Meta'] })
+  await expect.poll(() => shown(page)).toEqual([['time', '*consensus']])
+  const work = page.locator('.work')
+  const pull = async (title: string, x: number, y = 0.5) => {
+    const box = (await work.boundingBox())!
+    await page.getByRole('tab', { name: title }).hover()
+    await page.mouse.down()
+    const at = [box.x + box.width * x, box.y + box.height * y] as const
+    await page.mouse.move(at[0] - 40, at[1], { steps: 4 })
+    await expect(page.locator('.drop-seat')).toHaveCount(1)
+    await page.mouse.move(...at, { steps: 4 })
+  }
+  // 左側に落としても、何も変わらない
+  await pull('合意', 0.2)
+  await expect(page.locator('.drop-seat > i')).toHaveCount(0)
+  await page.mouse.up()
+  await expect(page.locator('.drop-seat')).toHaveCount(0)
+  expect(await shown(page)).toEqual([['time', '*consensus']])
+  // 右側では、出る所が分かり、落とすと、そのまま右に書ける
+  await pull('合意', 0.8)
+  await expect(page.locator('.drop-seat > i')).toHaveCount(1)
+  await page.mouse.up()
+  await expect.poll(() => shown(page)).toEqual([['*time'], ['*consensus']])
+  await expect(page.locator('.drop-seat')).toHaveCount(0)
+  await expect(page.locator(RIGHT)).toBeFocused()
+  await write(app, page, '選んだ値は後から変わらない．', '引いて書いた．', RIGHT)
+  // もう片方の列の、原稿の上に落としても移る
+  await row(page, INDEX).click({ modifiers: ['Meta'] })
+  await expect.poll(() => shown(page)).toEqual([['*time'], ['consensus', '*index']])
+  await pull('合意', 0.2)
+  await page.mouse.up()
+  await expect.poll(() => shown(page)).toEqual([['time', '*consensus'], ['*index']])
+  await expect(app.manuscript).toContainText('引いて書いた．')
+  // 1つだけのタブを引くと、同じ章を横に映す
+  await page.keyboard.press('Meta+w')
+  await page.keyboard.press('Meta+w')
+  await expect.poll(() => shown(page)).toEqual([['*index']])
+  await pull('はじめに', 0.8)
+  await page.mouse.up()
+  await expect(page.locator('.side-pane')).toContainText('はじめに')
+  expect(await shown(page)).toEqual([['*index']])
+})
+
 test('左の最後のタブを閉じると、右の列が残る', async ({ app, page }) => {
   await page.keyboard.press('Meta+5')
   await expect.poll(() => shown(page)).toEqual([['*time'], ['*consensus']])

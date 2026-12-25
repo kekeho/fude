@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { nextTo, type Column } from '../desk'
+import type { Column } from '../desk'
 import { TOUCH } from '../platform/screen'
 import { keys, t } from '../i18n'
 import { twinOf } from './ChapterPane'
@@ -9,8 +9,8 @@ import { Icon, type IconName } from './icons'
 /** つかんでいるタブの章。左右の列の間でも動かせるよう、列の外に置く。 */
 let held = ''
 
-/** 列の上に並ぶタブ。出している章のタブは、下の紙とつながって見える。`beside` は、章を横の列に出す。`end` は右端に置くもの。 */
-export function Tabs({ col, picking, setPicking, beside, end }: { col: Column; picking: boolean; setPicking: (on: boolean) => void; beside: (path: string) => void; end?: ReactNode }) {
+/** 列の上に並ぶタブ。出している章のタブは、下の紙とつながって見える。`across` は、章を横の列に移す。`hold` は、つかんだ章（離したら空）を知らせる。`end` は右端に置くもの。 */
+export function Tabs({ col, picking, setPicking, across, hold, end }: { col: Column; picking: boolean; setPicking: (on: boolean) => void; across: (path: string) => void; hold: (path: string) => void; end?: ReactNode }) {
   const desk = useDesk()
   const { project } = desk
   const { list, glance } = col.tabs
@@ -30,13 +30,7 @@ export function Tabs({ col, picking, setPicking, beside, end }: { col: Column; p
   const focus = () => void (!TOUCH && desk.focus())
   const show = (path: string) => (desk.open(path), focus())
   const shut = (path: string) => (desk.closeTab(path), focus())
-  const other = desk.split ? desk.columns.find((c) => c !== col) : undefined
-  /** 横の列に移す。まだ横の列がなければ、作って移す。 */
-  const across = (path: string) => {
-    if (other) return desk.moveTab(path, other)
-    if (path === col.path) desk.open(nextTo(list, path))
-    beside(path)
-  }
+  const release = () => ((held = ''), setOver(null), hold(''))
   /** 落とした所のタブ。右端なら空。 */
   const spot = (e: React.DragEvent) => {
     const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')
@@ -67,9 +61,8 @@ export function Tabs({ col, picking, setPicking, beside, end }: { col: Column; p
       onDrop={(e) => {
         if (!held) return
         e.preventDefault()
-        setOver(null)
         desk.moveTab(held, col, spot(e))
-        held = ''
+        release()
       }}
     >
       <div className="leaves" role="tablist" aria-label={col === desk.main ? t('タブ') : t('右の列のタブ')} ref={row}>
@@ -87,8 +80,10 @@ export function Tabs({ col, picking, setPicking, beside, end }: { col: Column; p
                 held = path
                 e.dataTransfer.effectAllowed = 'move'
                 e.dataTransfer.setData('text/plain', '')
+                // つかんだその場で画面を変えると、ドラッグが取り消されることがある。
+                setTimeout(() => held && hold(held))
               }}
-              onDragEnd={() => ((held = ''), setOver(null))}
+              onDragEnd={release}
               onAuxClick={(e) => e.button === 1 && (e.preventDefault(), shut(path))}
               onContextMenu={(e) => {
                 e.preventDefault()
@@ -129,9 +124,47 @@ export function Tabs({ col, picking, setPicking, beside, end }: { col: Column; p
           {act('x', t('タブを閉じる'), () => shut(asked.path), keys('⌘W'), !desk.closable)}
           {act(null, t('ほかのタブを閉じる'), () => list.filter((p) => p !== asked.path).forEach((p) => desk.closeTab(p)), '', list.length < 2)}
           <hr />
-          {act('half', t('横の列に移動'), () => across(asked.path), '', !other && list.length < 2)}
+          {act('half', t('横の列に移動'), () => across(asked.path), '', !desk.split && list.length < 2)}
         </div>
       )}
+    </div>
+  )
+}
+
+/** タブをつかんでいるあいだ、原稿の上に敷く。横の列になる所（もう横の列があれば、もう片方の列）に落とすと、章をそちらに移す。`stacked` は、横の列が下に出る細い窓。 */
+export function DropSeat({ path, stacked, across, done }: { path: string; stacked: boolean; across: (path: string) => void; done: () => void }) {
+  const desk = useDesk()
+  const [at, setAt] = useState<React.CSSProperties | null>(null)
+  const spot = (e: React.DragEvent): React.CSSProperties | null => {
+    const seat = e.currentTarget.getBoundingClientRect()
+    const sheet = (col: Column) => col.host.closest('.sheet')!.getBoundingClientRect()
+    const other = desk.split ? desk.columns.find((c) => !c.tabs.list.includes(path)) : undefined
+    if (desk.split && !other) return null
+    let { left, top, right, bottom } = other ? sheet(other) : { ...seat.toJSON(), top: sheet(desk.main).top }
+    if (!other && stacked) top = (top + bottom) / 2
+    else if (!other) left = (left + right) / 2
+    if (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom) return null
+    return { left: left - seat.left, top: top - seat.top, width: right - left, height: bottom - top }
+  }
+  return (
+    <div
+      className="drop-seat"
+      aria-hidden="true"
+      onDragOver={(e) => {
+        const here = spot(e)
+        if (here) e.preventDefault()
+        if (here?.left !== at?.left || here?.top !== at?.top) setAt(here)
+      }}
+      onDragLeave={() => setAt(null)}
+      onDrop={(e) => {
+        if (!spot(e)) return
+        e.preventDefault()
+        held = ''
+        done()
+        across(path)
+      }}
+    >
+      {at && <i style={at} />}
     </div>
   )
 }

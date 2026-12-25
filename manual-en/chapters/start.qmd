@@ -33,7 +33,7 @@ Open a panel on the right only when you need one. [@tbl-panels] lists the panels
 
 : Panels on the right {#tbl-panels tbl-colwidths="[24,10,66]"}
 
-The chapters you open line up as tabs above the manuscript. Press ⌘T to choose a chapter to open. A chapter you have only looked at gives its tab to the next one you open, and a chapter you have edited keeps its tab. Command-click a chapter in the outline to open it and keep the current tab. Drag tabs to reorder them or to move them to the other column. Closing a tab with ⌘W keeps what you wrote.
+The chapters you open line up as tabs above the manuscript. Press ⌘T to choose a chapter to open. A chapter you have only looked at gives its tab to the next one you open, and a chapter you have edited keeps its tab. Command-click a chapter in the outline to open it and keep the current tab. Drag tabs to reorder them. Drop one on the right side of the manuscript to split the view and show that chapter on the right. Closing a tab with ⌘W keeps what you wrote.
 
 Press ⌘. to show only the manuscript, and Esc to return. Colors, font, text size, and line length can be changed in Settings (⌘,).
 
