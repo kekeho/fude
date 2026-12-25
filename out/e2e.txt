@@ -1,0 +1,9 @@
+
+Running 4 tests using 2 workers
+
+  ✓  2 e2e/beside.spec.ts:24:1 › 書いている章を、横に縦書きで映す (1.9s)
+  ✓  1 e2e/beside.spec.ts:3:1 › 別の章を横に出して読みながら書き、左右を入れ替える (2.0s)
+  ✓  3 e2e/beside.spec.ts:40:1 › 縦書きでは、和文に接した短い数字や1字の記号を、横に倒さず立てる (1.6s)
+  ✓  4 e2e/beside.spec.ts:71:1 › 縦書きで立てた数字と記号は、漢字と同じ中心に並ぶ (2.3s)
+
+  4 passed (5.6s)
