@@ -39,18 +39,87 @@ test('書いている章を、横に縦書きで映す', async ({ app, page }) =
   await expect(body).toHaveCount(0)
 })
 
-test('縦書きでは、和文に接した短い数字を、横に倒さず並べる', async ({ app, page }) => {
+test('縦書きでは、和文に接した短い数字や1字の記号を、横に倒さず立てる', async ({ app, page }) => {
   await app.caretAfter('この章では，時刻のかわりに因果で順序を考える．')
-  await page.keyboard.type('12月の3日，えっ!?と2026年に3.5冊．')
+  await page.keyboard.type('12月の3日，えっ!?と2026年に8.6冊，x軸．')
   await page.keyboard.press('Alt+Meta+Digit5')
   const pane = page.locator('.chapter-pane')
   await expect(pane.locator('.tcy').first()).toBeVisible()
-  expect(await pane.locator('.tcy').allTextContents()).toEqual(expect.arrayContaining(['12', '3', '!?']))
-  expect(await pane.locator('.tcy').allTextContents()).not.toEqual(expect.arrayContaining(['20']))
-  // 2字並べても、1字分の高さに収まる
-  const box = (await pane.locator('.tcy', { hasText: '12' }).first().boundingBox())!
-  expect(box.height).toBeLessThan(box.width * 1.4)
+  const stood = await pane.locator('.tcy').allTextContents()
+  expect(stood).toEqual(expect.arrayContaining(['12', '3', '!?', '8.6', 'x', 'ρ', 'τ']))
+  expect(stood).not.toEqual(expect.arrayContaining(['20']))
+  // 何字並べても、1字分の高さに収まる
+  for (const said of ['12', '8.6', 'ρ']) {
+    const box = (await pane.locator('.tcy', { hasText: said }).first().boundingBox())!
+    expect(box.height, said).toBeLessThan(box.width * 1.4)
+  }
+  // 倒したままの式も、前の字とのあいだが空かない
+  const gap = await pane.locator('.katex-html', { hasText: '2ρτ' }).first().evaluate((el) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const before = document.createRange()
+    const text = el.closest('.katex')!.previousSibling as Text
+    before.setStart(text, text.length - 1)
+    before.setEnd(text, text.length)
+    const glyph = [...el.querySelectorAll('*')].find((e) => !e.childElementCount && e.textContent === '2')!
+    return glyph.getBoundingClientRect().top - before.getBoundingClientRect().bottom
+  })
+  expect(gap).toBeLessThan(6)
   // 横書きに戻せば、ふつうの字に戻る
   await pane.getByRole('button', { name: '縦書き' }).click()
   await expect(pane.locator('.tcy')).toHaveCount(0)
+})
+
+test('縦書きで立てた数字と記号は、漢字と同じ中心に並ぶ', async ({ app, page }) => {
+  await app.caretAfter('この章では，時刻のかわりに因果で順序を考える．')
+  await page.keyboard.type('国1国50国8.6国x国')
+  await page.keyboard.press('Alt+Meta+Digit5')
+  const pane = page.locator('.chapter-pane')
+  await expect(pane.locator('.tcy', { hasText: '8.6' })).toBeVisible()
+  // ずれは1字の1割ほどなので、大きくして測る
+  await page.addStyleTag({ content: '.chapter-pane .reading { font-size: 60px !important; color: #000 !important } .chapter-pane, .chapter-pane * { background: #fff !important }' })
+  await page.evaluate(() => document.fonts.ready)
+  await pane.locator('.tcy', { hasText: 'x' }).first().scrollIntoViewIfNeeded()
+  const spots = await pane.locator('.tcy', { hasText: '8.6' }).evaluate((el) => {
+    const out: { said: string; x: number; y: number; width: number; height: number }[] = []
+    const put = (said: string, r: DOMRect) => out.push({ said, x: r.x + r.width / 2 - 45, y: r.y, width: 90, height: r.height })
+    el.parentElement!.childNodes.forEach((n) => {
+      if (n instanceof HTMLElement && n.matches('.tcy')) return put(n.textContent!, n.getBoundingClientRect())
+      if (!(n instanceof Text)) return
+      ;[...n.data].forEach((c, i) => {
+        if (c !== '国') return
+        const range = document.createRange()
+        range.setStart(n, i)
+        range.setEnd(n, i + 1)
+        put(c, range.getBoundingClientRect())
+      })
+    })
+    return out
+  })
+  /** 描かれた字の、左右の中心の x。 */
+  const middle = async ({ x, y, width, height }: (typeof spots)[number]) => {
+    const png = (await page.screenshot({ clip: { x, y, width, height } })).toString('base64')
+    const at = await page.evaluate(async (png) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${png}`
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      ;[canvas.width, canvas.height] = [image.width, image.height]
+      const c = canvas.getContext('2d')!
+      c.drawImage(image, 0, 0)
+      const { data } = c.getImageData(0, 0, image.width, image.height)
+      const inked = [...Array(image.width).keys()].filter((i) => [...Array(image.height).keys()].some((j) => data[(j * image.width + i) * 4] < 128))
+      return (inked[0] + inked.at(-1)! + 1) / 2
+    }, png)
+    return x + at
+  }
+  const seen = spots.filter((s) => s.y > 0 && s.y + s.height < 900)
+  const kanji: number[] = []
+  for (const s of seen) if (s.said === '国') kanji.push(await middle(s))
+  const stood = seen.filter((s) => s.said !== '国')
+  expect(stood.length).toBeGreaterThan(2)
+  for (const s of stood) {
+    const at = await middle(s)
+    expect(Math.min(...kanji.map((k) => Math.abs(k - at))), s.said).toBeLessThan(3)
+  }
 })
