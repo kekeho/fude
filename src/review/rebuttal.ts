@@ -25,7 +25,7 @@ export interface RebuttalState {
 
 export const emptyRebuttal = (): RebuttalState => ({ baseline: {}, baselineAt: null, comments: [] })
 
-const REVIEWER_HEAD = /^\s*(?:={2,}|-{2,}|#+)?\s*((?:Reviewer|Review|査読者|レフェリー|R)\s*#?\s*[A-Z0-9]+)\b[^:\n]*[:：]?\s*(?:={2,}|-{2,})?\s*$/i
+const REVIEWER_HEAD = /^\s*(?:={2,}|-{2,}|#+)?\s*((?:Reviewer|Review|査読者|レフェリー|R)\s*#?\s*[A-Z0-9]+)\s*[:：]?\s*(?:={2,}|-{2,})?\s*$/i
 const ITEM_START = /^\s*(?:(?:[-*•・]|(?:\(?[0-9]+[.)]|\[[0-9]+\])|(?:Q|C|W|M|Comment|Point|Major|Minor)\s*[0-9]*[:.)])\s+)/i
 
 /** 貼り付けた査読文章を、査読者ごとの個別コメントに分割する。 */
@@ -162,8 +162,9 @@ export function diffMarkupHtml(project: Project, state: RebuttalState, paths = p
       return false
     })
   }
+  const lang = project.here?.lang || 'ja'
   return `<!doctype html>
-<html lang="ja">
+<html lang="${escHtml(lang)}">
 <head>
 <meta charset="utf-8" />
 <title>${escHtml(t('変更箇所の差分'))}</title>

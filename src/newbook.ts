@@ -109,7 +109,7 @@ export function newBook(plan: Plan): Record<string, string> {
       'paper.qmd': `---\n${stringify(fm, { lineWidth: 0 })}---\n\n# ${intro} {#sec-intro}\n`,
       'bib/references.bib': '',
       ...(ja && { '_filters/ja-pdf.lua': JA_PDF, '_filters/ja-refs.lua': JA_REFS }),
-      '.gitignore': '_output/\n.quarto/\n.DS_Store\n',
+      '.gitignore': '_output/\n_tex/\n.quarto/\nrebuttal-*.md\ndiff-*.html\n.DS_Store\n',
     }
   }
 

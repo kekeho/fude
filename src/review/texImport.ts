@@ -17,15 +17,21 @@ export interface TexImportResult {
   unmatched: { path: string; place: Place; body: string }[]
 }
 
-/** LaTeX のインライン記法を素直な QMD / Markdown に戻す。 */
+/** LaTeX のインライン記法を素直な QMD / Markdown に戻す。ネストした装飾にも対応する。 */
 export function texToQmd(tex: string): string {
   let s = tex
-    .replace(/\\textbf\{([^{}]*)\}/g, '**$1**')
-    .replace(/\\(?:emph|textit)\{([^{}]*)\}/g, '*$1*')
-    .replace(/\\texttt\{([^{}]*)\}/g, '`$1`')
-    .replace(/\\sout\{([^{}]*)\}/g, '~~$1~~')
-    .replace(/\\href\{([^{}]*)\}\{([^{}]*)\}/g, '[$2]($1)')
-    .replace(/\\footnote\{([^{}]*)\}/g, '^[$1]')
+  for (let pass = 0; pass < 4; pass++) {
+    const next = s
+      .replace(/\\textbf\{([^{}]*)\}/g, '**$1**')
+      .replace(/\\(?:emph|textit)\{([^{}]*)\}/g, '*$1*')
+      .replace(/\\texttt\{([^{}]*)\}/g, '`$1`')
+      .replace(/\\sout\{([^{}]*)\}/g, '~~$1~~')
+      .replace(/\\href\{([^{}]*)\}\{([^{}]*)\}/g, '[$2]($1)')
+      .replace(/\\footnote\{([^{}]*)\}/g, '^[$1]')
+    if (next === s) break
+    s = next
+  }
+  return s
     .replace(/\\cite\[([^\]]*)\]\{([^{}]*)\}/g, (_, loc: string, keys: string) => `[${keys.split(',').map((k) => `@${k.trim()}`).join('; ')}, ${loc.trim()}]`)
     .replace(/\\cite\{([^{}]*)\}/g, (_, keys: string) => `[${keys.split(',').map((k) => `@${k.trim()}`).join('; ')}]`)
     .replace(/\\(?:eq)?ref\{([^{}]*)\}/g, '[@$1]')
@@ -37,7 +43,6 @@ export function texToQmd(tex: string): string {
     .replace(/\\textbackslash\{\}/g, '\\')
     .replace(/\s+/g, ' ')
     .trim()
-  return s
 }
 
 /** 書き出した `body.tex` から、コメントや図表フロートを除いた本文段落を抽出する。 */

@@ -474,10 +474,16 @@ function TexImportSection() {
     }
     const res = importTexEdits(project, project.book, base, returned)
     if (res.findings.length) desk.addFindings(res.findings, (f) => f.category === t('TeX の修正'))
-    for (const u of res.unmatched) project.addNote(u.path, u.place, u.body)
+    let addedNotes = 0
+    for (const u of res.unmatched) {
+      if (!project.chapter(u.path).sidecar.notes.some((n) => n.block === u.place.block && n.body === u.body)) {
+        project.addNote(u.path, u.place, u.body)
+        addedNotes++
+      }
+    }
     setStatus(
-      res.findings.length || res.unmatched.length
-        ? t('提案 {n}件、メモ {m}件を取り込みました。', { n: res.findings.length, m: res.unmatched.length })
+      res.findings.length || addedNotes
+        ? t('提案 {n}件、メモ {m}件を取り込みました。', { n: res.findings.length, m: addedNotes })
         : t('書き出した TeX との違いは見つかりませんでした。'),
     )
     setReturned('')
@@ -498,6 +504,7 @@ function TexImportSection() {
             onChange={(e) => {
               const file = e.target.files?.[0]
               if (file) void file.text().then(setReturned)
+              e.target.value = ''
             }}
           />
           <textarea rows={3} value={returned} placeholder={t('共著者が修正した body.tex を選択するか、ここに貼り付け')} onChange={(e) => setReturned(e.target.value)} />

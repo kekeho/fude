@@ -14,8 +14,9 @@ function memoryBackend(files: Record<string, string>): Backend {
 }
 
 describe('書き出した TeX の修正取り込み (#55)', () => {
-  it('LaTeX のインライン記法を素直な QMD に戻せる', () => {
+  it('LaTeX のインライン記法（ネスト含む）を素直な QMD に戻せる', () => {
     expect(texToQmd('See \\textbf{bold}, \\emph{italic}, and \\cite{a,b}.')).toBe('See **bold**, *italic*, and [@a; @b].')
+    expect(texToQmd('Nested \\textbf{very \\emph{important}} note.')).toBe('Nested **very *important*** note.')
     expect(texToQmd('Equation \\eqref{eq-1} with 50\\% overhead.')).toBe('Equation [@eq-1] with 50% overhead.')
   })
 

@@ -33,6 +33,10 @@ Reviewer #2
       { reviewer: 'Reviewer #2', body: 'The abstract is too long.' },
       { reviewer: 'Reviewer #2', body: 'Figure 1 lacks axis labels.' },
     ])
+    // コロンなしで同一行に本文が続く行は、見出しとして吸い込まない
+    expect(splitReviewText('Reviewer 1 Please clarify Figure 2.')).toEqual([
+      { reviewer: '', body: 'Reviewer 1 Please clarify Figure 2.' },
+    ])
   })
 
   it('基準版との差分を含む回答書（Markdown）と色付き差分（HTML）を生成する', async () => {
