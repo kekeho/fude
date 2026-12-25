@@ -91,7 +91,8 @@ test('開閉をくり返しても、部品は増えず、カーソルのある�
   await page.keyboard.press('Meta+f')
   await page.getByRole('textbox', { name: '検索する文字列' }).fill('合意')
   await expect(pane(page).locator('.finder input').first()).toBeVisible()
-  await expect(page.locator('.finder .count')).toHaveText(/^1\/\d+$/)
+  await expect(page.locator('.finder .count')).toHaveText(/^\d+\/\d+$/)
+  expect(await path(page)).toBe(CONSENSUS)
   await page.keyboard.press('Escape')
   // 校正の指摘は、左右それぞれの章に付く
   await page.evaluate(([time, other]) => {

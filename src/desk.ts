@@ -563,8 +563,10 @@ export class Desk {
   /** まだない、対になる章をつくる。題は原文のまま入れ、そこから訳せるようにする。 */
   async makeCounterpart() {
     await this.save()
-    const made = await this.project.addCounterpart(this.main.path, this.twinFolder)
-    if (this.twin) this.load(this.twin, made)
+    const { path } = this.main
+    const made = await this.project.addCounterpart(path, this.twinFolder)
+    // 待つあいだに、章を移ったり、対訳から2分割に替えたりしていることがある。
+    if (this.twin && !this.split && this.main.path === path) this.load(this.twin, made)
   }
   /** 対応の記録と訳案の、いまの控え。返す関数で、そこへ戻す。 */
   recordOf(path: string, from: string): () => void {
@@ -1683,10 +1685,12 @@ export class Desk {
   }
 
   async reload(path: string) {
-    const col = this.columnOf(path)
-    if (col) this.syncPins(col)
+    const before = this.columnOf(path)
+    if (before) this.syncPins(before)
     await this.project.reload(path)
     this.states.delete(path)
+    // 待つあいだに、章を替えたり、列を閉じたりしていることがある。
+    const col = this.columnOf(path)
     if (col) {
       col.editor.view.updateState(this.fresh(path, col.plugins))
       this.resetPins(col)
@@ -1703,5 +1707,9 @@ export class Desk {
     clearTimeout(this.timer)
     for (const type of ['mouseup', 'dragend', 'drop', 'blur']) window.removeEventListener(type, this.release)
     for (const col of this.twin ? [this.twin, this.main] : [this.main]) (col.near.destroy(), col.editor.destroy())
+    // 別の本を開くと、右の列の後片づけが、このあとに届く。
+    this.twin = null
+    this.on = this.main
+    this.split = false
   }
 }
