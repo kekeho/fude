@@ -101,4 +101,22 @@ author:
     const report = await checkAnonymity(project, project.book)
     expect(report.hits.some((h) => h.kind === 'author' && h.term === '田中太郎')).toBe(true)
   })
+
+  it('frontmatter の要旨と Markdown リンクの href からも身元漏れを検出する', async () => {
+    const qmd = `---
+title: "Paper"
+author:
+  - name: Alice Tanaka
+abstract: "This system was built by Alice Tanaka."
+---
+
+# Intro
+
+See our [code repository](https://github.com/alice/secret-repo).
+`
+    const project = await Project.open(memoryBackend({ 'paper.qmd': qmd }), { name: 'p', path: '/tmp/p', files: ['paper.qmd'], quarto: null })
+    const report = await checkAnonymity(project, project.book)
+    expect(report.hits.some((h) => h.kind === 'author' && h.term === 'Alice Tanaka')).toBe(true)
+    expect(report.hits.some((h) => h.kind === 'url' && h.term.includes('github.com/alice/secret-repo'))).toBe(true)
+  })
 })

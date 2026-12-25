@@ -96,4 +96,17 @@ format:
     expect(parsed.author[0].name).toBe('Bob')
     expect(parsed.author[0].orcid).toBe('0000-0002-2222-2222')
   })
+
+  it('affiliations が ref 参照の著者のメールだけ変えても参照が消えない', () => {
+    const src = `author:
+  - name: Alice
+    affiliations:
+      - ref: uni
+`
+    const data = readFrontmatter(src)!
+    const edited = editFrontmatter(src, { authors: [{ ...data.authors[0], email: 'alice@example.edu' }] })
+    const parsed = parse(edited)
+    expect(parsed.author[0].email).toBe('alice@example.edu')
+    expect(parsed.author[0].affiliations).toEqual([{ ref: 'uni' }])
+  })
 })

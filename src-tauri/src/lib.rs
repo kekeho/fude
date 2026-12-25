@@ -422,7 +422,15 @@ async fn put_figure(project: State<'_, Project>, request: tauri::ipc::Request<'_
 /// SVG を PDF に変換する（TeX 書き出しで図を同梱するために使う）。
 #[tauri::command]
 async fn svg_to_pdf(svg: String) -> Result<tauri::ipc::Response, String> {
-    apart(move || cover::pdf(&svg).map(tauri::ipc::Response::new)).await?
+    #[cfg(desktop)]
+    {
+        apart(move || cover::pdf(&svg).map(tauri::ipc::Response::new)).await?
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = svg;
+        Err(say("この端末では SVG の PDF 変換に対応していません", "SVG to PDF conversion isn’t available on this device").into())
+    }
 }
 
 /// 設定で選んだ AI に頼む。

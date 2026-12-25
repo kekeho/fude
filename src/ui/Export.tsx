@@ -259,8 +259,10 @@ function ExportDialog({ desk, run, close }: { desk: Desk; run: (edition: Edition
     close()
     try {
       if (!(await desk.save())) throw new Error(t('未保存の変更があります。'))
-      const path = await writeTexBundle(project, edition)
-      desk.say(t('{path} に書き出しました', { path }), { name: t('Finder で表示'), run: () => void project.backend.exporter.open(path, true).catch((e) => desk.say(String(e))) }, 15_000)
+      await lendFigures(project, edition)
+      const { path, failedFigures } = await writeTexBundle(project, edition)
+      const warn = failedFigures.length ? t('（書き出せなかった図: {files}）', { files: failedFigures.join(t('、')) }) : ''
+      desk.say(t('{path} に書き出しました', { path }) + warn, { name: t('Finder で表示'), run: () => void project.backend.exporter.open(path, true).catch((e) => desk.say(String(e))) }, 15_000)
     } catch (e) {
       desk.say(e instanceof Error ? e.message : String(e))
     }

@@ -41,5 +41,10 @@ Consensus requires a majority of replicas to agree on each log entry.
     expect(res.findings[0].finding.suggestion).toContain('logical')
     expect(res.unmatched).toHaveLength(1)
     expect(res.unmatched[0].body).toContain('A completely new concluding paragraph')
+
+    // 共著者が2つ目の段落を削除したケースも削除提案として検出する
+    const withDeletion = exported.replace(/Consensus requires a majority of replicas to agree on each log entry\.\s*/m, '')
+    const delRes = importTexEdits(project, project.book, exported, withDeletion)
+    expect(delRes.findings.some((f) => f.finding.suggestion === '')).toBe(true)
   })
 })

@@ -132,19 +132,8 @@ export async function checkAnonymity(
   const hits: LeakHit[] = []
   const svgTargets: { path: string; block: string; file: string }[] = []
 
-  const scanBlock = (path: string, node: Node) => {
-    const bid = String(node.attrs.bid ?? '')
-    if (!bid || node.type.name === 'frontmatter') return
-    if (node.type.name === 'figure') {
-      const src = String(node.attrs.src ?? '')
-      if (/\.svg$/i.test(src)) {
-        const file = resolvePath(path, src) ?? src
-        svgTargets.push({ path, block: bid, file })
-      }
-    }
-    const { text } = flatten(node, 0)
+  const scanText = (path: string, bid: string, text: string) => {
     if (!text.trim()) return
-
     for (const term of authorTerms) {
       const hit = matchTerm(text, term)
       if (hit) hits.push({ path, block: bid, quote: quoteAt(text, hit.start, hit.end), kind: 'author', term, message: t('著者情報「{term}」が本文に含まれています。', { term }) })
@@ -167,6 +156,51 @@ export async function checkAnonymity(
     for (const m of text.matchAll(URL_PATTERN)) {
       const start = m.index ?? 0
       hits.push({ path, block: bid, quote: quoteAt(text, start, start + m[0].length), kind: 'url', term: m[0], message: t('身元の手がかりになりうる URL「{term}」があります。', { term: m[0] }) })
+    }
+  }
+
+  const scanBlock = (path: string, node: Node) => {
+    const bid = String(node.attrs.bid ?? '')
+    if (!bid) return
+    if (node.type.name === 'frontmatter') {
+      // frontmatter 内の author 定義自体は除外しつつ、要旨（abstract）の身元漏れは点検する。
+      const fm = readFrontmatter(String(node.attrs.text ?? ''))
+      if (fm?.abstract) scanText(path, bid, fm.abstract)
+      return
+    }
+    if (node.type.name === 'figure') {
+      const src = String(node.attrs.src ?? '')
+      if (/\.svg$/i.test(src)) {
+        const file = resolvePath(path, src) ?? src
+        svgTargets.push({ path, block: bid, file })
+      }
+    }
+    const { text } = flatten(node, 0)
+    scanText(path, bid, text)
+
+    // Markdown リンク `[text](https://github.com/...)` のリンク先 href も点検する。
+    if (node.isTextblock) {
+      node.descendants((child) => {
+        if (!child.isText) return true
+        for (const mark of child.marks) {
+          if (mark.type.name !== 'link') continue
+          const href = String(mark.attrs.href ?? '')
+          if (!href) continue
+          for (const m of href.matchAll(URL_PATTERN)) {
+            const visible = child.text ?? ''
+            const at = visible ? text.indexOf(visible) : -1
+            hits.push({
+              path,
+              block: bid,
+              quote: at >= 0 ? quoteAt(text, at, at + visible.length) : null,
+              kind: 'url',
+              term: m[0],
+              message: t('身元の手がかりになりうる URL「{term}」があります。', { term: m[0] }),
+            })
+          }
+        }
+        return false
+      })
     }
   }
 

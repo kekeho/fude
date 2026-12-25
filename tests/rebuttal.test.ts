@@ -81,5 +81,12 @@ Reviewer #2
     expect(html).toContain('<ins>')
     expect(html).toContain('5ms')
     expect(html).toContain('1.2ms')
+
+    // 基準版にあった段落が削除された場合も <del> に含まれる
+    const removedState: RebuttalState = {
+      ...state,
+      baseline: { ...state.baseline, 'paper.qmd#deleted-bid': 'この段落は査読後に削除された。' },
+    }
+    expect(diffMarkupHtml(project2, removedState)).toContain('<del>この段落は査読後に削除された。</del>')
   })
 })

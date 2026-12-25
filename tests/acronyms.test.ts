@@ -70,7 +70,15 @@ describe('撤回・訂正文献チェック (#53)', () => {
     })
     expect(queried).toEqual(['10.1000/a'])
     expect(res.checked).toBe(1)
+    expect(res.failed).toBe(0)
     expect(res.notices).toHaveLength(1)
     expect(res.notices[0].kind).toBe('correction')
+
+    // 通信失敗時は checked に含めず failed として数える
+    const failedRes = await checkRetractions(project, async () => {
+      throw new Error('network error')
+    })
+    expect(failedRes.checked).toBe(0)
+    expect(failedRes.failed).toBe(1)
   })
 })

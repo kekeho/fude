@@ -94,27 +94,34 @@ export function editFrontmatter(yamlText: string, next: Partial<FrontmatterData>
         const name = a.name.trim()
         const aff = a.affiliation.trim()
         const email = a.email.trim()
-        // 既存の author マップに orcid や corresponding 等の追加項目があれば残す。
+        // 既存の author マップに orcid や corresponding、構造化 name / affiliations 参照があれば壊さずに残す。
         if (isMap(prev)) {
           const cloned = prev.clone() as YAMLMap
-          if (name) cloned.set('name', name)
-          else cloned.delete('name')
+          const prevJs = (prev.toJS(doc) ?? {}) as Record<string, unknown>
+          const prevName = str(prevJs.name)
+          const prevAff = readAffiliation(prevJs)
+          if (name !== prevName) {
+            if (name) cloned.set('name', name)
+            else if (prevName) cloned.delete('name')
+          }
           if (email) cloned.set('email', email)
           else cloned.delete('email')
-          if (aff) {
-            const affs = cloned.get('affiliations', true)
-            if (isSeq(affs) && affs.items.length) {
-              const first = affs.items[0]
-              if (isMap(first)) first.set('name', aff)
-              else affs.items[0] = doc.createNode({ name: aff })
-            } else if (cloned.has('affiliation') && isScalar(cloned.get('affiliation', true))) {
-              cloned.set('affiliation', aff)
-            } else {
-              cloned.set('affiliations', doc.createNode([{ name: aff }]))
+          if (aff !== prevAff) {
+            if (aff) {
+              const affs = cloned.get('affiliations', true)
+              if (isSeq(affs) && affs.items.length) {
+                const first = affs.items[0]
+                if (isMap(first)) first.set('name', aff)
+                else affs.items[0] = doc.createNode({ name: aff })
+              } else if (cloned.has('affiliation') && isScalar(cloned.get('affiliation', true))) {
+                cloned.set('affiliation', aff)
+              } else {
+                cloned.set('affiliations', doc.createNode([{ name: aff }]))
+              }
+            } else if (prevAff) {
+              cloned.delete('affiliations')
+              cloned.delete('affiliation')
             }
-          } else {
-            cloned.delete('affiliations')
-            cloned.delete('affiliation')
           }
           seq.add(cloned)
         } else {

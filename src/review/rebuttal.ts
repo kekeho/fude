@@ -6,13 +6,14 @@ import { flatten } from '../editor/flatten'
 import { legible, type Piece } from '../history/diff'
 import { t } from '../i18n'
 import type { Project } from '../project'
+import { similarity } from '../sidecar/match'
 
 export interface PeerComment {
   id: string
   reviewer: string
   body: string
   reply: string
-  target: { path: string; block: string } | null
+  target: { path: string; block: string; anchorText?: string } | null
   done: boolean
 }
 
@@ -82,9 +83,23 @@ export function captureBaseline(project: Project, paths = project.book): Record<
   return map
 }
 
-function currentText(project: Project, path: string, block: string): string {
-  const node = project.block({ file: path, block })
-  return node ? flatten(node, 0).text.trim() : ''
+function resolveBlock(project: Project, path: string, block: string, anchorText?: string): { block: string; text: string } | null {
+  const direct = project.block({ file: path, block })
+  if (direct) return { block, text: flatten(direct, 0).text.trim() }
+  if (!anchorText) return null
+  const doc = project.chapter(path)?.doc
+  if (!doc) return null
+  let best: { block: string; text: string; sim: number } | null = null
+  doc.descendants((node) => {
+    const bid = String(node.attrs.bid ?? '')
+    if (!bid || !node.isTextblock || node.type.name === 'frontmatter') return true
+    const text = flatten(node, 0).text.trim()
+    if (!text) return false
+    const sim = similarity(anchorText, text)
+    if (sim >= 0.45 && (!best || sim > best.sim)) best = { block: bid, text, sim }
+    return false
+  })
+  return best ? { block: (best as { block: string; text: string }).block, text: (best as { block: string; text: string }).text } : null
 }
 
 function quoteLines(text: string): string {
@@ -115,9 +130,12 @@ export function responseLetterMarkdown(project: Project, state: RebuttalState): 
       section.push(`**${t('回答')}:** ${c.reply.trim() || t('（未記入）')}`)
       if (c.target) {
         const key = `${c.target.path}#${c.target.block}`
-        const before = state.baseline[key]
-        const after = currentText(project, c.target.path, c.target.block)
-        if (before !== undefined && after && before !== after) {
+        const before = state.baseline[key] ?? c.target.anchorText
+        const resolved = resolveBlock(project, c.target.path, c.target.block, before)
+        const after = resolved?.text ?? ''
+        if (before !== undefined && !after) {
+          section.push(`**${t('{label}（{title}）', { label: t('削除された箇所'), title: project.title(c.target.path) })}:**\n- ${t('変更前')}: ${before}`)
+        } else if (before !== undefined && after && before !== after) {
           section.push(`**${t('{label}（{title}）', { label: t('変更箇所'), title: project.title(c.target.path) })}:**\n- ${t('変更前')}: ${before}\n- ${t('変更後')}: ${after}`)
         } else if (after) {
           section.push(`**${t('{label}（{title}）', { label: t('該当箇所'), title: project.title(c.target.path) })}:** ${after}`)
@@ -137,21 +155,49 @@ function piecesToHtml(pieces: Piece[]): string {
     .join('')
 }
 
-/** 基準版からの変更箇所に色を付けた差分 HTML（外部ツール不要でそのまま印刷・PDF 保存できる）。 */
+/** 基準版からの変更箇所に色を付けた差分 HTML（外部ツール不要でそのまま印刷・PDF 保存できる）。削除された段落も `<del>` で表示する。 */
 export function diffMarkupHtml(project: Project, state: RebuttalState, paths = project.book): string {
   const blocks: string[] = []
   for (const path of paths) {
     const doc = project.chapter(path)?.doc
     if (!doc) continue
     blocks.push(`<h1>${escHtml(project.title(path))}</h1>`)
+    const pathPrefix = `${path}#`
+    const baselineEntries = Object.entries(state.baseline).filter(([k]) => k.startsWith(pathPrefix))
+    const matchedKeys = new Set<string>()
+
     doc.descendants((node) => {
       const bid = String(node.attrs.bid ?? '')
       if (!bid || node.type.name === 'frontmatter') return true
       if (!node.isTextblock) return true
       const now = flatten(node, 0).text.trim()
-      if (!now) return false
-      const before = state.baseline[`${path}#${bid}`]
+      const key = `${path}#${bid}`
+      let before = state.baseline[key]
+      if (before !== undefined) {
+        matchedKeys.add(key)
+      } else if (now) {
+        // 再オープンで bid が振り直された場合も本文類似度で基準版と照合する。
+        let bestKey = ''
+        let bestSim = 0
+        for (const [bk, bv] of baselineEntries) {
+          if (matchedKeys.has(bk) || !bv) continue
+          const sim = similarity(bv, now)
+          if (sim >= 0.6 && sim > bestSim) {
+            bestSim = sim
+            bestKey = bk
+          }
+        }
+        if (bestKey) {
+          matchedKeys.add(bestKey)
+          before = state.baseline[bestKey]
+        }
+      }
+
       const tag = node.type.name === 'heading' ? `h${Math.min(Number(node.attrs.level ?? 2) + 1, 6)}` : 'p'
+      if (!now) {
+        if (before) blocks.push(`<${tag}><del>${escHtml(before)}</del></${tag}>`)
+        return false
+      }
       if (before === undefined) {
         blocks.push(`<${tag}><ins>${escHtml(now)}</ins></${tag}>`)
       } else if (before === now) {
@@ -161,6 +207,13 @@ export function diffMarkupHtml(project: Project, state: RebuttalState, paths = p
       }
       return false
     })
+
+    // 基準版にあって現在の原稿から削除された段落も <del> として出力する。
+    for (const [bk, bv] of baselineEntries) {
+      if (!matchedKeys.has(bk) && bv) {
+        blocks.push(`<p><del>${escHtml(bv)}</del></p>`)
+      }
+    }
   }
   const lang = project.here?.lang || 'ja'
   return `<!doctype html>
@@ -183,9 +236,13 @@ ${blocks.join('\n')}
 }
 
 async function writeUnique(project: Project, prefix: string, ext: string, content: string, now = new Date()): Promise<string> {
+  // 既存プロジェクトでも非公開の査読文が誤って git add されないよう、_rebuttal/.gitignore を先に置く。
+  const ignorePath = '_rebuttal/.gitignore'
+  const existingIgnore = await project.backend.readText(ignorePath).catch(() => null)
+  if (existingIgnore === null) await project.backend.writeText(ignorePath, '*\n', null).catch(() => {})
   const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   for (let n = 1; ; n++) {
-    const path = `${prefix}-${day}${n > 1 ? `-${n}` : ''}.${ext}`
+    const path = `_rebuttal/${prefix}-${day}${n > 1 ? `-${n}` : ''}.${ext}`
     if (await project.backend.writeText(path, content, null)) return path
   }
 }

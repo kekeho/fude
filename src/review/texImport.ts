@@ -188,5 +188,39 @@ export function importTexEdits(project: Project, paths: string[], exportedTex: s
     }
   }
 
+  // 共著者によって削除された段落も、削除の提案（またはメモ）として取り込む。
+  oldParas.forEach((oldText, idx) => {
+    if (matchedOld.has(idx)) return
+    let bestBlock: BlockTarget | null = null
+    let bestBlockSim = 0
+    for (const b of blocks) {
+      const sim = similarity(b.text, oldText)
+      if (sim > bestBlockSim) {
+        bestBlockSim = sim
+        bestBlock = b
+      }
+    }
+    if (bestBlock && bestBlockSim >= 0.45) {
+      findings.push({
+        path: bestBlock.path,
+        finding: {
+          id: newId(),
+          by: 'word',
+          category: t('TeX の修正'),
+          block: bestBlock.bid,
+          quote: quoteAt(bestBlock.text, 0, bestBlock.text.length),
+          message: t('書き出した TeX から削除された段落です。'),
+          suggestion: '',
+        },
+      })
+    } else if (fallbackTarget) {
+      unmatched.push({
+        path: fallbackTarget.path,
+        place: { block: fallbackTarget.bid, quote: null },
+        body: t('TeX から削除された箇所（場所不明）:\n{text}', { text: oldText }),
+      })
+    }
+  })
+
   return { findings, unmatched }
 }

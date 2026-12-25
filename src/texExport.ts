@@ -29,12 +29,19 @@ export interface TexBundle {
   bibs: string[]
 }
 
-const escapeTex = (s: string) =>
-  s
-    .replace(/\\/g, '\\textbackslash{}')
-    .replace(/([#$%&_{}])/g, '\\$1')
-    .replace(/~/g, '\\textasciitilde{}')
-    .replace(/\^/g, '\\textasciicircum{}')
+const TEX_ESC: Record<string, string> = {
+  '\\': '\\textbackslash{}',
+  '#': '\\#',
+  '$': '\\$',
+  '%': '\\%',
+  '&': '\\&',
+  _: '\\_',
+  '{': '\\{',
+  '}': '\\}',
+  '~': '\\textasciitilde{}',
+  '^': '\\textasciicircum{}',
+}
+const escapeTex = (s: string) => s.replace(/[\\#$%&_{}~^]/g, (c) => TEX_ESC[c] ?? c)
 
 const HEAD_CMD = ['', '\\section', '\\subsection', '\\subsubsection', '\\paragraph', '\\subparagraph']
 
@@ -192,6 +199,18 @@ function renderTextWithMath(text: string): string {
   return out
 }
 
+/** 表セルやキャプション内の引用（`[@key]`）・インライン数式（`$...$`）・通常文字を変換する。 */
+function renderInlineText(ctx: Ctx, text: string): string {
+  const tokens = text.split(/(\$[^$\n]+\$|\[[^\][]*@[^\][]*\])/g)
+  return tokens
+    .map((tok, i) => {
+      if (i % 2 === 0) return escapeTex(tok)
+      if (tok.startsWith('$')) return tok
+      return renderCite(ctx, tok)
+    })
+    .join('')
+}
+
 function renderTable(ctx: Ctx, tableText: string, captionText: string | null): string {
   const table = readTable(tableText)
   if (!table) return ''
@@ -207,15 +226,15 @@ function renderTable(ctx: Ctx, tableText: string, captionText: string | null): s
     const attrMatch = /\s*\{([^{}]*)\}\s*$/.exec(trimmed)
     const capBody = (attrMatch ? trimmed.slice(0, attrMatch.index) : trimmed).trim()
     const id = attrMatch ? parseAttrs(`{${attrMatch[1]}}`).id : null
-    if (capBody) lines.push(`\\caption{${escapeTex(capBody)}}`)
+    if (capBody) lines.push(`\\caption{${renderInlineText(ctx, capBody)}}`)
     if (id) lines.push(`\\label{${id}}`)
   }
 
   lines.push(`\\begin{tabular}{${spec}}`)
   lines.push('\\toprule')
-  lines.push(`${table.head.map((c) => renderTextWithMath(c)).join(' & ')} \\\\`)
+  lines.push(`${table.head.map((c) => renderInlineText(ctx, c)).join(' & ')} \\\\`)
   lines.push('\\midrule')
-  for (const row of table.rows) lines.push(`${row.map((c) => renderTextWithMath(c)).join(' & ')} \\\\`)
+  for (const row of table.rows) lines.push(`${row.map((c) => renderInlineText(ctx, c)).join(' & ')} \\\\`)
   lines.push('\\bottomrule')
   lines.push('\\end{tabular}')
   lines.push(`\\end{${env}}`)
@@ -355,16 +374,18 @@ function renderBlocks(ctx: Ctx, parent: Node): string[] {
         const rawAttrs = String(node.attrs.attrs ?? '')
         const attrs = parseAttrs(rawAttrs)
         const d = divLabel(rawAttrs)
-        // `::: {#fig-wide fig-env="figure*"}` のような図の囲みを直接 figure* として出力する。
+        // 単一の図を含む `::: {#fig-wide fig-env="figure*"}` だけ直接 figure* として出力する。複数図パネルは子要素をそのまま出力する。
         if (attrs.id?.startsWith('fig-') || isTwoCol(rawAttrs, 'fig')) {
-          let figNode: Node | null = null
+          const figNodes: Node[] = []
           const caps: string[] = []
+          let otherBlocks = false
           node.forEach((c) => {
-            if (!figNode && c.type.name === 'figure') figNode = c
+            if (c.type.name === 'figure') figNodes.push(c)
             else if (c.type.name === 'paragraph') caps.push(renderInlines(ctx, c).trim())
+            else otherBlocks = true
           })
-          if (figNode) {
-            out.push(renderFigure(ctx, figNode, isTwoCol(rawAttrs, 'fig'), attrs.id, caps.filter(Boolean).join(' ') || null))
+          if (figNodes.length === 1 && !otherBlocks) {
+            out.push(renderFigure(ctx, figNodes[0], isTwoCol(rawAttrs, 'fig'), attrs.id, caps.filter(Boolean).join(' ') || null))
             break
           }
         }
@@ -430,8 +451,8 @@ async function writeOverwrite(project: Project, path: string, text: string): Pro
   await project.backend.writeText(path, text, existing)
 }
 
-/** `_tex/` フォルダに `body.tex`・`abstract.tex`・図・`.bib` を書き出し、主なファイルパスを返す。 */
-export async function writeTexBundle(project: Project, edition: Edition): Promise<string> {
+/** `_tex/` フォルダに `body.tex`・`abstract.tex`・図・`.bib` を書き出し、主なファイルパスと失敗した図を返す。 */
+export async function writeTexBundle(project: Project, edition: Edition): Promise<{ path: string; failedFigures: string[] }> {
   const canConvertSvg = typeof project.backend.svgToPdf === 'function'
   const bundle = buildTexBundle(project, edition, canConvertSvg)
   const dir = edition.folder ? `_tex/${edition.folder}` : '_tex'
@@ -439,13 +460,30 @@ export async function writeTexBundle(project: Project, edition: Edition): Promis
   await writeOverwrite(project, `${dir}/body.tex`, bundle.body)
   // #55: 共著者から戻ってきた TeX の差分を取るため、書き出した時点の本文を端末内に控えておく。
   remember<string>(`texBase:${project.info.path}:${edition.folder}`, '').set(bundle.body)
-  if (bundle.abstract) await writeOverwrite(project, `${dir}/abstract.tex`, bundle.abstract)
-
-  for (const bib of bundle.bibs) {
-    const text = await project.backend.readText(bib).catch(() => null)
-    if (text !== null) await writeOverwrite(project, `${dir}/${fileNameOf(bib)}`, text)
+  if (bundle.abstract) {
+    await writeOverwrite(project, `${dir}/abstract.tex`, bundle.abstract)
+  } else {
+    const oldAbs = await project.backend.readText(`${dir}/abstract.tex`).catch(() => null)
+    if (oldAbs !== null && oldAbs !== '') await writeOverwrite(project, `${dir}/abstract.tex`, '')
   }
 
+  const usedBibNames = new Set<string>()
+  for (const bib of bundle.bibs) {
+    const text = await project.backend.readText(bib).catch(() => null)
+    if (text === null) continue
+    const base = fileNameOf(bib)
+    let destName = base
+    if (usedBibNames.has(destName)) {
+      const dot = base.lastIndexOf('.')
+      const stem = dot >= 0 ? base.slice(0, dot) : base
+      const ext = dot >= 0 ? base.slice(dot) : ''
+      for (let n = 2; usedBibNames.has(destName); n++) destName = `${stem}-${n}${ext}`
+    }
+    usedBibNames.add(destName)
+    await writeOverwrite(project, `${dir}/${destName}`, text)
+  }
+
+  const failedFigures: string[] = []
   for (const fig of bundle.figures) {
     try {
       if (fig.isSvg && canConvertSvg && project.backend.svgToPdf) {
@@ -459,9 +497,9 @@ export async function writeTexBundle(project: Project, edition: Edition): Promis
       const bytes = await project.backend.readBytes(fig.from)
       await project.backend.putFigure(`${dir}/${fig.to}`, bytes)
     } catch {
-      // 見つからない図は飛ばして本文の書き出しを続ける。
+      failedFigures.push(fig.from)
     }
   }
 
-  return `${dir}/body.tex`
+  return { path: `${dir}/body.tex`, failedFigures }
 }

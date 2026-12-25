@@ -146,7 +146,8 @@ As shown in [@eq-drift] and [@sec-intro], physical clocks drift.
     )
     const project = await Project.open(backend, { name: 'paper', path: '/tmp/paper', files: ['paper.qmd'], quarto: null })
     const out = await writeTexBundle(project, project.editions[0])
-    expect(out).toBe('_tex/body.tex')
+    expect(out.path).toBe('_tex/body.tex')
+    expect(out.failedFigures).toEqual([])
     expect(files['_tex/body.tex']).toContain('\\section{Introduction}')
     expect(files['_tex/abstract.tex']).toContain('logical clocks')
     expect(files['_tex/references.bib']).toContain('lamport1978time')
@@ -184,5 +185,27 @@ See [@lamport1978time, p. 3].
     expect(bundle.abstract).toBe('Runs in $O(n)$ time with 100\\% accuracy.\n')
     expect(bundle.body).toContain('\\cite[p. 3]{lamport1978time}')
     expect(bundle.body).toContain('\\caption{Lamport \\textbf{Clock}}\\label{alg-nested}')
+  })
+
+  it('表セル内の引用を \\cite に変換し、複数図パネルやバックスラッシュを壊さない', async () => {
+    const qmd = `# Results
+
+| Method | Ref |
+|--------|-----|
+| Raft   | [@lamport1978time] |
+
+: Comparison with [@lamport1978time]. {#tbl-comp}
+
+::: {#fig-panels}
+![Panel A](figures/a.svg){#fig-a}
+
+![Panel B](figures/b.svg){#fig-b}
+:::
+`
+    const project = await Project.open(memoryBackend({ 'paper.qmd': qmd }).backend, { name: 'p', path: '/tmp/p', files: ['paper.qmd'], quarto: null })
+    const bundle = buildTexBundle(project, project.editions[0], false)
+    expect(bundle.body).toContain('\\cite{lamport1978time}')
+    expect(bundle.body).not.toContain('[@lamport1978time]')
+    expect(bundle.figures).toHaveLength(2)
   })
 })

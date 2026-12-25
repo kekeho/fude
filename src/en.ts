@@ -1625,5 +1625,10 @@ export const EN: Record<string, Entry> = {
   '書き出した TeX との違いは見つかりませんでした。': 'No differences found from the exported TeX.',
   'TeX の修正を取り込む': 'Import TeX edits',
   '共著者が修正した body.tex を選択するか、ここに貼り付け': 'Choose a modified body.tex or paste it here',
+  '（書き出せなかった図: {files}）': ' (Failed to export figures: {files})',
+  削除された箇所: 'Deleted paragraph',
+  '{checked}件を確認しました（{failed}件は通信エラーで確認できませんでした）。': 'Checked {checked} reference(s) ({failed} could not be checked due to network errors).',
+  '書き出した TeX から削除された段落です。': 'Paragraph deleted in the returned TeX.',
+  'TeX から削除された箇所（場所不明）:\n{text}': 'Deleted in TeX (location unknown):\n{text}',
   提案として取り込む: 'Import as proposals',
 }

@@ -298,7 +298,15 @@ function RetractionCheck() {
     try {
       const res = await checkRetractions(project, undefined, (done, total) => setStatus(t('Crossref に照会中… {done}/{total}', { done, total })))
       setNotices(res.notices)
-      setStatus(res.checked === 0 ? t('DOI のある文献がありません。') : res.notices.length === 0 ? t('{n}件の文献を確認し、撤回・訂正の記録は見つかりませんでした。', { n: res.checked }) : '')
+      setStatus(
+        res.checked === 0 && res.failed === 0
+          ? t('DOI のある文献がありません。')
+          : res.failed > 0
+            ? t('{checked}件を確認しました（{failed}件は通信エラーで確認できませんでした）。', { checked: res.checked, failed: res.failed })
+            : res.notices.length === 0
+              ? t('{n}件の文献を確認し、撤回・訂正の記録は見つかりませんでした。', { n: res.checked })
+              : '',
+      )
     } catch (e) {
       setStatus(e instanceof Error ? e.message : String(e))
     }
@@ -446,7 +454,11 @@ function RebuttalSection() {
                   className="btn is-small"
                   onClick={() => {
                     const bid = currentBlock()
-                    if (bid) patchComment(c.id, { target: { path, block: bid } })
+                    if (bid) {
+                      const node = project.block({ file: path, block: bid })
+                      const anchorText = node ? node.textContent.trim() : undefined
+                      patchComment(c.id, { target: { path, block: bid, anchorText } })
+                    }
                   }}
                 >
                   {t('現在の段落に紐付け')}
@@ -481,7 +493,8 @@ function TexImportSection() {
       return
     }
     const res = importTexEdits(project, project.book, base, returned)
-    if (res.findings.length) desk.addFindings(res.findings, (f) => f.category === t('TeX の修正'))
+    const scope = new Set(project.book)
+    if (res.findings.length) desk.addFindings(res.findings, (f, p) => scope.has(p) && f.category === t('TeX の修正'))
     let addedNotes = 0
     for (const u of res.unmatched) {
       if (!project.chapter(u.path).sidecar.notes.some((n) => n.block === u.place.block && n.body === u.body)) {

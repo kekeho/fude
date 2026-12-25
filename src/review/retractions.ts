@@ -46,9 +46,9 @@ function classifyUpdate(u: CrossrefUpdate): NoticeKind | null {
   return null
 }
 
-/** Crossref Works API の応答から、撤回・懸念の表明・訂正の記録を抽出する。断定はせず告知リンクを添える。 */
+/** Crossref Works API の応答から、この文献に対する撤回・懸念の表明・訂正（updated-by）を抽出する。断定はせず告知リンクを添える。 */
 export function parseCrossrefNotices(key: string, title: string, doi: string, work: CrossrefWork): RetractionNotice[] {
-  const updates = [...(work['updated-by'] ?? []), ...(work['update-to'] ?? [])]
+  const updates = work['updated-by'] ?? []
   const out: RetractionNotice[] = []
   const seen = new Set<string>()
   for (const u of updates) {
@@ -82,7 +82,7 @@ export async function checkRetractions(
   project: Project,
   fetcher: (doi: string) => Promise<CrossrefWork | null> = fetchCrossrefWork,
   onProgress?: (done: number, total: number) => void,
-): Promise<{ checked: number; notices: RetractionNotice[] }> {
+): Promise<{ checked: number; failed: number; notices: RetractionNotice[] }> {
   const targets: { key: string; title: string; doi: string }[] = []
   const seenDoi = new Set<string>()
   for (const ref of project.references) {
@@ -96,18 +96,25 @@ export async function checkRetractions(
     targets.push({ key: ref.key, title: bib?.title || ref.key, doi })
   }
 
+  let checked = 0
+  let failed = 0
   const notices: RetractionNotice[] = []
   for (let i = 0; i < targets.length; i++) {
     const item = targets[i]
     onProgress?.(i + 1, targets.length)
     try {
       const work = await fetcher(item.doi)
-      if (work) notices.push(...parseCrossrefNotices(item.key, item.title, item.doi, work))
+      if (work) {
+        checked++
+        notices.push(...parseCrossrefNotices(item.key, item.title, item.doi, work))
+      } else {
+        failed++
+      }
     } catch {
-      // 1件のネットワークエラーで全体を止めない
+      failed++
     }
   }
-  return { checked: targets.length, notices }
+  return { checked, failed, notices }
 }
 
 async function fetchCrossrefWork(doi: string): Promise<CrossrefWork | null> {

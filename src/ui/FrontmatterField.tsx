@@ -12,6 +12,8 @@ function reindexAuthors(list: AuthorEntry[]): AuthorEntry[] {
 
 /** 文書設定（YAML）のうち、表題・著者・所属・連絡先・要旨・キーワードを入力欄で直す。未知の項目はそのまま残る。 */
 export function FrontmatterField({ data, yaml, set, close, source }: { data: FrontmatterData; yaml: string; set: (nextYaml: string) => void; close: () => void; source: () => void }) {
+  const [title, setTitle] = useState(() => data.title)
+  const [abstract, setAbstract] = useState(() => data.abstract)
   const [authors, setAuthors] = useState<AuthorEntry[]>(() => data.authors)
   const [kwText, setKwText] = useState(() => data.keywords.join(', '))
   const update = (patch: Partial<FrontmatterData>) => set(editFrontmatter(yaml, patch))
@@ -38,7 +40,16 @@ export function FrontmatterField({ data, yaml, set, close, source }: { data: Fro
     <div className="frontmatter-form" onKeyDown={onKey}>
       <label className="fm-row">
         <span>{t('表題')}</span>
-        <input type="text" value={data.title} placeholder={t('論文や文書の表題')} onChange={(e) => update({ title: e.target.value })} autoFocus />
+        <input
+          type="text"
+          value={title}
+          placeholder={t('論文や文書の表題')}
+          onChange={(e) => {
+            setTitle(e.target.value)
+            update({ title: e.target.value })
+          }}
+          autoFocus
+        />
       </label>
       <div className="fm-section">
         <div className="fm-head">
@@ -60,7 +71,15 @@ export function FrontmatterField({ data, yaml, set, close, source }: { data: Fro
       </div>
       <label className="fm-row">
         <span>{t('要旨')}</span>
-        <textarea rows={3} value={data.abstract} placeholder={t('要旨（Abstract）')} onChange={(e) => update({ abstract: e.target.value })} />
+        <textarea
+          rows={3}
+          value={abstract}
+          placeholder={t('要旨（Abstract）')}
+          onChange={(e) => {
+            setAbstract(e.target.value)
+            update({ abstract: e.target.value })
+          }}
+        />
       </label>
       <label className="fm-row">
         <span>{t('キーワード')}</span>
