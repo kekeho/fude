@@ -168,6 +168,7 @@ select, input[type='text'], textarea { border: 1px solid var(--line-strong); bor
 .manuscript { outline: none; padding: 44px 0 45vh; font-family: var(--serif); font-size: var(--size); line-height: var(--leading); white-space: pre-wrap; overflow-wrap: anywhere; line-break: strict; text-align: left; hanging-punctuation: allow-end; font-feature-settings: 'palt' 0; caret-color: var(--accent); }
 .manuscript > * { margin: 0 0 0.95em; }
 .manuscript > .twin-slot { content-visibility: auto; contain-intrinsic-block-size: auto 60px; }
+.manuscript .is-late { visibility: hidden; }
 .manuscript.is-coming > * { content-visibility: auto; contain-intrinsic-block-size: auto 100px; }
 .manuscript .ProseMirror-selectednode, .manuscript .is-selected { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; border-radius: 3px; }
 .manuscript ::selection { background: var(--select); }

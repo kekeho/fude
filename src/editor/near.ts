@@ -40,6 +40,17 @@ export function guess(node: Node, size: number, leading: number, chars: number):
   return Math.max(1, lines) * line
 }
 
+/** 組むのを後回しにした数式。段落が近づいたら組む。1つの章の数式は、画面の部品を何万個も作るため。 */
+const late = new WeakMap<Element, () => void>()
+/** 章を入れているあいだに作られた数式なら、後回しにする。後回しにしたら true。 */
+export function putOff(view: EditorView, dom: HTMLElement, text: string, draw: () => void): boolean {
+  if (!view.dom.classList.contains('is-coming')) return false
+  dom.classList.add('is-late')
+  dom.textContent = text
+  late.set(dom, draw)
+  return true
+}
+
 type Observed = EditorView & { domObserver: { stop(): void; start(): void } }
 
 export class Near {
@@ -119,6 +130,7 @@ export class Near {
   }
   private release(dom: HTMLElement) {
     this.far.delete(dom)
+    for (const x of dom.classList.contains('is-late') ? [dom] : dom.querySelectorAll('.is-late')) (x.classList.remove('is-late'), late.get(x)?.(), late.delete(x))
     dom.style.removeProperty('content-visibility')
     dom.style.removeProperty('contain-intrinsic-block-size')
     if (!dom.getAttribute('style')) dom.removeAttribute('style')

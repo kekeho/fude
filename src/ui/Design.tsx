@@ -105,8 +105,8 @@ export function DesignTable() {
     add: (after, text) => setAdding(desk.addParagraph(after, text) ?? after),
   } satisfies Acts)
   const texts = rows.filter((r) => r.kind === 'text')
-  // いまの行と、開いている行までは、はじめから描く。
-  const wanted = rows.findIndex((r) => r.bid === here || r.bid === open || r.bid === adding) + 20
+  // 開いている行までは、すぐに描く。
+  const wanted = rows.findIndex((r) => r.bid === open || r.bid === adding) + 20
   const drawn = Math.max(useGrowing(rows.length, path), wanted)
   return (
     <div className="body design">
