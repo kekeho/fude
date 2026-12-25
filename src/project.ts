@@ -1065,9 +1065,9 @@ export class Project {
         // 訳の側のメタデータには、いまの原文も手がかりとして残す。
         for (const peer of this.peers(path)) if (this.editionOf(peer).folder && this.chapter(peer).sidecar.pairs) this.chapter(peer).dirty = true
       }
-      // 書いているあいだにも、編集は進む。書いた中身のほうを覚えておく。
-      Object.assign(c, { saved: doc, renames })
       if (meta !== null) c.sidecarDisk = await put(sidecarPath(path), meta, c.sidecarDisk)
+      // 書いているあいだにも、編集は進む。書いた中身のほうを、メモまで書けてから覚えておく。
+      Object.assign(c, { saved: doc, renames })
       if (touched.logic) this.logicDisk = await put(LOGIC_FILE, logic, this.logicDisk)
     } catch (e) {
       c.dirty = true

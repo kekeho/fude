@@ -1205,7 +1205,8 @@ export class Desk {
     for (const c of this.columns) if (c.path === from || c.path === to) this.resetPins(c)
     project.reindex()
     project.changed()
-    const touched = () => done.filter(({ path, after }) => !project.chapters.get(path)?.doc.eq(after)).length
+    // 読み直した章は、メモなどの持ち主も替わっている。古いほうに書き戻すと、失われる。
+    const touched = () => (project.chapter(from) !== a || project.chapter(to) !== b ? done.length : 0) || done.filter(({ path, after }) => !project.chapters.get(path)?.doc.eq(after)).length
     const undoMove = () => {
       // 片方だけを戻すと、節が二重になるか、どちらからも消える。どちらかに手が入っていたら、何もしない。
       if (touched()) return touched()
