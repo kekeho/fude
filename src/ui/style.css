@@ -1059,7 +1059,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 .work > .twin-head + .sheet { margin-top: 44px; }
 .work > .twin-head ~ .side-pane .pane > header { height: 44px; flex-wrap: nowrap; }
 /* 2分割。カーソルのある列の題を濃くする。 */
-.work:has(.split-pane) > .twin-head { right: calc(var(--pane) + 12px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.work:has(.split-pane) > .twin-head { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .work:has(.split-pane) > .twin-head .num { margin-right: 8px; font-weight: 400; color: var(--ink-3); }
 .split-pane > header select { flex: 1; min-width: 0; height: 28px; font-weight: 500; }
 .work:has(.split-pane) > .twin-head, .split-pane > header select { color: var(--ink-3); }

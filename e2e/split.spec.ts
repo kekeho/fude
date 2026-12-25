@@ -145,6 +145,7 @@ test('左と同じ章は、右に読むだけの形で映す', async ({ app, pag
   await app.caretAfter('少しずつ離れていく．')
   await page.keyboard.type('左の文．')
   await expect(pane(page)).toContainText('離れていく．左の文．')
+  await app.depth('章のみ')
   // 左が別の章に移ると、右も書けるようになる
   await row(page, CONSENSUS).click()
   await expect(right(page)).toContainText('離れていく．左の文．')

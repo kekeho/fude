@@ -731,7 +731,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
         <div className="work" style={widths} inert={covering}>
           {half && pane === 'twin' && <div className="twin-head">{languageName(project.editionOf(left.path).lang)}</div>}
           {half && pane === 'chapter' && (
-            <div className={`twin-head${onRight ? '' : ' is-here'}`}>
+            <div className={`twin-head${onRight ? '' : ' is-here'}`} style={{ right: paneWidth + 12 }}>
               {number.has(left.path) && <span className="num">{number.get(left.path)}</span>}
               {project.title(left.path)}
             </div>
