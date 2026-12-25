@@ -8,6 +8,8 @@ To insert a heading, a quotation, a figure, or a table, type `/` on an empty lin
 
 You can also use Markdown. At the start of a line, `## ` begins a heading, `- ` a list, and `> ` a quotation.
 
+You can change the type of a note, tip, theorem, or similar block later. Click the six-dot handle to the left of the block and choose from Block type. In a narrow window, click the heading of the block and then Change Type…. The text and title stay as they are, and references to the block follow its new label.
+
 ## Footnotes {#sec-footnote}
 
 Use footnotes for remarks that would interrupt the main text. Type `/` at the end of a sentence and choose Footnote.^[This is a footnote. On the screen, click its mark in the text to edit it.]

@@ -9,7 +9,7 @@ import { TOUCH } from '../platform/screen'
 import { markOf } from '../editions/marks'
 import { closed, editField, field } from './field'
 import { citeText, frontTitle, guideText, mathHtml, pseudocodeHtml, qmdHtml, qmdInlineHtml, rawInlineText, refs } from './render'
-import { t } from '../i18n'
+import { inBook, t } from '../i18n'
 
 type View = ReturnType<NodeViewConstructor>
 /** 直している途中の、書きかけの式で画面が揺れないように、最後に組めたものを覚えておく。 */
@@ -269,7 +269,9 @@ export const views: Record<string, NodeViewConstructor> = {
       head.append(go, tag('attrs', t('参照先を変更')))
       return
     }
-    const label = tag('attrs', d.name, t('ブロックの種類とラベル'))
+    // 定理などの題は、本では種類の後ろの括弧に入る。
+    const title = d.kind === 'callout' ? '' : parseAttrs(n.attrs.attrs).values.name
+    const label = tag('attrs', d.name + (title ? inBook('（{x}）', { x: title }) : ''), t('ブロックの種類とラベル'))
     label.classList.add('div-label')
     head.append(label)
     if (d.id) head.append(tag('attrs', d.id))

@@ -51,7 +51,27 @@ export const REF_KINDS: Record<string, string> = {
   eq: '式',
   sec: '節',
   lst: 'コード|番号付き',
+  nte: '補足',
+  tip: 'ヒント',
+  wrn: '注意',
+  imp: '重要',
+  cau: '警告',
 }
+
+/** 定理のように、ラベルの接頭辞だけで種類が決まる囲み。 */
+const THEOREMS = ['def', 'thm', 'lem', 'cor', 'prp', 'cnj', 'exm', 'exr', 'sol', 'rem']
+/** クラスで種類が決まる囲みと、そのラベルの接頭辞。証明などには番号が付かず、参照できないので、接頭辞がない。 */
+const CLASSED: Record<string, string | null> = {
+  proof: null,
+  remark: null,
+  solution: null,
+  'callout-note': 'nte',
+  'callout-tip': 'tip',
+  'callout-warning': 'wrn',
+  'callout-important': 'imp',
+  'callout-caution': 'cau',
+}
+const CALLOUTS = new Set(Object.values(CLASSED))
 
 const DIV_CLASSES: Record<string, string> = {
   tofirst: '1周目への案内',
@@ -78,9 +98,60 @@ export const refKind = (key: string): string | null => {
 export function divLabel(raw: string): { kind: string; name: string; id: string | null } {
   const { id, classes, values } = parseAttrs(raw)
   const prefix = id && /^([a-z]+)-/.exec(id)?.[1]
-  if (prefix && REF_KINDS[prefix]) return { kind: prefix, name: inBook(REF_KINDS[prefix]), id }
+  if (prefix && REF_KINDS[prefix] && !CALLOUTS.has(prefix)) return { kind: prefix, name: inBook(REF_KINDS[prefix]), id }
   // 題の付いた囲みは、本に載るのと同じ題で見せる。
   if (values.title && classes.some((c) => c.startsWith('callout-'))) return { kind: 'callout', name: values.title, id }
   for (const c of classes) if (DIV_CLASSES[c]) return { kind: /^(plan|memo|todo)$/.test(c) ? 'other' : c.replace(/^callout-.*/, 'callout'), name: /^(plan|memo|todo)$/.test(c) ? t(DIV_CLASSES[c]) : inBook(DIV_CLASSES[c]), id }
   return { kind: 'other', name: classes[0] ?? id ?? t('ブロック'), id }
+}
+
+export const isBlockType = (key: string) => THEOREMS.includes(key) || key in CLASSED
+/** 種類の名前。`t` か `inBook` に渡す。 */
+export const typeName = (key: string) => REF_KINDS[key] ?? DIV_CLASSES[key]
+/** 番号が付いて、`@` で参照できる種類か。 */
+export const isNumbered = (key: string) => THEOREMS.includes(key) || !!CLASSED[key]
+/** 種類を表す接頭辞を除いた、ラベルの名前。`thm-flp` は `flp`。ほかの付け方のラベルは null。 */
+function bareName(label: string): string | null {
+  const m = /^([a-z]+)-(.*)$/.exec(label)
+  return m && (THEOREMS.includes(m[1]) || CALLOUTS.has(m[1]) || CLASSED[m[1]] === null) ? m[2] : null
+}
+
+/** 案内などの参照先（`to=`）を替える。ほかの属性の値に、同じ文字が入っていても触らない。 */
+export const retarget = (raw: string, from: string, to: string) =>
+  raw.replace(/([\w:-]+)=("[^"]*"|'[^']*'|[^\s}]+)/g, (all, name: string, value: string) => (name === 'to' && value.replace(/^(["'])(.*)\1$/, '$2') === from ? `to=${value.replace(from, () => to)}` : all))
+
+/** 接頭辞だけで、名前がまだないラベル（`{#thm-}`）か。 */
+export const isUnnamed = (raw: string) => /^[a-z]+-$/.test(parseAttrs(raw).id ?? '')
+
+/** 囲みの種類。図の囲みや段組みのように、種類を替えると意味がなくなるものは null。 */
+export function blockType(raw: string): string | null {
+  // 引用符の中の波括弧は、値の文字。
+  if (!/^\s*(\{[^{}]*\}|[^\s{}]+)\s*$/.test(raw.replace(/=(?:"[^"]*"|'[^']*')/g, '='))) return null
+  const { id, classes } = parseAttrs(raw)
+  const prefix = id && /^([a-z]+)-/.exec(id)?.[1]
+  if (prefix && THEOREMS.includes(prefix)) return prefix
+  if (prefix && REF_KINDS[prefix] && !CALLOUTS.has(prefix)) return null
+  return classes.find((c) => c in CLASSED) ?? null
+}
+
+/**
+ * 囲みの種類を替えた属性。題とほかの属性は残し、ラベルは接頭辞だけを替える。
+ * `taken` のラベルは避けて、`-2` などを付ける。`was` は、番号の付かない種類にする前のラベル。
+ */
+export function retype(raw: string, key: string, taken: (label: string) => boolean = () => false, was = parseAttrs(raw).id): string {
+  const body = raw.trim().startsWith('{') ? raw.trim().slice(1, -1) : raw.trim() && `.${raw.trim()}`
+  const { id, values } = parseAttrs(raw)
+  const name = was && bareName(was)
+  let label = was
+  if (THEOREMS.includes(key)) label = `${key}-${name ?? was ?? ''}`
+  else if (name === '') label = null
+  else if (name !== null) label = `${CLASSED[key] ?? key}-${name}`
+  if (label && label !== id && !label.endsWith('-')) for (let n = 2, base = label; taken(label); n++) label = `${base}-${n}`
+
+  // 題は、補足などでは title、定理や証明では name に書く。
+  const [from, to] = key.startsWith('callout-') ? ['name', 'title'] : ['title', 'name']
+  const rest = (body.match(/[\w:-]+=(?:"[^"]*"|'[^']*'|\S+)|\S+/g) ?? [])
+    .filter((x) => x !== `#${id}` && !(x.startsWith('.') && x.slice(1) in CLASSED))
+    .map((x) => (x.startsWith(`${from}=`) && values[to] === undefined ? to + x.slice(from.length) : x))
+  return `{${[...(label ? [`#${label}`] : []), ...(key in CLASSED ? [`.${key}`] : []), ...rest].join(' ')}}`
 }

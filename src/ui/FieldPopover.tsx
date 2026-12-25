@@ -1,9 +1,11 @@
 import { cmdKey } from '../platform/keys'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { changeType } from '../editor/blocktype'
 import { closeField, editField, MAIN, setFieldValue, stripGloss } from '../editor/field'
 import { editing } from '../editor/extensions'
 import { findBlock } from '../editor/flatten'
 import { refs } from '../editor/render'
+import { blockType } from '../qmd/attrs'
 import { shortCite } from '../qmd/bib'
 import { parseCite } from '../qmd/markdown'
 import { labelOf } from '../sidecar/match'
@@ -12,6 +14,7 @@ import { readTable } from '../qmd/table'
 import { glossOf } from '../qmd/ruby'
 import { FootnoteField, footnoteText, GlossField } from './GlossField'
 import { TableField } from './TableField'
+import { TypeMenu } from './TypeMenu'
 import { useTexHints } from './TexHints'
 import { Reading } from './Unit'
 import { isDecoy, tall, TOUCH } from '../platform/screen'
@@ -67,6 +70,12 @@ function Cited({ raw }: { raw: string }) {
   })
 }
 
+/** 種類の一覧の高さ。欄の下に収める。狭すぎるときは欄が上へ動くので、画面の高さまで使う。 */
+const roomFor = (field: HTMLElement) => {
+  const { bottom, height } = field.getBoundingClientRect()
+  return Math.max(44, Math.min(400, tall() - height - 36, Math.max(200, tall() - bottom - 28)))
+}
+
 /** 数式の中身やラベルを直す入力欄。打つそばから原稿の表示が変わる。 */
 export function FieldPopover() {
   const desk = useDesk()
@@ -76,6 +85,8 @@ export function FieldPopover() {
   const input = useRef<HTMLTextAreaElement>(null)
   const away = useOutside<HTMLDivElement>(desk.reading && !!current, () => closeField(desk.view, false))
   const [at, setAt] = useState({ left: 0, top: 0 })
+  /** 種類の一覧の高さ。0 なら閉じている。 */
+  const [types, setTypes] = useState(0)
   const key = current ? `${current.attr}` : ''
   const value = node && current ? String(node.attrs[current.attr] ?? '') : ''
   const table = current?.cell && node?.type.name === 'rawBlock' && !desk.reading ? readTable(value) : null
@@ -86,8 +97,10 @@ export function FieldPopover() {
     const el = input.current
     if (!el) return
     el.focus()
+    setTypes(0)
     // {#thm-} のように途中まで入っているラベルは、続きから打てるようにする。
-    const end = /-\}$/.test(el.value) ? (/^: \{/.test(el.value) ? 2 : el.value.length - 1) : el.value.length
+    const open = /^: \{#[a-z]+-\}$/.test(el.value) ? null : /#[a-z]+-(?=[\s}])/.exec(el.value)
+    const end = open ? open.index + open[0].length : /^: \{.*-\}$/.test(el.value) ? 2 : el.value.length
     el.setSelectionRange(end, end)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, current?.pos, desk.path, !!table])
@@ -137,7 +150,7 @@ export function FieldPopover() {
     const sheet = desk.host.closest('.sheet')
     sheet?.addEventListener('scroll', place)
     return () => sheet?.removeEventListener('scroll', place)
-  }, [desk, current?.pos, key, value])
+  }, [desk, current?.pos, key, value, types])
 
   const field = node && current ? `${node.type.name}.${current.attr}` : ''
   const hints = useTexHints(input, /^math(Inline|Block)\.tex$/.test(field) ? 'math' : field === 'pseudocode.text' ? 'pseudo' : null, value, (text) => setFieldValue(desk.view, text))
@@ -148,6 +161,9 @@ export function FieldPopover() {
   const note = footnoteText(raw)
   if (table) return <TableField table={table} pos={current.pos} cell={current.cell!} source={() => editField(desk.view, current.pos, 'text')} />
   const close = () => closeField(desk.view)
+  const now = field === 'div.attrs' ? blockType(value) : null
+  /** 欄を閉じて、書きかけのラベルに参照が合ってから、種類を替える。 */
+  const change = (type: string) => (closeField(desk.view, false), setTimeout(() => changeType(desk, node.attrs.bid, type)))
   // 読んでいるときは、相手の題と、そこへ移るボタンだけを見せる。
   if (desk.reading)
     return (
@@ -158,7 +174,7 @@ export function FieldPopover() {
   return (
     <div
       ref={box}
-      className={`float field${inline ? ' is-inline' : ''}`}
+      className={`float field${inline && field !== 'div.attrs' ? ' is-inline' : ''}`}
       style={at}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget) && !isDecoy(e.relatedTarget)) closeField(desk.view, false)
@@ -199,10 +215,20 @@ export function FieldPopover() {
                 {t('ファイルを選択…')}
               </button>
             )}
+            {now && (
+              <button type="button" className="btn is-small" aria-haspopup="menu" aria-expanded={types > 0} onMouseDown={(e) => e.preventDefault()} onClick={() => setTypes(types ? 0 : roomFor(box.current!))}>
+                {t('種類を変更…')}
+              </button>
+            )}
             <button type="button" className="btn is-small" onClick={close}>
               {TOUCH ? t('完了') : inline ? t('完了 ↩') : t('完了 ⌘↩')}
             </button>
           </div>
+          {now && types > 0 && (
+            <div className="pulldown" role="menu" aria-label={t('ブロックの種類')}>
+              <TypeMenu now={now} room={types} pick={change} close={() => setTypes(0)} />
+            </div>
+          )}
         </>
       )}
     </div>

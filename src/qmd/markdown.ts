@@ -52,7 +52,7 @@ export function parseCite(raw: string): { items: CiteItem[]; textual: boolean } 
 }
 
 /** 参照と引用の中のキーを替える。ほかのキーには触らない。 */
-export const renameKey = (raw: string, from: string, to: string) => raw.replace(new RegExp(String.raw`(@\{?)(${KEY})`, 'gu'), (all: string, at: string, key: string) => (key.replace(/^\{|\}$/g, '') === from ? at + key.replace(from, to) : all))
+export const renameKey = (raw: string, from: string, to: string) => raw.replace(new RegExp(`@(${KEY})`, 'gu'), (all: string, key: string) => (key === from ? `@${to}` : key === `{${from}}` ? `@{${to}}` : all))
 
 function push(state: StateInline, type: string, raw: string, silent: boolean) {
   if (!silent) state.push(type, '', 0).content = raw
