@@ -345,3 +345,35 @@ test('書きかけの数式では、前に組めた形を残す。閉じたら�
   await expect(block.locator('.broken')).toHaveText("L(e) < L(e') \\fra")
   await page.keyboard.press('Meta+z')
 })
+
+test('読み直しを待つあいだに章を替えても、別の章に中身が入らない', async ({ app, page }) => {
+  await expect(app.manuscript).toBeVisible()
+  await page.evaluate(
+    async ([time, other]) => {
+      const d = window.__desk!
+      const { backend } = d.project
+      const real = backend.readText
+      const now = (await real(time))!
+      await backend.writeText(time, now.replace('NTPは', 'NTP（よその編集）は'), now)
+      let go = () => {}
+      const gate = new Promise<void>((done) => (go = done))
+      backend.readText = async (path) => (path === time && (await gate), real(path))
+      const done = d.reload(time)
+      d.show(other)
+      go()
+      await done
+      backend.readText = real
+    },
+    [TIME, CONSENSUS],
+  )
+  await expect(app.manuscript).toContainText('合意とは')
+  await app.caretAfter('選んだ値は後から変わらない．')
+  await page.keyboard.type('書き足す．')
+  await app.save()
+  const text = (await app.read(CONSENSUS))!
+  expect(text).toContain('# 合意')
+  expect(text).toContain('書き足す．')
+  expect(text).not.toContain('NTP')
+  await app.show(TIME)
+  await expect(app.manuscript).toContainText('よその編集')
+})

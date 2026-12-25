@@ -412,6 +412,43 @@ test.describe('文献のない本', () => {
   })
 })
 
+test('対訳と2分割を行き来しても、左右の章と、訳の印を取り違えない', async ({ page, twin }) => {
+  await open(twin)
+  await twin.end('right', 'The last paragraph')
+  await page.keyboard.type(' More.')
+  // ⌥クリックで、対訳をやめて別の章を右に出す
+  await page.locator('[data-row="en/index.qmd"], [data-row="index.qmd"]').first().click({ modifiers: ['Alt'] })
+  const right = page.getByRole('textbox', { name: '右の章' })
+  await expect(right).toContainText('まえがき')
+  await expect(twin.pane).toBeHidden()
+  await expect(page.locator('.twin-slot > *')).toHaveCount(0)
+  expect(await page.evaluate(() => window.__desk!.columns.map((c) => c.path))).toEqual(['en/a.qmd', 'index.qmd'])
+  await right.locator('p').first().click()
+  await page.waitForTimeout(100)
+  await page.keyboard.press('End')
+  await page.keyboard.type('足す．')
+  await page.keyboard.press('Meta+Alt+t')
+  await expect(twin.pane).toBeVisible()
+  await expect(twin.left).toContainText('足す．')
+  await expect(twin.right).toContainText('A foreword.')
+  await page.keyboard.press('Meta+Alt+t')
+  await twin.save()
+  expect(await twin.read('en/a.qmd')).toContain('The last paragraph. More.')
+  expect(await twin.read('index.qmd')).toContain('足す．')
+  expect(await twin.read('en/index.qmd')).toBe(BOOK['en/index.qmd'])
+  expect(await twin.read('a.qmd')).toBe(BOOK['a.qmd'])
+})
+
+test('対訳の右で書いているときに、別の本を開ける', async ({ page, twin }) => {
+  await open(twin)
+  await twin.end('right', 'The last paragraph')
+  await page.keyboard.press('Meta+Shift+n')
+  const dialog = page.getByRole('dialog', { name: '新しい本を作成' })
+  await dialog.getByLabel('書名').fill('夜の図書館')
+  await dialog.getByRole('button', { name: '保存場所を選択…' }).click()
+  await expect(twin.left.locator('h1')).toContainText('第一章')
+})
+
 test.describe('翻訳の道具の目印がある本', () => {
   const marked = EN.trim().split('\n\n').map((x, i) => `${x}\n\n<!-- src:${['ff', 'aa'][i] ?? 'cc'}0000000000 -->\n`).join('\n')
   test.use({ book: { ...BOOK, 'en/a.qmd': marked } })

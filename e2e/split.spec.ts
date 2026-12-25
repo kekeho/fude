@@ -44,6 +44,89 @@ test('左右の章を、どちらも書いて保存でき、取り消しは章�
   await expect(app.manuscript).toContainText('離れていく．続き．')
 })
 
+test('左右を入れ替えても、欄を開いて閉じても、取り消しとやり直しは章ごとに効く', async ({ app, page }) => {
+  await open(page)
+  await app.caretAfter('少しずつ離れていく．')
+  await page.keyboard.type('一の文．')
+  await writeRight(app, page, '選んだ値は後から変わらない．', '二の文．')
+  const has = () => page.evaluate(([time, other]) => [time, other].map((p, i) => window.__desk!.project.chapter(p).doc.textContent.includes(['一の文．', '二の文．'][i])), [TIME, CONSENSUS])
+  await pane(page).getByRole('button', { name: '左右を入れ替える' }).click()
+  expect(await path(page)).toBe(CONSENSUS)
+  await page.keyboard.press('Meta+z')
+  expect(await has()).toEqual([true, false])
+  await page.keyboard.press('Meta+Shift+z')
+  expect(await has()).toEqual([true, true])
+  await app.caretAfter('一の文．', RIGHT)
+  await page.keyboard.press('Meta+z')
+  expect(await has()).toEqual([false, true])
+  // 欄を開くと、書いていた章だけが残る。そこでやり直し、戻してからも、もう片方は動かない
+  await page.keyboard.press('Meta+1')
+  await expect(pane(page)).toBeHidden()
+  expect(await sides(page)).toEqual([TIME])
+  await page.keyboard.press('Meta+Shift+z')
+  expect(await has()).toEqual([true, true])
+  await page.keyboard.press('Meta+1')
+  await expect(right(page)).toContainText('一の文．')
+  await page.keyboard.press('Meta+z')
+  expect(await has()).toEqual([false, true])
+  await app.caretAfter('二の文．')
+  await page.keyboard.press('Meta+z')
+  expect(await has()).toEqual([false, false])
+})
+
+test('開閉をくり返しても、部品は増えず、カーソルのある章に付く', async ({ app, page }) => {
+  await open(page)
+  await app.caretAfter('選んだ値は後から変わらない．', RIGHT)
+  for (const key of ['Meta+1', 'Meta+3', 'Meta+4', 'Meta+2', 'Meta+.', 'Meta+1']) {
+    await page.keyboard.press(key)
+    await expect(pane(page)).toBeHidden()
+    expect(await sides(page)).toEqual([CONSENSUS])
+    await page.keyboard.press(key)
+    await expect(right(page)).toContainText('合意とは')
+    expect(await sides(page)).toEqual([TIME, CONSENSUS])
+    expect(await path(page)).toBe(CONSENSUS)
+  }
+  expect(await page.evaluate(() => ['.host', '.manuscript', '.finder', '.section-notes'].map((s) => document.querySelectorAll(s).length))).toEqual([2, 2, 0, 0])
+  // 検索は右の章だけ
+  await page.keyboard.press('Meta+f')
+  await page.getByRole('textbox', { name: '検索する文字列' }).fill('合意')
+  await expect(pane(page).locator('.finder input').first()).toBeVisible()
+  await expect(page.locator('.finder .count')).toHaveText(/^1\/\d+$/)
+  await page.keyboard.press('Escape')
+  // 校正の指摘は、左右それぞれの章に付く
+  await page.evaluate(([time, other]) => {
+    const d = window.__desk!
+    const of = (path: string, exact: string) => ({ path, finding: { id: path, by: 'word' as const, block: d.project.chapter(path).doc.children.find((n) => n.textContent.includes(exact))!.attrs.bid, quote: { exact, prefix: '', suffix: '' }, category: 'x', message: '', suggestion: '直した語' } })
+    d.addFindings([of(time, '水晶発振器'), of(other, '複数のプロセス')], () => false)
+  }, [TIME, CONSENSUS])
+  await expect(app.manuscript.locator('.pin-finding')).toHaveText('水晶発振器')
+  await expect(right(page).locator('.pin-finding')).toHaveText('複数のプロセス')
+  await right(page).locator('.pin-finding').click()
+  await page.keyboard.press('Meta+3')
+  await expect(app.pane('校正')).toBeVisible()
+  expect(await sides(page)).toEqual([CONSENSUS])
+})
+
+test('右で書いた文も、ほかのアプリに移るときと、別の本を開くときに残る', async ({ app, page }) => {
+  await open(page)
+  await app.caretAfter('少しずつ離れていく．')
+  await page.keyboard.type('左の文．')
+  await writeRight(app, page, '選んだ値は後から変わらない．', '右の文．')
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect.poll(() => app.read(CONSENSUS), { timeout: 1000 }).toContain('右の文．')
+  expect(await app.read(TIME)).toContain('左の文．')
+  // 右にカーソルのあるまま、別の本へ
+  await page.keyboard.press('Meta+Shift+n')
+  const dialog = page.getByRole('dialog', { name: '新しい本を作成' })
+  await dialog.getByLabel('書名').fill('夜の図書館')
+  await dialog.getByRole('button', { name: '保存場所を選択…' }).click()
+  await expect(app.manuscript.locator('h1')).toContainText('第一章')
+  await expect(pane(page)).toBeHidden()
+  await page.keyboard.type('書き始める。')
+  await app.save()
+  expect(await app.read('chapters/chapter-1.qmd')).toContain('書き始める。')
+})
+
 test('アウトラインで選んだ章は、カーソルのある列に開く。もう出ている章なら、その列へ移る', async ({ app, page }) => {
   await open(page)
   await app.caretAfter('選んだ値は後から変わらない．', RIGHT)
@@ -209,6 +292,17 @@ test('ほかの変更とぶつかった章の列に、知らせが出る', async
   await expect(banner).toBeHidden()
   await expect(right(page)).toContainText('よその編集')
   await expect(app.manuscript).toContainText('左の文．')
+  // 右の章を上書きしても、左の章は書き替わらない
+  await writeRight(app, page, '選んだ値は後から変わらない．', '残す文．')
+  await app.caretAfter('左の文．')
+  await app.rewrite(CONSENSUS, 'よその編集', 'また別の編集')
+  await page.keyboard.press('Meta+s')
+  const before = await app.read(TIME)
+  await banner.getByRole('button', { name: 'この内容で上書き' }).click()
+  await expect(banner).toBeHidden()
+  expect(await app.read(CONSENSUS)).toContain('残す文．')
+  expect(await app.read(CONSENSUS)).not.toContain('また別の編集')
+  expect(await app.read(TIME)).toBe(before)
 })
 
 test('読み上げは、もう片方の列へ移っても続く', async ({ app, page }) => {

@@ -65,6 +65,8 @@ else await k.page.evaluate(() => window.__desk.show('chapters/c5.qmd'))
 // 本物のキー入力。パネルごとに、1文字あたりの CPU の時間を測る。
 if (want('原稿だけ')) await type(k.page, k.cpu, k.cdp, '原稿だけ')
 for (const [name, key] of PANES) if (want(name)) { await k.page.keyboard.press(`${CMD}+${key}`); await k.page.waitForTimeout(700); await type(k.page, k.cpu, k.cdp, name); await k.page.keyboard.press(`${CMD}+${key}`); await k.page.waitForTimeout(200) }
+// 2分割の、右の列に書くとき。
+if (want('別の章（右に書く）')) { await k.page.keyboard.press(`${CMD}+5`); await k.page.waitForTimeout(700); if (await k.page.evaluate(() => { const d = window.__desk; if (d.twin) d.show(d.twin.path); return !!d.twin })) await type(k.page, k.cpu, k.cdp, '別の章（右に書く）'); await k.page.keyboard.press(`${CMD}+5`); await k.page.waitForTimeout(200) }
 if (want('検索')) { await k.page.keyboard.press(`${CMD}+Shift+f`); await k.page.waitForTimeout(400); const a = await k.cpu(); await k.page.keyboard.type('時刻'); await k.page.waitForTimeout(1500); if (a) rows['本全体を検索（CPU）'] = ((await k.cpu()).TaskDuration - a.TaskDuration).toFixed(0); await k.page.keyboard.press('Escape') }
 if (want('休み')) { const a = await k.cpu(); await k.page.waitForTimeout(12_000); if (a) rows['何もしない12秒（CPU）'] = ((await k.cpu()).TaskDuration - a.TaskDuration).toFixed(0) }
 rows['メモリ（JS、MB）'] = await k.page.evaluate(() => Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576)); await k.page.context().close()

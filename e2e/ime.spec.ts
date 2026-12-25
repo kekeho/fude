@@ -1,4 +1,4 @@
-import { expect, test, TIME, type App } from './app'
+import { CONSENSUS, expect, test, TIME, type App } from './app'
 import type { Page } from '@playwright/test'
 
 /** 日本語入力。読みを打ち、変換して、確定する。`final` を省くと、読みのまま確定する。 */
@@ -120,3 +120,38 @@ test('変換を確定する Return では、欄を閉じたり進めたりしな
   await expect(search).toBeVisible()
   await expect(search).toHaveValue('本')
 })
+
+/** メニューバーから選ぶと、変換の途中でも章や列が替わる。打ちかけの読みは、打っていた章にだけ残る。 */
+const MOVES: [string, boolean, (page: Page) => Promise<unknown>][] = [
+  ['ほかの章へ移る', false, (page) => page.evaluate((p) => window.__desk!.open(p), 'index.qmd')],
+  ['左の章へ移る', true, (page) => page.evaluate((p) => window.__desk!.open(p), TIME)],
+  ['右の章を替える', true, (page) => page.evaluate((p) => window.__desk!.putBeside(p), 'index.qmd')],
+  ['左右を入れ替える', true, (page) => page.evaluate(() => window.__desk!.swapBeside())],
+  ['資料を開く', true, (page) => page.locator('.bar').getByRole('button', { name: '資料', exact: true }).evaluate((b: HTMLElement) => b.click())],
+  ['2分割を閉じる', true, (page) => page.locator('.split-pane > header').getByRole('button', { name: '閉じる' }).evaluate((b: HTMLElement) => b.click())],
+]
+for (const [name, split, move] of MOVES)
+  test(`変換の途中で${name}と、読みは打っていた章に残る`, async ({ app, page }) => {
+    const here = split ? CONSENSUS : TIME
+    if (split) {
+      await page.keyboard.press('Meta+5')
+      await expect(page.getByRole('textbox', { name: '右の章' })).toContainText('合意とは')
+      await app.caretAfter('選んだ値は後から変わらない．', '.split-pane .manuscript')
+      await page.waitForTimeout(100)
+    } else await app.caretAfter('この章では，時刻のかわりに因果で順序を考える．')
+    const cdp = await page.context().newCDPSession(page)
+    const compose = (text: string) => cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+    for (const text of ['へ', 'へい', 'へいか']) await compose(text)
+    expect(await page.evaluate(() => window.__desk!.view.composing)).toBe(true)
+    await move(page)
+    await page.waitForTimeout(300)
+    await page.keyboard.type('続き')
+    await app.save()
+    const texts = Object.fromEntries(await Promise.all([TIME, CONSENSUS, 'index.qmd'].map(async (p) => [p, (await app.read(p))!])))
+    for (const [path, text] of Object.entries(texts)) expect(text.split('へいか').length - 1, path).toBe(path === here ? 1 : 0)
+    // 続きは、いまカーソルのある章に、1度だけ入る。
+    const now = await page.evaluate(() => window.__desk!.path)
+    for (const [path, text] of Object.entries(texts)) expect(text.split('続き').length - 1, path).toBe(path === now ? 1 : 0)
+    // 画面と中身も同じ。
+    expect(await page.evaluate(() => window.__desk!.columns.every((c) => c.editor.state.doc.eq(window.__desk!.project.chapter(c.path).doc) && c.editor.view.dom.textContent!.includes('へいか') === c.editor.state.doc.textContent.includes('へいか')))).toBe(true)
+  })
