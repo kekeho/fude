@@ -50,7 +50,7 @@ Click an equation to edit it. When you type `\` and a few letters, fude lists th
 
 ## Cross-references {#sec-refer}
 
-To refer to a chapter, figure, table, equation, or published work, type `@` and choose from the list. fude inserts a numbered reference such as [@eq-pace]. If you reorder chapters and the numbers change, the references change with them.
+To refer to a chapter, figure, table, or equation, type `@` and choose from the list. fude inserts a numbered reference such as [@eq-pace]. If you reorder chapters and the numbers change, the references change with them. To cite a published work, type `/` and choose Reference ([@sec-references]).
 
 Click a reference to see what it refers to in a small window. Hold ⌘ and click to go there, and press ⌘[ to come back.
 

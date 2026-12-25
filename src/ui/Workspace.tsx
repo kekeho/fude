@@ -541,8 +541,18 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   const variants = useVariants()
   const [naming, setNaming] = useState<string | null>(null)
   const [citing, setCiting] = useState<Citing | null>(null)
+  const [refFocus, setRefFocus] = useState<{ key?: string; at: number } | null>(null)
   const [indexing, setIndexing] = useState<Indexing | null>(null)
   const addReference = useCallback((query: string) => setCiting({ query, insert: true }), [])
+  const openReferences = useCallback(
+    (key?: string) => {
+      if (zen) toggleZen(false)
+      setOpened(null)
+      setPane('sources')
+      setRefFocus({ key, at: Date.now() })
+    },
+    [zen, toggleZen],
+  )
   const findings = project.shelf.reduce((n, p) => n + project.chapter(p).sidecar.findings.length, 0) + problems.filter((p) => !p.minor).length + variants.length
   const statusText = { saved: t('保存済み'), editing: t('編集中'), conflict: t('自動保存を一時停止中'), error: status.message }[status.kind]
   const unrecorded = git.state ? ofBook(git.state.changes, project.isPart) : 0
@@ -740,7 +750,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
               )}
               {!TOUCH && notes && !roomy && pane !== 'twin' && <SectionNotes openEvidence={openEvidence} />}
               <Guard key={pane} close={() => setPane(null)}>
-              {pane === 'sources' && <SourcesPane linking={linking} linked={() => (setLinking(null), slim && setPane(null))} opened={opened} setOpened={setOpened} cite={setCiting} index={setIndexing} />}
+              {pane === 'sources' && <SourcesPane linking={linking} linked={() => (setLinking(null), slim && setPane(null))} opened={opened} setOpened={setOpened} cite={setCiting} index={setIndexing} refFocus={refFocus} />}
               {pane === 'chapter' && aside && project.chapters.has(aside) && <ChapterPane path={aside} set={setAside} />}
               {pane === 'twin' && <TwinPane folder={editions.some((e) => e.folder && e.folder === language) ? language : editions[1]?.folder ?? ''} close={parallel} glossary={() => setGlossary(true)} survey={() => setSurvey(true)} />}
               {pane === 'logic' && <LogicPane key={center?.block ?? ''} focus={center} setFocus={setCenter} pick={startPicking} table={table} setTable={setTable} />}
@@ -780,8 +790,8 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
         )}
       </section>
 
-      <SuggestMenu note={note} addReference={addReference} />
-      <FieldPopover />
+      <SuggestMenu note={note} addReference={addReference} openReferences={openReferences} />
+      <FieldPopover openReferences={openReferences} addReference={addReference} />
       {!covering && !picking && !noting && <TermMarks variants={variants} />}
       {citing && <ReferenceDialog citing={citing} close={() => (setCiting(null), desk.focus())} />}
       {indexing && <IndexDialog indexing={indexing} close={() => setIndexing(null)} />}

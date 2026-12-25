@@ -32,11 +32,11 @@ test('ただの角括弧やメールアドレスは、文字のまま', async ({
 test('`[@` と打ってから候補を選んでも、括弧が二重にならない', async ({ app, page }) => {
   await app.caretAfter('この章では，時刻のかわりに因果で順序を考える．')
   await page.keyboard.press('Enter')
-  await page.keyboard.type('先行研究[@matt')
+  await page.keyboard.type('定義[@def-hb')
   await page.keyboard.press('Enter')
   await page.keyboard.type('による．')
   await app.save()
-  expect(await app.read(TIME)).toContain('\n先行研究[@mattern1989virtual]による．\n')
+  expect(await app.read(TIME)).toContain('\n定義[@def-hb]による．\n')
 })
 
 const BLOCKS: [string, string, string][] = [
