@@ -1,15 +1,17 @@
 import { legible } from '../history/diff'
 import { Pieces } from './Diff'
 import { Reading } from './Unit'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { annotations } from '../editor/annotations'
 import { qmdInlineHtml } from '../editor/render'
 import { ASPECTS, lintFindings, review, units, type Aspect, type Scope } from '../review/review'
+import { checkAcronyms } from '../review/acronyms'
+import { checkRetractions, type RetractionNotice } from '../review/retractions'
 import { outlineOf, partTitle } from '../book'
 import { fileName } from '../evidence/name'
-import type { Problem } from '../review/refs'
+import { citedIn, type Problem } from '../review/refs'
 import type { Finding } from '../sidecar/types'
-import { useDesk } from './hooks'
+import { useDesk, useStored } from './hooks'
 import { TermGroups, type Variant } from './Terms'
 import { Icon } from './icons'
 import { TOUCH } from '../platform/screen'
@@ -183,6 +185,8 @@ export function ReviewPane({ range, setRange, problems, variants, addTerm }: { r
         </div>
         {message && <p className="alert" role="alert">{message}</p>}
         <Problems name={t('参照と数式の問題 {n}件', { n: problems.filter((p) => !p.minor).length })} list={problems.filter((p) => !p.minor)} />
+        <AcronymIssues />
+        <RetractionCheck />
         <Stale />
         <MissingSources />
         {!project.front && <TermGroups variants={variants} add={addTerm} />}
@@ -228,6 +232,98 @@ export function ReviewPane({ range, setRange, problems, variants, addTerm }: { r
           </article>
         ))}
       </div>
+    </section>
+  )
+}
+
+/** 略語の未定義・重複定義・正式名称の揺れ（#53）。見送った略語は次から出さない。 */
+function AcronymIssues() {
+  const desk = useDesk()
+  const { project } = desk
+  const [open, setOpen] = useState(false)
+  const [ignored, setIgnored] = useStored<string[]>(`ignoredAcronyms:${project.info.path}`, [])
+  const issues = useMemo(() => checkAcronyms(project, project.book, new Set(ignored)), [project, project.version, ignored])
+  if (!issues.length) return null
+  const name = t('略語の確認 {n}件', { n: issues.length })
+  return (
+    <section aria-label={name}>
+      <div className="group">
+        <button type="button" className="fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'down' : 'right'} />
+          {name}
+        </button>
+      </div>
+      {open &&
+        issues.map((item, i) => (
+          <article key={`${item.path}:${item.block}:${item.acronym}:${i}`} className="finding" onClick={() => desk.reveal(item.path, item)}>
+            <header>
+              <span className="category">{item.acronym}</span>
+              <span>{project.title(item.path)}</span>
+            </header>
+            <p>{item.message}</p>
+            <div className="replies" onClick={(e) => e.stopPropagation()}>
+              <button type="button" className="btn is-small" onClick={() => setIgnored([...new Set([...ignored, item.acronym])])}>
+                {t('見送る')}
+              </button>
+            </div>
+          </article>
+        ))}
+    </section>
+  )
+}
+
+/** 文献の撤回・懸念の表明・訂正を Crossref で確認する（#53）。ボタンを押したときだけ DOI を送る。 */
+function RetractionCheck() {
+  const desk = useDesk()
+  const { project } = desk
+  const [checking, setChecking] = useState(false)
+  const [status, setStatus] = useState('')
+  const [notices, setNotices] = useState<RetractionNotice[]>([])
+  const [ignored, setIgnored] = useStored<string[]>(`ignoredRetractions:${project.info.path}`, [])
+  if (!project.references.length) return null
+  const visible = notices.filter((n) => !ignored.includes(`${n.doi}:${n.kind}`))
+  const run = async () => {
+    setChecking(true)
+    setStatus(t('Crossref に照会中…'))
+    try {
+      const res = await checkRetractions(project, undefined, (done, total) => setStatus(t('Crossref に照会中… {done}/{total}', { done, total })))
+      setNotices(res.notices)
+      setStatus(res.checked === 0 ? t('DOI のある文献がありません。') : res.notices.length === 0 ? t('{n}件の文献を確認し、撤回・訂正の記録は見つかりませんでした。', { n: res.checked }) : '')
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : String(e))
+    }
+    setChecking(false)
+  }
+  const jump = (key: string) => {
+    const place = citedIn(project).get(key)?.[0]
+    if (place) desk.reveal(place.path, { block: place.block, quote: null })
+  }
+  return (
+    <section aria-label={t('撤回された文献の確認')}>
+      <div className="group">
+        <span>{t('文献の撤回・訂正')}</span>
+        <button type="button" className="btn is-small" style={{ marginLeft: 'auto' }} disabled={checking} onClick={() => void run()}>
+          {checking ? t('確認中…') : t('撤回・訂正を確認')}
+        </button>
+      </div>
+      {status && <p className="quiet" style={{ margin: '4px 10px' }}>{status}</p>}
+      {visible.map((n) => (
+        <article key={`${n.doi}:${n.kind}:${n.noticeUrl}`} className="finding" onClick={() => jump(n.key)}>
+          <header>
+            <span className="category">{n.kind === 'retraction' ? t('撤回') : n.kind === 'concern' ? t('懸念の表明') : t('訂正')}</span>
+            <span>{n.title}</span>
+          </header>
+          <p>{n.message}</p>
+          <div className="replies" onClick={(e) => e.stopPropagation()}>
+            <a className="btn is-small" href={n.noticeUrl} target="_blank" rel="noreferrer">
+              {t('告知を開く')}
+            </a>
+            <button type="button" className="btn is-small" onClick={() => setIgnored([...new Set([...ignored, `${n.doi}:${n.kind}`])])}>
+              {t('見送る')}
+            </button>
+          </div>
+        </article>
+      ))}
     </section>
   )
 }

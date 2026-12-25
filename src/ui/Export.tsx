@@ -3,6 +3,7 @@ import { bookFormats } from '../book'
 import { bookInfo } from '../cover/wiring'
 import { writeReasons } from '../reasons'
 import { writeTexBundle } from '../texExport'
+import { checkAnonymity, inspectPdf, type AnonymityReport } from '../review/submission'
 import type { Desk } from '../desk'
 import { checkRefs, type Problem } from '../review/refs'
 import { useDesk, useStored } from './hooks'
@@ -59,8 +60,20 @@ export function useExport(): Exports {
         if (canceled) return desk.say(t('書き出しをキャンセルしました'))
       }
       const path = made
+      let pageNote = ''
+      if (path.endsWith('.pdf')) {
+        try {
+          const pdfBytes = await project.backend.readBytes(path)
+          const report = await inspectPdf(pdfBytes)
+          const storedLimit = Number(localStorage.getItem(`pageLimit:${project.info.path}`) || 0)
+          const over = storedLimit > 0 && report.bodyPages > storedLimit ? t('（上限を{n}ページ超過）', { n: report.bodyPages - storedLimit }) : ''
+          pageNote = t('（全{total}ページ・本文{body}ページ）', { total: report.totalPages, body: report.bodyPages }) + over
+        } catch {
+          // PDF の読み取りに失敗しても書き出し自体は完了している。
+        }
+      }
       const note = outdated.length ? t('（元の本で変更された図が{n}点あります: {files}）', { n: outdated.length, files: outdated.join(t('、')) }) : ''
-      desk.say(t('{path} に書き出しました', { path }) + note, { name: t('開く|ファイル'), run: () => void exporter.open(path, false).catch((e) => desk.say(String(e))) }, 30_000, { name: t('Finder で表示'), run: () => void exporter.open(path, true).catch((e) => desk.say(String(e))) })
+      desk.say(t('{path} に書き出しました', { path }) + pageNote + note, { name: t('開く|ファイル'), run: () => void exporter.open(path, false).catch((e) => desk.say(String(e))) }, 30_000, { name: t('Finder で表示'), run: () => void exporter.open(path, true).catch((e) => desk.say(String(e))) })
     } catch (e) {
       desk.say(e instanceof Error ? e.message : String(e))
     } finally {
@@ -140,6 +153,66 @@ function Untranslated({ desk, folder, close }: { desk: Desk; folder: string; clo
           {r.name}
         </button>
       ))}
+    </div>
+  )
+}
+
+/** 投稿前の点検（ページ上限・匿名投稿の身元漏れ）。必要なときだけ開く。 */
+function SubmissionCheck({ desk, edition, close }: { desk: Desk; edition: Edition; close: () => void }) {
+  const { project } = desk
+  const [open, setOpen] = useState(false)
+  const [limit, setLimit] = useStored<string>(`pageLimit:${project.info.path}`, '')
+  const [extra, setExtra] = useStored<string>(`anonExtra:${project.info.path}`, '')
+  const [report, setReport] = useState<AnonymityReport | null>(null)
+  useEffect(() => {
+    if (!open) return
+    let live = true
+    const terms = extra
+      .split(/[,、，\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+    void checkAnonymity(project, edition.book, terms).then((r) => live && setReport(r), () => {})
+    return () => void (live = false)
+  }, [open, project, edition, extra])
+
+  return (
+    <div className="leftovers" role="group" aria-label={t('投稿前の点検')}>
+      <button type="button" className="btn is-small" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t('投稿前の点検（ページ数・匿名）')}
+      </button>
+      {open && (
+        <div style={{ width: '100%', display: 'grid', gap: 6, marginTop: 6 }}>
+          <label className="labelled">
+            <span>{t('本文ページ数の上限')}</span>
+            <input type="number" min={0} placeholder={t('例: 12（空欄なら上限なし）')} value={limit} onChange={(e) => setLimit(e.target.value)} />
+          </label>
+          <label className="labelled">
+            <span>{t('匿名点検で追加確認する語')}</span>
+            <input type="text" placeholder={t('カンマ区切り（研究室名、システム名など）')} value={extra} onChange={(e) => setExtra(e.target.value)} />
+          </label>
+          {report && (
+            <>
+              <p className="quiet" style={{ margin: 0 }}>
+                {t('調べた項目: {items}', { items: report.checkedItems.join(t('、')) })}
+              </p>
+              {report.hits.length === 0 ? (
+                <p className="quiet" style={{ margin: 0 }}>
+                  {t('上記の項目では該当箇所が見つかりませんでした（「私たちの以前の研究」等の表現は目視で確認してください）。')}
+                </p>
+              ) : (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {report.hits.slice(0, 12).map((h, i) => (
+                    <button key={i} type="button" className="btn is-small" title={h.message} onClick={() => h.block && (close(), desk.reveal(h.path, h))}>
+                      {h.term}
+                    </button>
+                  ))}
+                  {report.hits.length > 12 && <span className="quiet">{t('ほか {n}件', { n: report.hits.length - 12 })}</span>}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -237,6 +310,7 @@ function ExportDialog({ desk, run, close }: { desk: Desk; run: (edition: Edition
           </label>
         )}
         {folder === project.front && <Leftovers desk={desk} close={close} />}
+        <SubmissionCheck desk={desk} edition={edition} close={close} />
         {folder && <Untranslated desk={desk} folder={folder} close={close} />}
         <p className="quiet">{t('Quarto で書き出します。書き出し済みのほかの形式は、そのまま残ります。')}</p>
         <p className="quiet">
