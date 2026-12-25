@@ -14,7 +14,7 @@ const stacks = {
   yuL: `L2, 'YuMincho', 'Yu Mincho', 'Hiragino Mincho ProN', serif`,
 }
 const K = (c, s = '') => `<span class="katex"><span class="katex-html"><span class="mord mathnormal t ${c}" ${s}>ρ</span></span></span>`
-const items = [['k', '国'], ['m0', K('')], ['k', '国'], ['m1', K('i1')], ['k', '国'], ['m2', '<span class="i2 t">ρ</span>'], ['k', '国'], ['m3', K('i3')], ['k', '国'], ['m4', K('i4')], ['k', '国'], ['m5', '<span class="i5 t">ρ</span>'], ['k', '国'], ['w85', '<span class="t" style="font-size:.85em">8.6</span>'], ['k', '国'], ['w88', '<span class="t" style="font-size:.88em">8.6</span>'], ['k', '国'], ['w90', '<span class="t" style="font-size:.9em">8.6</span>'], ['k', '国'], ['w95', '<span class="t" style="font-size:.95em">8.6</span>'], ['k', '国'], ['w100', '<span class="t">8.6</span>'], ['k', '国'], ['t', '50'], ['k', '国']]
+const items = [['k', '国'], ['t', '50'], ['k', '国'], ['t', '1'], ['k', '国'], ...[85, 867, 88, 89, 90, 91, 92, 933, 95, 1].flatMap((n) => [['w' + n, `<span class="t" style="font-size:${n === 1 ? 1 : '.' + n}em">8.6</span>`], ['k', '国']])]
 const line = items.map(([c, s]) => `<span class="i ${c}">${s}</span>`).join('')
 const html = `<!doctype html><meta charset=utf-8><link rel=stylesheet href="${pathToFileURL('node_modules/katex/dist/katex.min.css').href}"><style>${faces}
 body { margin: 0; background: #fff; color: #000; display: flex; }
@@ -29,7 +29,7 @@ div { writing-mode: vertical-rl; font-size: 30px; line-height: 2; height: 1050px
 .i3.i3.i3 { font-family: KM, 'Hiragino Mincho ProN'; font-style: italic; }
 .i4.i4.i4 { line-height: 1; vertical-align: middle; }
 .i5 { font-family: KM, 'Hiragino Mincho ProN'; font-style: italic; font-size: 1.05em; }
-</style>${Object.entries(stacks).flatMap(([n, f]) => [400, 700].map((w) => `<div id="${n}-${w}" style="font-family: ${f}; font-weight: ${w}">${line}</div>`)).join('')}`
+</style>${[15, 16, 17, 18, 20].map((z) => `<div id="${z}px" style="font-family: ${stacks.L2b}; font-size: ${z}px">${line}</div>`).join('')}`
 writeFileSync('out/lab.html', html)
 for (const [name, type] of [['webkit', webkit], ['chromium', chromium]]) {
   const b = await type.launch()

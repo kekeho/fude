@@ -15,20 +15,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npx playwright install chromium webkit
-      - run: npx tsc --noEmit
-      - run: |
-          mkdir -p out
-          npx playwright test e2e/beside.spec.ts --workers=2 --reporter=list > out/e2e.txt 2>&1 || true
-          cp src/ui/style.css /tmp/new.css && git show f368249:src/ui/style.css > src/ui/style.css
-          npx playwright test e2e/beside.spec.ts -g 中心に --reporter=list > out/e2e-old.txt 2>&1 || true
-          cp /tmp/new.css src/ui/style.css
-          node shots/shot.mjs "$PWD" after
-      - run: npx vitest run tests/zz-book.test.ts
-      - uses: quarto-dev/quarto-actions/setup@v2
-        with: { version: 1.11.10, tinytex: true }
-      - continue-on-error: true
-        run: |
-          (cd tmpbook && quarto render --to pdf > ../out/pdf.log 2>&1; cp _book/*.pdf ../out/book.pdf)
+      - run: node shots/lab.mjs
       - if: always()
         run: |
           git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
