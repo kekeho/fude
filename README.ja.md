@@ -91,7 +91,7 @@ CHAOS=1,2,3 npx playwright test e2e/chaos.spec.ts
 | `site/` | 製品ページ。試用版は`scripts/site.sh`で作る |
 | `.github/workflows/` | テスト、各OS用のビルド、製品ページの公開 |
 
-設計の理由は、[DESIGN.ja.md](DESIGN.ja.md)に書いています。
+設計の理由は、[DESIGN.ja.md](DESIGN.ja.md)に書いています。不具合の報告や変更の送り方は、[CONTRIBUTING.ja.md](CONTRIBUTING.ja.md)を見てください。
 
 ## ライセンス
 
