@@ -1,4 +1,4 @@
-import { expect, test, TIME } from './app'
+import { CONSENSUS, expect, test, TIME } from './app'
 
 test('打つと2秒で保存され、変わるのはその行だけ', async ({ app, page }) => {
   const before = (await app.read(TIME))!
@@ -170,6 +170,48 @@ test('ほかで書き換えられたら、上書きせずに知らせる', async
   await banner.getByRole('button', { name: 'この内容で上書き' }).click()
   await expect(banner).toBeHidden()
   expect(await app.read(TIME)).toContain('残す編集．')
+})
+
+test('1つの章がほかの変更とぶつかっても、書いている章は替わらない', async ({ app, page }) => {
+  await app.caretAfter('逆は成り立たない．')
+  await page.keyboard.type('こちらの編集．')
+  await page.evaluate(
+    async ([time, other]) => {
+      const d = window.__desk!
+      d.open(other)
+      const now = (await d.project.backend.readText(time))!
+      await d.project.backend.writeText(time, now.replace('NTPは', 'NTP（よその編集）は'), now)
+      window.dispatchEvent(new Event('focus'))
+    },
+    [TIME, CONSENSUS],
+  )
+  await expect(page.getByRole('alert')).toContainText('別のアプリで変更されました')
+  expect(await page.evaluate(() => window.__desk!.path)).toBe(CONSENSUS)
+})
+
+test('1つの章がほかの変更とぶつかっているあいだも、ほかの章は自動で保存される', async ({ app, page }) => {
+  await app.caretAfter('逆は成り立たない．')
+  await page.keyboard.type('こちらの編集．')
+  await app.rewrite(TIME, 'NTPは', 'NTP（よその編集）は')
+  await page.keyboard.press('Meta+s')
+  const banner = page.getByRole('alert')
+  await expect(banner).toContainText('別のアプリで変更されました')
+  await app.show(CONSENSUS)
+  await app.caretAfter('選んだ値は後から変わらない．')
+  await page.keyboard.type('別の章の編集．')
+  await expect.poll(() => app.read(CONSENSUS), { timeout: 6000 }).toContain('別の章の編集．')
+  await page.keyboard.type('続き．')
+  await expect.poll(() => app.read(CONSENSUS), { timeout: 6000 }).toContain('別の章の編集．続き．')
+  // ほかのアプリに移るときは、待たずに書く
+  await page.keyboard.type('さらに続き．')
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect.poll(() => app.read(CONSENSUS), { timeout: 1000 }).toContain('続き．さらに続き．')
+  // ぶつかった章は、本人が決めるまで書かない
+  await expect(banner).toBeVisible()
+  expect(await app.read(TIME)).not.toContain('こちらの編集．')
+  await banner.getByRole('button', { name: 'この内容で上書き' }).click()
+  await expect(banner).toBeHidden()
+  expect(await app.read(TIME)).toContain('こちらの編集．')
 })
 
 test('編集していなければ、ほかの変更を黙って取り込む', async ({ app, page }) => {

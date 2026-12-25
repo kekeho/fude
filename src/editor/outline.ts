@@ -30,8 +30,14 @@ const NAMES: Record<string, string> = { figure: '図', pseudocode: '擬似コー
 /** もう一方の周の章への案内。本には載るが、節の本文ではない。 */
 export const isGuide = (node: Node) => node.type.name === 'div' && parseAttrs(node.attrs.attrs).classes.some((c) => c === 'tosecond' || c === 'tofirst')
 
-/** 段落の一文目。 */
+const firsts = new WeakMap<Node, string>()
+/** 段落の一文目。書き換えていない段落は、同じノードのまま残るので、前の結果を使う。 */
 export function topicSentence(node: Node): string {
+  let text = firsts.get(node)
+  if (text === undefined) firsts.set(node, (text = firstSentence(node)))
+  return text
+}
+function firstSentence(node: Node): string {
   if (!node.isTextblock) return node.firstChild ? topicSentence(node.firstChild) : ''
   const flat = flatten(node, 0)
   const [first] = sentences(flat.text)
@@ -64,6 +70,13 @@ function describe(node: Node): { label: string; text: string } {
   }
 }
 
+const heads = new WeakMap<Node, string>()
+function headingText(node: Node): string {
+  let text = heads.get(node)
+  if (text === undefined) heads.set(node, (text = inlineToQmd((node.toJSON() as Json).content ?? [])))
+  return text
+}
+
 export function buildOutline(doc: Node): OutlineItem[] {
   const items: OutlineItem[] = []
   let level = 0
@@ -76,7 +89,7 @@ export function buildOutline(doc: Node): OutlineItem[] {
         return
       case 'heading':
         level = node.attrs.level
-        return void items.push({ ...at, kind: 'heading', level, label: '', text: inlineToQmd((node.toJSON() as Json).content ?? []) })
+        return void items.push({ ...at, kind: 'heading', level, label: '', text: headingText(node) })
       case 'paragraph':
         if (node.content.size) items.push({ ...at, kind: 'text', level: level + 1, label: '', text: topicSentence(node) })
         return

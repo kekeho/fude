@@ -68,3 +68,12 @@ function settleComposition() {
     true,
   )
 }
+
+/** いまの変化が画面に出てから `f` を呼ぶ。返す関数でやめる。窓が隠れていると描かれないので、そのときは少し待って呼ぶ。 */
+export function afterPaint(f: () => void): () => void {
+  let done = false
+  const run = () => void (done || ((done = true), clearTimeout(late), f()))
+  const late = setTimeout(run, 120)
+  const frame = requestAnimationFrame(() => void setTimeout(run, 0))
+  return () => ((done = true), clearTimeout(late), cancelAnimationFrame(frame))
+}

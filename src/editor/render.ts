@@ -47,7 +47,19 @@ export const refs = {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
+const LIMIT = 4000
+const maths = { macros: null as unknown, html: new Map<string, string>() }
+/** 数式の HTML。同じ式は組み直さない。命令の定義が変わったら、すべて組み直す。 */
 export function mathHtml(tex: string, display: boolean): string {
+  // 空の式には、画面の言葉を出す。
+  if (!tex) return renderMath(tex, display)
+  if (maths.macros !== refs.macros || maths.html.size > LIMIT) (maths.html.clear(), (maths.macros = refs.macros))
+  const key = `${display ? 'd' : 'i'}${tex}`
+  let html = maths.html.get(key)
+  if (html === undefined) maths.html.set(key, (html = renderMath(tex, display)))
+  return html
+}
+function renderMath(tex: string, display: boolean): string {
   try {
     return withMacros.renderToString(tex, { displayMode: display, throwOnError: true, strict: false, trust: false })
   } catch (e) {

@@ -85,12 +85,18 @@ export function blockAt(doc: Node, pos: number): Located | null {
   return $pos.nodeAfter?.attrs.bid ? { node: $pos.nodeAfter, pos: $pos.pos } : null
 }
 
+const places = new WeakMap<Node, Map<string, Located>>()
+/** IDの段落。文書は書き換えるたびに別のものになるので、文書ごとに索引を1度だけ作る。 */
 export function findBlock(doc: Node, bid: string): Located | null {
-  let hit: Located | null = null
-  doc.descendants((node, pos) => {
-    if (hit) return false
-    if (node.attrs.bid === bid) hit = { node, pos }
-    return !hit && !node.isTextblock
-  })
-  return hit
+  let map = places.get(doc)
+  if (!map) {
+    const made = new Map<string, Located>()
+    doc.descendants((node, pos) => {
+      const id = node.attrs.bid
+      if (id && !made.has(id)) made.set(id, { node, pos })
+      return !node.isTextblock
+    })
+    places.set(doc, (map = made))
+  }
+  return map.get(bid) ?? null
 }

@@ -54,7 +54,7 @@ function useCorrect() {
 /** 原稿の中の、表記ルールと違う書き方に線を引く。押すと、直し方を出す。 */
 export function TermMarks({ variants }: { variants: Variant[] }) {
   const desk = useDesk()
-  const { state, view, project, path } = desk
+  const { state, view, project, path, on } = desk
   const { doc, selection } = state
   const correct = useCorrect()
   const slips = useMemo(() => slipsOf(doc, project.terms), [doc, project.terms])
@@ -66,21 +66,24 @@ export function TermMarks({ variants }: { variants: Variant[] }) {
   useEffect(() => {
     if (!CSS.highlights) return
     if (!slips.length) return void CSS.highlights.delete('term')
-    const ranges = slips
-      .filter((s) => s !== typing)
-      .slice(0, 1500)
-      .flatMap((s) => {
-        const [a, b] = [view.domAtPos(s.from, 1), view.domAtPos(s.to, -1)]
-        const range = new Range()
-        try {
-          range.setStart(a.node, a.offset)
-          range.setEnd(b.node, b.offset)
-        } catch {
-          return []
-        }
-        return [range]
-      })
-    CSS.highlights.set('term', new Highlight(...ranges))
+    return on.near.color(() => {
+      if (view.state.doc !== doc) return
+      const ranges = slips
+        .filter((s) => s !== typing && !on.near.isFarAt(s.from))
+        .slice(0, 1500)
+        .flatMap((s) => {
+          const [a, b] = [view.domAtPos(s.from, 1), view.domAtPos(s.to, -1)]
+          const range = new Range()
+          try {
+            range.setStart(a.node, a.offset)
+            range.setEnd(b.node, b.offset)
+          } catch {
+            return []
+          }
+          return [range]
+        })
+      CSS.highlights.set('term', new Highlight(...ranges))
+    })
   }, [slips, typing, view, path])
   useEffect(() => () => void CSS.highlights?.delete('term'), [])
 

@@ -146,7 +146,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
       desk.remember()
       if (desk.cover?.dirty) await desk.cover.save()
       if (desk.drawing?.store.path) await desk.drawing.store.save()
-      if (desk.status.kind === 'conflict') return
+      if (desk.status.kind === 'conflict') return void (await desk.autosave())
       if (project.dirty) await desk.save()
       await keeper.leave()
     }
@@ -554,13 +554,16 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   )
   const withMargin = zen ? zenNotes : roomy
 
+  // 使う要素に、それぞれ直接渡す。親から `inherit` で受け取らせると、Mac の WebKit では、開いたあとも前の幅のままになる。
+  const widths = { '--side': `${docked ? sideWidth : 0}px`, '--pane': `${paneWidth}px`, '--side-open': `${sideWidth}px` } as React.CSSProperties
   return (
     <div
       className={`app is-${backend.kind}${zen ? ' is-zen' : ''}${picking ? ' is-picking' : ''}${paneWidth ? ' has-pane' : ''}${low && pane && !zen ? ' has-low-pane' : ''}${withMargin ? ' has-margin' : ''}${docked ? ' has-side' : ''}${slim ? ' is-slim' : ''}${desk.reading ? ' is-reading' : ''}`}
-      style={{ '--side': `${docked ? sideWidth : 0}px`, '--pane': `${paneWidth}px`, '--side-open': `${sideWidth}px` } as React.CSSProperties}
+      style={widths}
     >
       {(docked || over) && (
         <Sidebar
+          style={widths}
           over={over}
           finding={finding}
           openCover={openCover}
@@ -589,7 +592,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
         />
       )}
       {over && TOUCH && <div className="veil" onClick={() => setPeek(false)} />}
-      {docked && <Resizer width={sideWidth} set={(w) => setSideWidth(Math.round(Math.max(220, Math.min(TOUCH ? 460 : 420, w))))} />}
+      {docked && <Resizer style={widths} width={sideWidth} set={(w) => setSideWidth(Math.round(Math.max(220, Math.min(TOUCH ? 460 : 420, w))))} />}
 
       <section className="main">
         {!zen && (
@@ -657,7 +660,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
           </header>
         )}
 
-        <div className="work" inert={covering}>
+        <div className="work" style={widths} inert={covering}>
           {half && <div className="twin-head">{languageName(project.editionOf(desk.main.path).lang)}</div>}
           <main className="sheet" ref={sheet}>
             {search && <FindBar finding={search} close={() => setSearch(null)} />}
@@ -820,14 +823,14 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
       {noting && <NoteField noting={noting} close={() => setNoting(null)} />}
       <Player speaker={speaker} text={phrase ? phrase.text : ''} />
       {speaker.error && (
-        <div className="float toast" role="alert">
+        <div className="float toast" style={widths} role="alert">
           {speaker.error}
           <button type="button" className="btn" onClick={() => ((speaker.error = null), desk.changed())}>
             {t('閉じる')}
           </button>
         </div>
       )}
-      <Toaster />
+      <Toaster style={widths} />
       {migrating && (
         <Migrate
           lift={lift}
@@ -870,7 +873,7 @@ function NextChapter() {
   )
 }
 
-function Toaster() {
+function Toaster({ style }: { style: React.CSSProperties }) {
   const desk = useDesk()
   const { toast } = desk
   useEffect(() => {
@@ -880,7 +883,7 @@ function Toaster() {
   }, [desk, toast])
   if (!toast) return null
   return (
-    <div className="float toast" role="status">
+    <div className="float toast" style={style} role="status">
       <span>{toast.text}</span>
       {[toast.action, toast.second].map(
         (action) =>
@@ -905,10 +908,11 @@ function Toaster() {
   )
 }
 
-function Resizer({ width, set }: { width: number; set: (w: number) => void }) {
+function Resizer({ style, width, set }: { style: React.CSSProperties; width: number; set: (w: number) => void }) {
   return (
     <div
       className="resizer"
+      style={style}
       role="separator"
       aria-orientation="vertical"
       aria-label={t('サイドバーの幅')}
