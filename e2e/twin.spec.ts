@@ -425,17 +425,19 @@ test('右に訳を出している章のタブを閉じると、残ったタブ�
   await expect(twin.right).toContainText('最後の段落')
 })
 
-test('2分割で左右の版が違っても、どちらの列にも次の章が出る', async ({ page, twin }) => {
-  await page.evaluate(() => window.__desk!.show('index.qmd'))
-  await page.locator('[data-row="index.qmd"], [data-row="en/index.qmd"]').first().waitFor()
-  await page.evaluate(() => window.__desk!.putBeside('en/index.qmd'))
-  await page.keyboard.press('Meta+5')
-  const right = page.getByRole('textbox', { name: '右の章' })
-  await expect(right).toContainText('A foreword')
-  for (const side of [twin.left, right]) {
-    await side.locator('p').first().click()
-    await expect(page.locator('.next-chapter button')).toHaveCount(2)
-  }
+test.describe('指で使う端末', () => {
+  test.use({ hasTouch: true })
+  test('2分割で左右の版が違っても、どちらの列にも次の章が出る', async ({ page, twin }) => {
+    await page.evaluate(() => window.__desk!.show('index.qmd'))
+    await page.evaluate(() => window.__desk!.putBeside('en/index.qmd'))
+    await page.keyboard.press('Meta+5')
+    const right = page.getByRole('textbox', { name: '右の章' })
+    await expect(right).toContainText('A foreword')
+    for (const side of [twin.left, right]) {
+      await side.locator('p').first().click()
+      await expect(page.locator('.next-chapter button')).toHaveCount(2)
+    }
+  })
 })
 
 test('対訳と2分割を行き来しても、左右の章と、訳の印を取り違えない', async ({ page, twin }) => {

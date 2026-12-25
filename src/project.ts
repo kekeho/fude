@@ -418,8 +418,10 @@ export class Project {
     const old = this.chapters.get(path)!
     if (gently && old.dirty) return null
     this.settlePairs(path)
+    const { doc } = old
     const [text, meta] = await Promise.all([this.backend.readText(path), this.backend.readText(sidecarPath(path))])
-    if (gently && this.chapters.get(path)?.dirty) return null
+    // 対訳の記録を書き直すだけでも `dirty` になるので、原稿そのものが変わったかを見る。
+    if (gently && this.chapters.get(path)?.doc !== doc) return null
     const replaced = meta !== null && meta !== old.sidecarDisk
     const sidecar = replaced ? readSidecar(meta) : { ...old.sidecar, anchors: this.anchorsFor(old) }
     const fresh = this.build(path, text ?? '', replaced ? meta : old.sidecarDisk, sidecar)
