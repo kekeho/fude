@@ -4,7 +4,9 @@ on:
   push:
     branches: [perf]
   workflow_dispatch:
-concurrency: { group: bench-${{ github.ref }}, cancel-in-progress: true }
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
 permissions: { contents: read }
 jobs:
   webkit:
