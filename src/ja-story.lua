@@ -69,6 +69,16 @@ local function tcy(tex, html)
   if quarto.doc.is_format('latex') then return pandoc.RawInline('latex', '\\tatechuyoko{' .. tex .. '}') end
   return pandoc.RawInline('html', html)
 end
+-- 小数は3字並ぶので、PDF では漢字の幅からはみ出す。1字の幅まで狭める。
+local narrowed = false
+local function narrow(run)
+  if not run:find('.', 1, true) or not quarto.doc.is_format('latex') then return run end
+  if not narrowed then
+    quarto.doc.include_text('in-header', '\\usepackage{graphicx}\n\\DeclareRobustCommand{\\fudenarrow}[1]{\\resizebox{1\\zw}{\\height}{#1}}')
+    narrowed = true
+  end
+  return '\\fudenarrow{' .. run .. '}'
+end
 local function split(el, before, after, out)
   local codes, at, i = codesOf(el.text), 1, 1
   while i <= #codes do
@@ -78,7 +88,7 @@ local function split(el, before, after, out)
       local run = utf8.char(table.unpack(codes, i, to))
       if stands(run, near(codes, i - 1, -1) or before, near(codes, to + 1, 1) or after) then
         if i > at then out:insert(pandoc.Str(utf8.char(table.unpack(codes, at, i - 1)))) end
-        out:insert(tcy(run, '<span class="tcy">' .. run .. '</span>'))
+        out:insert(tcy(narrow(run), '<span class="tcy">' .. run .. '</span>'))
         at = to + 1
       end
       i = to
@@ -97,7 +107,7 @@ local function formula(el, before, after)
   if not stands(said, before, after) then return el end
   local html = write('html')
   local tag = html:find('<strong>', 1, true) and 'b' or html:find('<em>', 1, true) and 'i' or 'span'
-  return tcy('$' .. el.text .. '$', '<' .. tag .. ' class="tcy">' .. said .. '</' .. tag .. '>')
+  return tcy(narrow('$' .. el.text .. '$'), '<' .. tag .. ' class="tcy">' .. said .. '</' .. tag .. '>')
 end
 local function upright(inlines)
   local out = pandoc.Inlines({})

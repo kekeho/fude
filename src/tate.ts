@@ -22,6 +22,9 @@ function near(said: string, at: number, step: 1 | -1): string | undefined {
   while (/[ \t\n\u00a0\u3000]/.test(said[at] ?? '')) at += step
   return said[at]
 }
+/** 立てるものに付けるクラス。小数は3字並ぶので、漢字の幅に収まるように小さくする（style.css）。 */
+const classes = (run: string) => (run.includes('.') ? ['tcy', 'is-decimal'] : ['tcy'])
+
 /** 隣の要素との境目の、空白でない字。 */
 function edge(node: ChildNode | null, step: 1 | -1): string | undefined {
   for (; node instanceof Text; node = step > 0 ? node.nextSibling : node.previousSibling) {
@@ -42,7 +45,7 @@ function formula(el: Element) {
   // 表のます目のように、数式だけが置いてあるところでも立てる。
   if (leaf && stands(said, before ?? (after ? undefined : '、'), after)) {
     // 書体の指定は、字を包む要素のクラスにある。高さをそろえるための空の要素は要らない。
-    leaf.classList.add('tcy')
+    leaf.classList.add(...classes(said))
     shown.replaceChildren(leaf)
     return
   }
@@ -71,7 +74,7 @@ export function upright(html: string): string {
       const end = m.index + m[0].length
       if (!stands(m[0], near(said, m.index - 1, -1) ?? edge(text.previousSibling, -1), near(said, end, 1) ?? edge(text.nextSibling, 1))) continue
       const span = document.createElement('span')
-      span.className = 'tcy'
+      span.classList.add(...classes(m[0]))
       span.textContent = m[0]
       parts.push(said.slice(at, m.index), span)
       at = end

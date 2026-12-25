@@ -1,6 +1,19 @@
 /* 色は themes.css の役割ごとの変数だけを使う。本文の書体と寸法（--serif --size --measure --leading）は settings.ts が入れる。 */
+
+/* 縦書きの欧文。行の中心は、空白を持つ最初の書体から決まる。STIX が先だと、立てた数字が漢字より1割ほど左に寄る。
+   空白を外した STIX を使うと、和文の書体から決まり、数字と漢字の中心がそろう。 */
+@font-face { font-family: 'STIX Tate'; font-weight: 400; src: local('STIXTwoText'), local('STIX Two Text Regular'), local('STIX Two Text'); unicode-range: U+21-7E, U+A1-24F, U+370-4FF; }
+@font-face { font-family: 'STIX Tate'; font-weight: 500; src: local('STIXTwoText_Medium'), local('STIXTwoText-Medium'), local('STIX Two Text Medium'); unicode-range: U+21-7E, U+A1-24F, U+370-4FF; }
+@font-face { font-family: 'STIX Tate'; font-weight: 700; src: local('STIXTwoText_Bold'), local('STIXTwoText-Bold'), local('STIX Two Text Bold'); unicode-range: U+21-7E, U+A1-24F, U+370-4FF; }
+@font-face { font-family: 'STIX Tate'; font-style: italic; src: local('STIXTwoText-Italic'), local('STIX Two Text Italic'); unicode-range: U+21-7E, U+A1-24F, U+370-4FF; }
+/* 立てた1字の数式も、同じ理由で、空白を外した KaTeX の書体で組む。 */
+@font-face { font-family: 'KaTeX Tate'; font-style: italic; src: url('katex/dist/fonts/KaTeX_Math-Italic.woff2') format('woff2'); unicode-range: U+21-7E, U+A1-24F, U+370-4FF; }
+@font-face { font-family: 'KaTeX Tate'; font-weight: 400; src: url('katex/dist/fonts/KaTeX_Main-Regular.woff2') format('woff2'); unicode-range: U+21-7E, U+A1-24F, U+370-4FF; }
+@font-face { font-family: 'KaTeX Tate'; font-weight: 700; src: url('katex/dist/fonts/KaTeX_Main-Bold.woff2') format('woff2'); unicode-range: U+21-7E, U+A1-24F, U+370-4FF; }
+
 :root {
   --serif: 'STIX Two Text', 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif CJK JP', serif;
+  --serif-tate: 'STIX Tate', 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif CJK JP', serif;
   --sans: -apple-system, 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans CJK JP', sans-serif;
   --mono: 'SF Mono', Menlo, 'Hiragino Sans', monospace;
   --size: 17px;
@@ -522,7 +535,8 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 /* 縦書き。段落のあいだは空けず、1字下げで区切る。 */
 
 .chapter-pane .tcy { -webkit-text-combine: horizontal; text-combine-upright: all; }
-.chapter-pane .is-vertical { writing-mode: vertical-rl; overflow: auto hidden; padding: 28px 24px 28px 40px; font: 17px/2.05 var(--serif); }
+.chapter-pane .tcy.is-decimal { font-size: 0.88em; }
+.chapter-pane .is-vertical { --serif: var(--serif-tate); writing-mode: vertical-rl; overflow: auto hidden; padding: 28px 24px 28px 40px; font: 17px/2.05 var(--serif); }
 .is-vertical .reading { padding: 0; margin: 0; }
 .is-vertical .reading :is(p, blockquote) { margin: 0; }
 .is-vertical .is-in p { text-indent: 1em; }
@@ -532,6 +546,7 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 .is-vertical .is-h2 { margin: 0 1.5em 0 0.8em; }
 .is-vertical .is-now { box-shadow: 0 -3px 0 -1px var(--accent); }
 .is-vertical .plan-note { display: none; }
+.is-vertical .katex .tcy:not(.mathbb, .mathcal, .mathfrak, .mathscr, .mathsf, .mathtt) { font-family: 'KaTeX Tate', var(--serif); }
 .is-vertical .katex:not(:has(.tcy)) { margin-inline: 0.15em; }
 .plan-note { margin: -4px 6px 12px; padding: 8px 12px; border-radius: 8px; background: var(--fill); color: var(--ink-2); font-size: calc(13px * var(--ui)); line-height: 1.75; }
 .plan-note small { display: block; color: var(--ink-3); font-size: calc(11.5px * var(--ui)); }
