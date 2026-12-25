@@ -1191,3 +1191,4 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 .frontmatter-form .fm-head { display: flex; align-items: center; justify-content: space-between; color: var(--ink-2); font-size: calc(12px * var(--ui)); }
 .frontmatter-form .fm-author { display: grid; grid-template-columns: 1fr 1.2fr 1.2fr auto; gap: 6px; align-items: center; }
 .frontmatter-form .fm-author input { min-width: 0; padding: 5px 7px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; font-size: calc(12.5px * var(--ui)); }
+.cite.is-sup { vertical-align: super; font-size: 0.72em; line-height: 0; padding: 0 2px; }

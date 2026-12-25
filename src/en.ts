@@ -1541,4 +1541,10 @@ export const EN: Record<string, Entry> = {
   '2段': '2-col',
   '学会の公式テンプレートから \\input できる本文と図・文献を書き出せます。': 'Export a clean body.tex, figures, and bibliography to \\input in your venue LaTeX template.',
   'TeX（\\input 用）を書き出す': 'Export TeX (for \\input)',
+  引用の形式: 'Citation style',
+  '著者と年（Lamport 1978）': 'Author-year (Lamport 1978)',
+  '番号（[1]）': 'Numeric ([1])',
+  '右肩の番号（¹）': 'Superscript (¹)',
+  'CSL ファイルを指定…': 'Custom CSL file…',
+  '例: styles/ieee.csl': 'e.g. styles/ieee.csl',
 }

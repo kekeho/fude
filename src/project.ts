@@ -18,6 +18,7 @@ import type { Backend, ProjectInfo } from './platform/backend'
 import { LOGIC_FILE, readLogic, refuse, writeLogic, type Edge, type Logic, type Ref } from './logic/graph'
 import { divLabel, REF_KINDS } from './qmd/attrs'
 import { parseBib, type BibEntry } from './qmd/bib'
+import { citeNumbersOf, detectCiteStyle, type CiteStyle } from './qmd/citeStyle'
 import { formatEntry, insertEntry, keyFor, mannerOf, readEntries, removeEntry, replaceEntry, type Found, type RawEntry } from './qmd/bibfile'
 import { countDrafts, liftDrafts, lowerDrafts } from './qmd/drafts'
 import { readMacros, texFiles } from './qmd/macros'
@@ -187,6 +188,7 @@ export class Project {
     this.info = (await this.backend.currentProject()) ?? this.info
     await this.lineUp()
     await Promise.all(this.order.filter((path) => !this.chapters.has(path)).map((path) => this.read(path)))
+    await this.readCiteStyle()
     this.reindex()
     this.changed()
   }
@@ -250,9 +252,42 @@ export class Project {
     return { path, disk, sidecarDisk, opened, doc: opened.doc, sidecar, dirty: false }
   }
 
+  citeStyle: CiteStyle = 'author-year'
+  /** いま開いている版での、引用の登場順番号。 */
+  citeNumbers = (): Map<string, number> => citeNumbersOf(this.here.book.map((p) => this.chapters.get(p)?.doc).filter((d): d is Node => !!d))
+
+  private async readCiteStyle() {
+    let cslPath: string | null = null
+    try {
+      const csl = (parseYaml(this.here?.quarto ?? this.info.quarto ?? '') as { csl?: unknown } | null)?.csl
+      if (typeof csl === 'string' && csl.trim()) cslPath = csl.trim()
+    } catch {
+      // 書きかけの設定ファイル
+    }
+    if (!cslPath) {
+      for (const path of this.order) {
+        const fm = this.chapters.get(path)?.doc.firstChild
+        if (fm?.type.name !== 'frontmatter') continue
+        try {
+          const csl = (parseYaml(String(fm.attrs.text ?? '')) as { csl?: unknown } | null)?.csl
+          if (typeof csl === 'string' && csl.trim()) {
+            cslPath = resolvePath(path, csl.trim()) ?? csl.trim()
+            break
+          }
+        } catch {
+          // 書きかけの YAML
+        }
+      }
+    }
+    const resolved = cslPath && this.front ? (resolvePath(inFolder('_quarto.yml', '', this.front), cslPath) ?? cslPath) : cslPath
+    const xml = resolved ? await this.backend.readText(resolved).catch(() => null) : null
+    this.citeStyle = detectCiteStyle(xml, cslPath)
+  }
+
   /** 文献ファイル。1つ目に書き足す。 */
   private bibFiles: { path: string; text: string }[] = []
   private async readBib() {
+    await this.readCiteStyle()
     const paths = new Set<string>()
     const add = (x: unknown) => [x].flat().forEach((v) => typeof v === 'string' && paths.add(v))
     try {
@@ -294,7 +329,7 @@ export class Project {
   }
 
   /** 原稿のほかに、本をつくるのに要るもの。fude が書き換えることがあるので、原稿と一緒にコミットする。 */
-  isPart = (path: string): boolean => path.startsWith('figures/') || /^sources\/(?:[^/]+\.svg|\.gitignore)$/.test(path) || /^(?:[\w-]+\/)?_filters\/fude-(?:ruby|index)\.(?:lua|yml)$/.test(path) || path === BOOK_FILE || path === TERMS_FILE || this.editions.some((e) => e.folder && (path === `${e.folder}/${BOOK_FILE}` || path.startsWith(`${e.folder}/figures/`) || path.startsWith(`.fude/${e.folder}/`))) || this.bibFiles.some((f) => f.path === path)
+  isPart = (path: string): boolean => path.startsWith('figures/') || /^sources\/(?:[^/]+\.svg|\.gitignore)$/.test(path) || /^(?:[\w-]+\/)?_filters\/fude-(?:ruby|index)\.(?:lua|yml)$/.test(path) || /^(?:[\w-]+\/)?_styles\/[\w-]+\.csl$/.test(path) || path === BOOK_FILE || path === TERMS_FILE || this.editions.some((e) => e.folder && (path === `${e.folder}/${BOOK_FILE}` || path.startsWith(`${e.folder}/figures/`) || path.startsWith(`.fude/${e.folder}/`))) || this.bibFiles.some((f) => f.path === path)
 
   /**
    * ルビと圏点を使っている本に、書き出し用のフィルターを置き、本の設定に1行足す。足したときだけ true。

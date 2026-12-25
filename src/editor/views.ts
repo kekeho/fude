@@ -170,6 +170,7 @@ export const views: Record<string, NodeViewConstructor> = {
       dom.title = n.attrs.raw
       dom.classList.toggle('is-unknown', c.unknown)
       dom.classList.toggle('is-ref', c.ref)
+      dom.classList.toggle('is-sup', !!c.sup)
     },
     true,
   ),
