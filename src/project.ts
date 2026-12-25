@@ -38,6 +38,10 @@ export interface Chapter {
   opened: Opened
   /** いまの文書。編集のたびに差し替わる。 */
   doc: Node
+  /** 最後に読んだか書いたときの文書。 */
+  saved: Node
+  /** `saved` のときまでに、ラベルを替えた回数（`Project.renames`）。 */
+  renames: number
   sidecar: Sidecar
   dirty: boolean
 }
@@ -245,7 +249,7 @@ export class Project {
 
   private build(path: string, disk: string, sidecarDisk: string | null, sidecar: Sidecar): Chapter {
     const opened = openQmd(schema, disk, (parsed) => void reattach(parsed.doc, sidecar.anchors))
-    return { path, disk, sidecarDisk, opened, doc: opened.doc, sidecar, dirty: false }
+    return { path, disk, sidecarDisk, opened, doc: opened.doc, saved: opened.doc, renames: this.renames.length, sidecar, dirty: false }
   }
 
   /** 文献ファイル。1つ目に書き足す。 */
@@ -415,17 +419,18 @@ export class Project {
 
   /**
    * ディスクの中身を読み直す。メモなどは、いまの段落から付け直す。
-   * `gone` の段落は、ディスクにはまだないので、付け直す先を探さない。`mend` は、読み直した章を、ほかから見える前に直す。
+   * `keep` は、読み終えてから呼ぶ。返した `came` の段落はディスクにないので、付け直す先を探さない。`into` で、ほかから見える前に章を直す。
    */
-  async reload(path: string, gone: ReadonlySet<string> = new Set(), mend: (fresh: Chapter, old: Chapter) => void = () => {}): Promise<Chapter> {
+  async reload(path: string, keep?: (old: Chapter) => { came: ReadonlySet<string>; into: (fresh: Chapter) => void }): Promise<Chapter> {
     const old = this.chapters.get(path)!
     this.settlePairs(path)
     const [text, meta] = await Promise.all([this.backend.readText(path), this.backend.readText(sidecarPath(path))])
+    const kept = keep?.(old)
     const replaced = meta !== null && meta !== old.sidecarDisk
-    const sidecar = replaced ? readSidecar(meta) : { ...old.sidecar, anchors: Object.fromEntries(Object.entries(this.anchorsFor(old)).filter(([bid]) => !gone.has(bid))) }
+    const sidecar = replaced ? readSidecar(meta) : { ...old.sidecar, anchors: Object.fromEntries(Object.entries(this.anchorsFor(old)).filter(([bid]) => !kept?.came.has(bid))) }
     const fresh = this.build(path, text ?? '', replaced ? meta : old.sidecarDisk, sidecar)
     fresh.dirty = old.dirty && !replaced // まだ書いていないメモがあれば、次の保存で書く
-    mend(fresh, old)
+    kept?.into(fresh)
     this.chapters.set(path, fresh)
     this.reindex()
     this.changed()
@@ -1037,7 +1042,9 @@ export class Project {
     }
     try {
       this.beforeSave(path)
-      const text = serialize(c.doc, c.opened.source)
+      const { doc } = c
+      const renames = this.renames.length
+      const text = serialize(doc, c.opened.source)
       c.sidecar.anchors = this.anchorsFor(c)
       const meta = c.sidecarDisk !== null || !isEmpty(c.sidecar) ? writeSidecar(this.tidy(c)) : null
       const logic = writeLogic(this.logic)
@@ -1057,6 +1064,8 @@ export class Project {
         // 訳の側のメタデータには、いまの原文も手がかりとして残す。
         for (const peer of this.peers(path)) if (this.editionOf(peer).folder && this.chapter(peer).sidecar.pairs) this.chapter(peer).dirty = true
       }
+      // 書いているあいだにも、編集は進む。書いた中身のほうを覚えておく。
+      Object.assign(c, { saved: doc, renames })
       if (meta !== null) c.sidecarDisk = await put(sidecarPath(path), meta, c.sidecarDisk)
       if (touched.logic) this.logicDisk = await put(LOGIC_FILE, logic, this.logicDisk)
     } catch (e) {
@@ -1076,6 +1085,8 @@ export class Project {
     for (const [path, c] of this.chapters) {
       // 節を移したときは、受け取った章を先に書く。途中で止まっても、文がどちらかには残る。
       const into = this.after.get(path)
+      // 受け取った章が、さらに別の章へ渡していたら、そちらを書き終えるまで待つ。
+      if (into && this.after.has(into)) continue
       if (into && this.chapters.get(into)?.dirty && (conflicts.includes(into) || (await this.save(into)) === 'conflict')) {
         if (!conflicts.includes(into)) conflicts.push(into)
         continue
@@ -1092,6 +1103,10 @@ export class Project {
 
   /** 文を渡した章と、受け取った章。渡した章は、相手を書いたあとに書く。 */
   private after = new Map<string, string>()
+  /** 章をまたいで移したことのある段落。 */
+  readonly shifted = new Set<string>()
+  /** 替えたラベルと、そのときに参照を書き換えた章。古い順。 */
+  readonly renames: { from: string; to: string; paths: ReadonlySet<string> }[] = []
   gave(from: string, to: string) {
     this.after.delete(to)
     this.after.set(from, to)

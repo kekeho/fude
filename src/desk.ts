@@ -1,5 +1,5 @@
 import { cmdKey } from './platform/keys'
-import { bidsOf, findRun, moved, sliceAt } from './transplant'
+import { bidsOf, carried, labelsIn, moved, sliceAt } from './transplant'
 import type { Redline } from './review/redline'
 import { RUBY_FILES } from './qmd/ruby'
 import type { CoverStore } from './cover/store'
@@ -93,9 +93,6 @@ function turnInto(tr: Transaction, goal: Node): Transaction {
 
 /** ほかの列で使っていた状態を、この列の道具に合わせる。取り消しの履歴とメモの場所は、そのまま残る。 */
 const fitted = (state: EditorState, plugins: readonly Plugin[]) => (state.plugins === plugins ? state : state.reconfigure({ plugins: plugins as Plugin[] }))
-
-/** 2つ以上の章が、そろって変わっていないと困る変更。 */
-type Span = { kind: 'move'; from: string; to: string; ids: ReadonlySet<string>; cut: Fragment } | { kind: 'rename'; from: string; to: string; paths: string[] }
 
 export type Status = { kind: 'saved' | 'editing' | 'conflict' | 'error'; message: string; unfaithful?: true }
 
@@ -1192,6 +1189,7 @@ export class Desk {
     // 消すと、いまの場所の覚え書きも動く。先に写しを取っておく。
     const kept = { a: structuredClone(a.sidecar), b: structuredClone(b.sidecar), logic: project.logic }
     project.gave(from, to)
+    ids.forEach((id) => project.shifted.add(id))
     // ⌘Z で片方の章だけが戻ると、節がどちらからも消える。章ごとの取り消しには入れない。
     const done = this.amend([from], (state) => state.tr.delete(range.from, range.to).setMeta('addToHistory', false))
     // 結び付きは、文を入れる前に渡す。入れたときに、新しい場所を覚え直せる。
@@ -1204,7 +1202,6 @@ export class Desk {
     const ref = (r: Ref): Ref => (r.file === from && ids.has(r.block) ? { ...r, file: to } : r)
     project.relink((e) => ({ ...e, from: ref(e.from), to: ref(e.to) }))
     const content = moved(cut, from, to, top)
-    this.span({ kind: 'move', from, to, ids, cut }, [from, to])
     done.push(...this.amend([to], (state) => (top ? state.tr.replaceWith(0, state.doc.content.size, content) : state.tr.insert(state.doc.content.size, content)).setMeta('addToHistory', false)))
     for (const c of this.columns) if (c.path === from || c.path === to) this.resetPins(c)
     project.reindex()
@@ -1454,61 +1451,9 @@ export class Desk {
     this.focus()
   }
 
-  // ───── 章をまたぐ変更と、読み直し ─────
-
-  /** 章をまたぐ変更。`disks` は、変えたときのディスクの中身。まだ同じなら、その章には書いていない。 */
-  private spans: { op: Span; disks: Map<string, string> }[] = []
-  private span(op: Span, paths: string[]) {
-    const { chapters } = this.project
-    const waiting = (s: { disks: Map<string, string> }) => [...s.disks].some(([path, disk]) => chapters.get(path)?.disk === disk)
-    this.spans = [...this.spans.filter(waiting), { op, disks: new Map(paths.map((path) => [path, chapters.get(path)!.disk])) }]
-  }
-  /** `path` を読み直すと失われる、まだ書いていない変更。 */
-  private unwritten(path: string) {
-    const now = this.project.chapters.get(path)?.disk
-    return this.spans.filter((s) => s.disks.get(path) === now)
-  }
-  /** 読み直した章で、節の移動をやり直す。しないと、移した節がどちらの章からも消えるか、二重になる。やり直したら true。 */
-  private repeat(op: Extract<Span, { kind: 'move' }>, fresh: Chapter, old: Chapter): boolean {
-    const mine = (doc: Node) => doc.children.filter((n) => op.ids.has(n.attrs.bid))
-    if (fresh.path === op.to) {
-      // 移したあとで取り消していれば、もうここにはない。
-      const kept = mine(old.doc)
-      if (!kept.length) return false
-      fresh.doc = fresh.doc.copy(fresh.doc.content.append(Fragment.from(kept)))
-      const back = <T extends { id: string; block: string }>(now: T[], was: T[]) => [...now, ...was.filter((x) => op.ids.has(x.block) && !now.some((y) => y.id === x.id))]
-      const { notes, evidence, findings, topics } = old.sidecar
-      Object.assign(fresh.sidecar, { notes: back(fresh.sidecar.notes, notes), evidence: back(fresh.sidecar.evidence, evidence), findings: back(fresh.sidecar.findings, findings) })
-      const told = Object.entries(topics ?? {}).filter(([bid]) => op.ids.has(bid))
-      if (told.length) fresh.sidecar.topics = { ...Object.fromEntries(told), ...fresh.sidecar.topics }
-    } else {
-      // 移した先から、さらに別の章へ移していることもある。
-      const there = [...this.project.chapters.values()].find((c) => c.path !== fresh.path && mine(c.doc).length)
-      // ほかのアプリがその節を直していたら、消さずに残す。
-      const run = there ? findRun(fresh.doc, op.cut) : null
-      if (!there || !run) return false
-      const { tr } = EditorState.create({ doc: fresh.doc })
-      fresh.doc = tr.delete(run.from, run.to).doc
-      const other = <T extends { id: string }>(now: T[], theirs: T[]) => now.filter((x) => !theirs.some((y) => y.id === x.id))
-      const { notes, evidence, findings } = there.sidecar
-      Object.assign(fresh.sidecar, { notes: other(fresh.sidecar.notes, notes), evidence: other(fresh.sidecar.evidence, evidence), findings: other(fresh.sidecar.findings, findings) })
-    }
-    fresh.dirty = true
-    return true
-  }
-  /** 読み直した章と、ほかの章とで、替えたラベルが食い違わないようにする。合わせたら true。 */
-  private rejoin({ from, to, paths }: Extract<Span, { kind: 'rename' }>, path: string): boolean {
-    const { project } = this
-    const known = (key: string) => paths.some((p) => project.editionOf(p).labels.has(key)) || project.bib.some((b) => b.key === key)
-    if (known(from) === known(to)) return false
-    // ラベルの付いた章のほうを読み直して、ラベルが元に戻ったら、参照を戻す。
-    return (known(to) ? this.rename(from, to, [path]) : this.rename(to, from, paths)).length > 0
-  }
-
   /** ラベルや文献のキーを替えたとき、本の中の参照と引用をすべて合わせる。 */
   rename(from: string, to: string, paths = this.project.order, start = (state: EditorState, _path: string) => state.tr): Amended[] {
-    this.span({ kind: 'rename', from, to, paths }, paths)
-    return this.amend(paths, (state, path) => {
+    const done = this.amend(paths, (state, path) => {
       const tr = start(state, path)
       const set = (pos: number, node: Node, name: string, value: string) => value !== node.attrs[name] && tr.setNodeMarkup(pos, undefined, { ...node.attrs, [name]: value }, node.marks)
       // `start` が替えた属性を残すため、替えたあとのノードから読む。属性だけを替えるので、場所は動かない。
@@ -1520,6 +1465,8 @@ export class Desk {
       })
       return tr
     })
+    if (done.length) this.project.renames.push({ from, to, paths: new Set(done.map((d) => d.path)) })
+    return done
   }
 
   /** 表記をルールに合わせる。`which` に当てはまるものだけを、章をまたいで直す。 */
@@ -1635,25 +1582,51 @@ export class Desk {
     }
   }
 
+  /**
+   * 読み直した章と、ほかの章とで、替えたラベルが食い違わないようにする。`old` は、読み直す前の章。合わせたら true。
+   * まだ書いていなかった変更だけを見る。ほかの道具が自分で替えたラベルには、手を出さない。
+   */
+  private rejoin(old: Chapter): boolean {
+    const { project } = this
+    const { path } = old
+    const known = (key: string, p = path) => project.editionOf(p).labels.has(key) || project.bib.some((b) => b.key === key)
+    let joined = false
+    // この章の参照。続けて替えていたら、最後のラベルまでたどる。
+    const now = new Map<string, string>()
+    for (const { from, to } of project.renames.slice(old.renames).filter((r) => r.paths.has(path))) {
+      for (const [first, last] of now) if (last === from) now.set(first, to)
+      if (!now.has(from)) now.set(from, to)
+    }
+    for (const [from, to] of now) if (!known(from) && known(to)) joined = this.rename(from, to, [path]).length > 0 || joined
+    // この章のラベル。読み直して元に戻ったら、ほかの章の参照も戻す。
+    const [saved, was] = [labelsIn(old.saved), labelsIn(old.doc)]
+    const is = new Set(labelsIn(project.chapter(path).doc).values())
+    for (const [bid, label] of was) {
+      const back = saved.get(bid)
+      if (!back || back === label || !is.has(back) || known(label)) continue
+      joined = this.rename(label, back, project.order.filter((p) => p !== path && !known(label, p))).length > 0 || joined
+    }
+    return joined
+  }
   async reload(path: string) {
     const col = this.columnOf(path)
     if (col) this.syncPins(col)
-    const lost = this.unwritten(path)
-    const moves = lost.flatMap(({ op }) => (op.kind === 'move' ? [op] : []))
-    let mended = false
-    await this.project.reload(path, new Set(moves.filter((op) => op.to === path).flatMap((op) => [...op.ids])), (fresh, old) => {
-      for (const op of moves) mended = this.repeat(op, fresh, old) || mended
+    const { project } = this
+    const old = project.chapter(path)
+    let [mended, twice] = [false, false]
+    await project.reload(path, (old) => {
+      const kept = carried(old, [...project.chapters.values()].filter((c) => c !== old), project.shifted)
+      return { came: kept.came, into: (fresh) => void ({ mended, twice } = kept.into(fresh)) }
     })
-    // やり直した変更も、まだ書いていない。もう一度ぶつかっても、やり直せるようにする。
-    for (const { disks } of lost) disks.set(path, this.project.chapter(path).disk)
     this.states.delete(path)
     if (col) {
       col.editor.view.updateState(this.fresh(path, col.plugins))
       this.resetPins(col)
     }
     if (this.status.kind === 'conflict') this.status = { kind: 'saved', message: '' }
-    for (const { op } of lost) if (op.kind === 'rename') mended = this.rejoin(op, path) || mended
-    if (mended) this.say(t('ほかの章と食い違わないように、章をまたぐ変更（節の移動やラベルの変更）は残しました'), undefined, 10_000)
+    mended = this.rejoin(old) || mended
+    if (twice) this.say(t('移した節がほかのアプリで変更されていたため、元の章にも残しました。両方の章を確認してください'), undefined, 20_000)
+    else if (mended) this.say(t('ほかの章と食い違わないように、章をまたぐ変更（節の移動やラベルの変更）は残しました'), undefined, 10_000)
     if (this.project.dirty) this.schedule()
     this.changed()
   }
