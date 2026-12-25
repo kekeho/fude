@@ -24,7 +24,7 @@ export interface Opened {
 }
 
 /** 資料。原稿の文を選んでから、ここで根拠になる文や領域を選ぶ。 */
-export function SourcesPane({ linking, linked, opened, setOpened, cite, index }: { linking: Place | null; linked: () => void; opened: Opened | null; setOpened: (o: Opened | null) => void; cite: (c: Citing) => void; index: (e: Indexing) => void }) {
+export function SourcesPane({ linking, linked, opened, setOpened, cite, index, refFocus }: { linking: Place | null; linked: () => void; opened: Opened | null; setOpened: (o: Opened | null) => void; cite: (c: Citing) => void; index: (e: Indexing) => void; refFocus?: { key?: string; at: number } | null }) {
   const desk = useDesk()
   const { project } = desk
   const [files, setFiles] = useState<string[] | null>(null)
@@ -33,6 +33,11 @@ export function SourcesPane({ linking, linked, opened, setOpened, cite, index }:
   const [target, setTarget] = useState<Target | null>(null)
   const [over, setOver] = useState(false)
   const [tab, setTab] = useStored<'files' | 'refs' | 'index'>('sources-tab', 'files')
+  useEffect(() => {
+    if (!refFocus) return
+    setTab('refs')
+    setOpened(null)
+  }, [refFocus])
 
   const all = project.order.flatMap((path) => project.chapter(path).sidecar.evidence.map((e) => ({ path, e })))
   const load = useCallback(() => project.backend.listSources().then(setFiles, (e) => setError(String(e))), [project])
@@ -145,7 +150,7 @@ export function SourcesPane({ linking, linked, opened, setOpened, cite, index }:
         </header>
         <div className="body">
           {project.references.length > 0 && <BackPage kind="references" />}
-          <References add={cite} />
+          <References add={cite} focusKey={refFocus} />
         </div>
       </section>
     )

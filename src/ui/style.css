@@ -505,6 +505,14 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 .menu { width: 340px; max-height: 300px; overflow: auto; padding: 5px; }
 .menu button { display: flex; gap: 10px; width: 100%; padding: 5px 9px; border-radius: 6px; align-items: baseline; }
 .menu button.is-on { background: var(--fill-2); }
+.menu button.is-sticky { position: sticky; bottom: -5px; background: var(--raised); margin-top: 4px; padding-top: 8px; padding-bottom: 8px; border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; }
+.menu button.is-sticky.is-on { background: var(--fill-2); }
+.cite-picker { display: flex; flex-direction: column; overflow: hidden; max-height: 340px; padding: 0; }
+.cite-picker-find { position: relative; display: flex; align-items: center; padding: 6px; border-bottom: 1px solid var(--line); }
+.cite-picker-find svg { position: absolute; left: 15px; width: 14px; height: 14px; color: var(--ink-3); pointer-events: none; }
+.cite-picker-find input { width: 100%; height: 28px; padding: 0 8px 0 28px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); outline: none; }
+.cite-picker-find input:focus { border-color: var(--accent); }
+.cite-picker-list { overflow: auto; padding: 5px; }
 .menu .kind { color: var(--ink-3); font-size: calc(11.5px * var(--ui)); flex: none; min-width: 3.4em; }
 .menu .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu .close { position: sticky; top: 0; float: right; z-index: 1; width: 36px; height: 36px; padding: 0; background: var(--raised); }
@@ -643,6 +651,9 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 .ref-find svg { position: absolute; left: 9px; width: 14px; height: 14px; color: var(--ink-3); }
 .ref-find input { width: 100%; height: 30px; padding: 0 44px 0 30px; }
 .ref-find .count { position: absolute; right: 10px; color: var(--ink-3); font-size: calc(12px * var(--ui)); }
+.ref-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+.ref-bar .seg button { height: 22px; padding: 0 8px; font-size: calc(11.5px * var(--ui)); }
+.ref-bar select { height: 26px; padding: 0 6px; font-size: calc(11.5px * var(--ui)); }
 .pane .body :is(.biblio, .biblio ul, .is-term ul) { list-style: none; margin: 0; padding: 0; }
 .pane .body .biblio ul { margin-top: 6px; }
 .pane .body .is-term ul { margin-top: 8px; }
@@ -657,14 +668,20 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 .biblio .is-on .bib-row .title { white-space: normal; }
 .biblio .bib-detail { padding: 0 10px 10px; font-size: calc(12.5px * var(--ui)); line-height: 1.6; color: var(--ink-2); }
 .biblio .bib-detail .bib-key { font: calc(11.5px * var(--ui))/1.7 var(--mono); color: var(--ink-3); overflow-wrap: anywhere; user-select: text; }
+.biblio .bib-detail .bib-key a { color: var(--ref); text-decoration: none; }
+.biblio .bib-detail .bib-key a:hover { text-decoration: underline; }
 .biblio .bib-detail ul { list-style: none; margin: 6px 0 0; padding: 0; }
 .biblio .bib-detail li button { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 6px; border-radius: 6px; white-space: nowrap; }
 .biblio .bib-detail li svg { width: 12px; height: 12px; flex: none; color: var(--ink-3); }
 .biblio .bib-detail li .line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); font-family: var(--serif); }
 @media (hover: hover) { .biblio .bib-detail li button:hover { background: var(--fill); } }
-.biblio .replies { display: flex; gap: 4px; margin-top: 8px; }
+.biblio .replies { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .bibtex { width: 100%; font: calc(12px * var(--ui))/1.6 var(--mono); resize: vertical; }
 .add-found { margin-top: 8px; color: var(--ref); max-width: 100%; }
+.cite-mode { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cite-manual { display: flex; flex-direction: column; gap: 8px; }
+.cite-manual label { display: flex; flex-direction: column; gap: 3px; font-size: calc(12px * var(--ui)); color: var(--ink-2); }
+.cite-manual-row { display: grid; grid-template-columns: 96px 1fr; gap: 8px; }
 .cite-add .ask { display: flex; gap: 8px; align-items: flex-start; }
 .cite-add .ask textarea { flex: 1; min-height: 52px; padding: 7px 10px; line-height: 1.6; resize: vertical; }
 .cite-add .ask .btn { height: 34px; padding: 0 16px; }
@@ -676,7 +693,7 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 .candidates .who { color: var(--ink-3); font-size: calc(12.5px * var(--ui)); }
 .candidates .known { color: var(--evidence); font-size: calc(12px * var(--ui)); }
 .cite-add .check { display: flex; align-items: center; gap: 7px; margin-right: auto; }
-[data-touch] .cite-add textarea { font-size: 16px; }
+[data-touch] .cite-add textarea, [data-touch] .cite-picker-find input { font-size: 16px; }
 
 .biblio > .kana { padding: 10px 10px 2px; color: var(--ink-3); font-size: calc(12px * var(--ui)); }
 .bib-row .yomi { color: var(--ink-3); font-size: calc(12px * var(--ui)); }

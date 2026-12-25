@@ -37,7 +37,7 @@ const NAMES: Record<string, string> = {
 }
 
 /** 参照と引用の相手。題と最初の数行を見せて、そこへ移れるようにする。 */
-function Cited({ raw }: { raw: string }) {
+function Cited({ raw, openReferences, addReference }: { raw: string; openReferences: (key?: string) => void; addReference: (query: string) => void }) {
   const { labels, bib } = refs
   const items = parseCite(raw).items.slice(0, 6)
   return items.map(({ key }, i) => {
@@ -59,11 +59,21 @@ function Cited({ raw }: { raw: string }) {
       <div key={i} className={`cited${entry ? '' : ' is-unknown'}`}>
         {entry ? (
           <>
+            <header>
+              <span>{shortCite(entry)}</span>
+              <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => openReferences(key)}>
+                {t('文献一覧')}
+              </button>
+            </header>
             {entry.title}
-            <small>{shortCite(entry)}</small>
           </>
         ) : (
-          t('「{key}」に一致する文献やラベルが見つかりません', { key })
+          <header>
+            <span>{t('「{key}」に一致する文献やラベルが見つかりません', { key })}</span>
+            <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => addReference(key)}>
+              {t('検索して追加…')}
+            </button>
+          </header>
         )}
       </div>
     )
@@ -77,7 +87,7 @@ const roomFor = (field: HTMLElement) => {
 }
 
 /** 数式の中身やラベルを直す入力欄。打つそばから原稿の表示が変わる。 */
-export function FieldPopover() {
+export function FieldPopover({ openReferences, addReference }: { openReferences: (key?: string) => void; addReference: (query: string) => void }) {
   const desk = useDesk()
   const current = editing(desk.state)
   const node = current && desk.state.doc.nodeAt(current.pos)
@@ -168,7 +178,7 @@ export function FieldPopover() {
   if (desk.reading)
     return (
       <div ref={away} className="float field" style={at}>
-        <Cited raw={value} />
+        <Cited raw={value} openReferences={(key) => (closeField(desk.view, false), openReferences(key))} addReference={(q) => (closeField(desk.view, false), addReference(q))} />
       </div>
     )
   return (
@@ -207,7 +217,7 @@ export function FieldPopover() {
             }}
           />
           {hints.list}
-          {node.type.name === 'cite' && <Cited raw={value} />}
+          {node.type.name === 'cite' && <Cited raw={value} openReferences={(key) => (closeField(desk.view, false), openReferences(key))} addReference={(q) => (closeField(desk.view, false), addReference(q))} />}
           <div className="foot">
             <span>{t(NAMES[`${node.type.name}.${current.attr}`] ?? '')}</span>
             {field === 'figure.src' && (
