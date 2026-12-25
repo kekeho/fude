@@ -510,9 +510,14 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 .menu .close { position: sticky; top: 0; float: right; z-index: 1; width: 36px; height: 36px; padding: 0; background: var(--raised); }
 .menu .more { margin-left: auto; color: var(--ink-3); font-size: calc(11.5px * var(--ui)); white-space: nowrap; }
 .pulldown { position: absolute; padding: 5px; min-width: 236px; font-weight: 400; color: var(--ink); }
+.pulldown .types { overflow-y: auto; }
+.pulldown .types button:not(.is-on) { background: none; }
+.pulldown button > .key + svg { margin-left: -4px; color: var(--ink-3); }
+.field .pulldown { position: static; min-width: 0; margin-top: 6px; padding: 5px 0 0; border-top: 1px solid var(--line); }
 .book .pulldown { left: 0; top: 36px; min-width: 264px; }
 .pulldown button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 28px; padding: 0 9px; border-radius: 6px; white-space: nowrap; }
 .pulldown button:is(:hover, :focus-visible) { background: var(--fill-2); }
+.pulldown button.is-on { background: var(--fill-2); }
 .pulldown button.is-tall { min-height: 42px; }
 .pulldown small, .recents small { display: block; font-size: calc(11.5px * var(--ui)); color: var(--ink-3); }
 .pulldown hr { border: 0; border-top: 1px solid var(--line); margin: 5px 9px; }
@@ -523,7 +528,7 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 .popup header h2 { margin-right: auto; }
 .popup :is(h3, input) { font-size: inherit; }
 /* 知らせは、本文の列の中央に出す。右の欄のボタンを隠さない。 */
-.toast { left: calc(var(--side, 0px) + (100% - var(--side, 0px) - var(--pane, 0px)) / 2); bottom: 22px; translate: -50% 0; z-index: 45; display: flex; align-items: center; gap: 8px; max-width: calc(100% - var(--side, 0px) - var(--pane, 0px) - 40px); padding: 6px 8px 6px 16px; }
+.toast { left: calc(var(--side, 0px) + (100% - var(--side, 0px) - var(--pane, 0px)) / 2); bottom: 22px; translate: -50% 0; z-index: 45; display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - var(--side, 0px) - var(--pane, 0px) - 40px); padding: 6px 8px 6px 16px; }
 .toast .btn { color: var(--ref); font-weight: 500; }
 .player { left: 50%; bottom: 20px; translate: -50% 0; z-index: 25; display: flex; align-items: center; gap: 4px; padding: 5px 8px; }
 .player .now { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); padding: 0 8px; }
@@ -948,6 +953,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 [data-touch] body { overscroll-behavior: none; background: var(--paper); }
 [data-touch] :is(button, input, select, label) { touch-action: manipulation; }
 [data-touch] .key { display: none; }
+[data-touch] .pulldown button > .key + svg { margin-left: auto; }
 [data-touch] .app { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
 [data-touch] .main { grid-template-rows: calc(52px + var(--top)) minmax(0, 1fr) auto; }
 [data-touch] .bar { padding: var(--top) 10px 0; gap: 0; }

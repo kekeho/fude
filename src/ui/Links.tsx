@@ -1,5 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { refKey, type Ref } from '../logic/graph'
+import { changeType } from '../editor/blocktype'
+import { editField } from '../editor/field'
+import { findBlock } from '../editor/flatten'
+import { blockType, typeName } from '../qmd/attrs'
+import { TypeMenu } from './TypeMenu'
 import { useDesk, useOutside, useResize } from './hooks'
 import { Icon, type IconName } from './icons'
 import { UnitCard } from './Unit'
@@ -151,8 +156,21 @@ function ParagraphMenu({ at, block, close, connected, ...a }: { at: { top: numbe
   const desk = useDesk()
   const box = useOutside<HTMLDivElement>(true, close)
   const { premises, consequences } = desk.project.edgesOf(block)
-  const [up, setUp] = useState(false)
-  useLayoutEffect(() => setUp(box.current!.getBoundingClientRect().bottom > tall() - 8), [])
+  const [types, setTypes] = useState(false)
+  const [{ up, room }, setPlace] = useState({ up: false, room: 400 })
+  // 下に入りきらず、上のほうが広ければ、上に開く。それでも入りきらなければ、中を送る。
+  useLayoutEffect(() => {
+    const menu = box.current!
+    const y = menu.parentElement!.getBoundingClientRect().top + at.top
+    const below = tall() - y - 22
+    const above = y - 22 - (desk.sheet?.getBoundingClientRect().top ?? 0)
+    const list = menu.querySelector<HTMLElement>('.types') ?? menu
+    const height = menu.offsetHeight + list.scrollHeight - list.clientHeight
+    const up = height > below && above > below
+    setPlace({ up, room: Math.max(60, up ? above : below) })
+  }, [types])
+  const hit = findBlock(desk.state.doc, block.block)
+  const now = hit?.node.type.name === 'div' ? blockType(hit.node.attrs.attrs) : null
   const item = (icon: IconName, name: string, key: string, run: () => void) => (
     <button type="button" role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={() => (close(), run())}>
       <Icon name={icon} />
@@ -161,19 +179,36 @@ function ParagraphMenu({ at, block, close, connected, ...a }: { at: { top: numbe
     </button>
   )
   return (
-    <div ref={box} className="float pulldown" role="menu" aria-label={t('段落の操作')} style={{ left: Math.max(8, at.left - 34), ...(up ? { bottom: `calc(100% - ${at.top - 14}px)` } : { top: at.top + 14 }) }}>
-      {item('why', t('この段落の理由…'), keys('⌥⌘R'), a.reasons)}
-      <hr />
-      {premises.length + consequences.length > 0 && item('graph', t('関連する段落を表示'), '', () => connected(block))}
-      {item('graph', t('前提となる段落を追加'), keys('⇧⌘L'), () => a.pick({ of: block, as: 'premise' }))}
-      {item('clock', t('過去の表現を表示'), keys('⇧⌘H'), a.past)}
-      {item('note', t('メモを追加'), keys('⇧⌘M'), a.note)}
-      <hr />
-      {item('up', t('上へ移動'), keys('⌃⌘↑'), () => a.shift(-1))}
-      {item('dn', t('下へ移動'), keys('⌃⌘↓'), () => a.shift(1))}
-      <hr />
-      {item('speaker', t('ここから読み上げ'), keys('⇧⌘R'), a.read)}
-      {!TOUCH && item('review', t('この段落を校正'), '', a.review)}
+    <div ref={box} className="float pulldown" role="menu" aria-label={t('段落の操作')} style={{ maxHeight: room, overflowY: 'auto', left: Math.max(8, at.left - 34), ...(up ? { bottom: `calc(100% - ${at.top - 14}px)` } : { top: at.top + 14 }) }}>
+      {now && types ? (
+        <TypeMenu now={now} room={room - 12} close={close} pick={(key) => (close(), changeType(desk, block.block, key))} edit={() => (close(), editField(desk.view, hit!.pos, 'attrs'))} />
+      ) : (
+        <>
+          {now && (
+            <>
+              <button type="button" role="menuitem" aria-haspopup="menu" onMouseDown={(e) => e.preventDefault()} onClick={() => setTypes(true)}>
+                <Icon name="left" />
+                {t('ブロックの種類')}
+                <span className="key">{t(typeName(now))}</span>
+                <Icon name="right" />
+              </button>
+              <hr />
+            </>
+          )}
+          {item('why', t('この段落の理由…'), keys('⌥⌘R'), a.reasons)}
+          <hr />
+          {premises.length + consequences.length > 0 && item('graph', t('関連する段落を表示'), '', () => connected(block))}
+          {item('graph', t('前提となる段落を追加'), keys('⇧⌘L'), () => a.pick({ of: block, as: 'premise' }))}
+          {item('clock', t('過去の表現を表示'), keys('⇧⌘H'), a.past)}
+          {item('note', t('メモを追加'), keys('⇧⌘M'), a.note)}
+          <hr />
+          {item('up', t('上へ移動'), keys('⌃⌘↑'), () => a.shift(-1))}
+          {item('dn', t('下へ移動'), keys('⌃⌘↓'), () => a.shift(1))}
+          <hr />
+          {item('speaker', t('ここから読み上げ'), keys('⇧⌘R'), a.read)}
+          {!TOUCH && item('review', t('この段落を校正'), '', a.review)}
+        </>
+      )}
     </div>
   )
 }

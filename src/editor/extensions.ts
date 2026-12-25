@@ -5,6 +5,7 @@ import { history, redo, undo } from '@tiptap/pm/history'
 import { Fragment, Slice, type Node, type NodeType } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { isBlockType, isUnnamed, retype, typeName } from '../qmd/attrs'
 import { parse, type Json } from '../qmd/parse'
 import { inlineToQmd, toQmd } from '../qmd/serialize'
 import { EMPTY_TABLE, writeTable } from '../qmd/table'
@@ -93,7 +94,7 @@ const PSEUDO = `#| label: alg-
 export interface Insert {
   key: string
   name: string
-  /** 検索用のローマ字など */
+  /** 検索用のローマ字や、前の版での名前など */
   words: string
 }
 
@@ -107,9 +108,9 @@ export const INSERTS: Insert[] = [
   { key: 'table', name: '表', words: 'hyou table' },
   { key: 'draw', name: '図を描く', words: 'zu wo kaku figure draw diagram' },
   { key: 'figure', name: '画像', words: 'gazou zu shashin figure image photo svg png' },
-  { key: 'callout-note', name: '補足', words: 'hosoku note callout koramu' },
+  { key: 'callout-note', name: 'ノート', words: 'nooto note hosoku 補足 callout koramu' },
   { key: 'callout-tip', name: 'ヒント', words: 'hinto tip callout' },
-  { key: 'callout-warning', name: '注意', words: 'chuui warning callout' },
+  { key: 'callout-warning', name: '警告', words: 'keikoku warning chuui 注意 callout' },
   { key: 'hr', name: '区切り線', words: 'kugiri sen rule line divider hr' },
   { key: 'math', name: '数式', words: 'suushiki math equation' },
   { key: 'code', name: 'コード', words: 'koodo code' },
@@ -121,9 +122,15 @@ export const INSERTS: Insert[] = [
   { key: 'prp', name: '命題', words: 'meidai proposition' },
   { key: 'proof', name: '証明', words: 'shoumei proof' },
   { key: 'exm', name: '例', words: 'rei example' },
-  { key: 'exr', name: '演習', words: 'enshuu exercise' },
+  { key: 'exr', name: '練習', words: 'renshuu enshuu 演習 exercise' },
   { key: 'raw', name: 'Markdown ソース', words: 'genbun raw soosu source html' },
 ]
+
+/** 囲みの種類。`/` の一覧にあるものと、いまの種類。 */
+export const blockTypes = (now: string): { key: string; name: string }[] => {
+  const all = INSERTS.filter((i) => isBlockType(i.key))
+  return all.some((i) => i.key === now) ? all : [{ key: now, name: typeName(now) }, ...all]
+}
 
 /** 文の途中の `/` で出る一覧。 */
 export const INLINE_INSERTS: Insert[] = [
@@ -166,13 +173,10 @@ export function insertBlock(view: EditorView, key: string, from: number, to: num
         return { node: schema.node('blockquote', null, [paragraph]), edit: null }
       case 'hr':
         return { node: schema.node('horizontalRule'), edit: null }
-      case 'proof':
-      case 'callout-note':
-      case 'callout-tip':
-      case 'callout-warning':
-        return { node: schema.node('div', { attrs: `{.${key}}` }, [paragraph]), edit: null }
-      default:
-        return { node: schema.node('div', { attrs: `{#${key}-}` }, [paragraph]), edit: 'attrs' }
+      default: {
+        const attrs = retype('', key)
+        return { node: schema.node('div', { attrs }, [paragraph]), edit: isUnnamed(attrs) ? 'attrs' : null }
+      }
     }
   }
   const { node, edit } = make()

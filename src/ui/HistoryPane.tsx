@@ -316,7 +316,8 @@ function Changes({ git, keeper, writing, wrote }: { git: GitView; keeper: Keeper
       )}
       {state.changes.length > 0 && (
         <>
-          {!nothing && !changed && <p className="quiet">{t('比較中…')}</p>}
+          {/* 最初のコミットの前は、下のボタンが動かないように、行の中に出す。 */}
+          {state.head && !nothing && !changed && <p className="quiet">{t('比較中…')}</p>}
           {state.head ? (
             changed?.map((c) => (
               <ChapterRow key={c.path} path={c.path} kind={c.kind} changes={c.changes} lifted={c.lifted} open={open === c.path} toggle={() => setOpen(open === c.path ? null : c.path)} go={(x) => go(c.path, x)} checked={!off.has(c.path)} check={() => setOff(flip(off, c.path))} />
@@ -326,7 +327,7 @@ function Changes({ git, keeper, writing, wrote }: { git: GitView; keeper: Keeper
               <input type="checkbox" checked disabled aria-label={t('原稿')} />
               <Icon name="doc" />
               <span className="t">{t('原稿')}</span>
-              <span className="count num">{changed?.length ?? ''}</span>
+              <span className="count num">{changed?.length ?? t('比較中…')}</span>
             </div>
           )}
           {metas.length > 0 && (
