@@ -8,7 +8,7 @@ import { shiftItem } from '../editor/outline'
 import { openAfter } from '../editor/room'
 import { Keeper } from '../history/keeper'
 import type { Ref } from '../logic/graph'
-import { remember, settings as preferences, useSettings } from '../settings'
+import { settings as preferences, useSettings } from '../settings'
 import type { Evidence, Place } from '../sidecar/types'
 import { Bubble } from './Bubble'
 import { ChapterPane, twinOf } from './ChapterPane'
@@ -23,6 +23,7 @@ import { ofBook, useGit } from './useGit'
 import { useProblems } from './useProblems'
 import { Icon, type IconName } from './icons'
 import { Reasons } from './Reasons'
+import { SplitPane } from './SplitPane'
 import { Gutter, type Picking, type Opened as LinkOpened } from './Links'
 import { LogicPane } from './LogicPane'
 import { Lost, Margin, SectionNotes } from './Margin'
@@ -50,7 +51,7 @@ import { getBookLang, t, keys } from '../i18n'
 import { languageName } from '../editions/edition'
 import { lendFigures } from '../editions/figures'
 import { goNext } from '../editions/twins'
-import type { Desk } from '../desk'
+import type { Column, Desk } from '../desk'
 
 const FigureEditor = lazy(() => import('./figure/FigureEditor').then((m) => ({ default: m.FigureEditor })))
 const CoverEditor = lazy(() => import('./cover/CoverEditor').then((m) => ({ default: m.CoverEditor })))
@@ -67,7 +68,7 @@ const SIDE = TOUCH ? 320 : 272
 /** 本文の左右の余白と、右のメモの列に要る幅。 */
 const EDGES = 92
 const NOTES = 356
-/** 対訳を横に並べるときの、1列の最小の幅。 */
+/** 対訳や2分割で横に並べるときの、1列の最小の幅。 */
 const COLUMN = 430
 
 export function Workspace({ book, settings, leaving }: { book: ReactNode; settings: () => void; leaving: RefObject<() => Promise<unknown>> }) {
@@ -80,12 +81,15 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   const [finished, setFinished] = useState(false)
   const [peek, setPeek] = useState(false)
   const [finding, setFinding] = useState(0)
-  const [pane, setPane] = useState<Pane | null>(null)
+  const [panel, setPane] = useState<Exclude<Pane, 'chapter'> | null>(null)
+  /** 別の章を横に出しているか。ほかの欄を開いているあいだは隠れ、閉じると戻る。 */
+  const [split, setSplit] = useState(false)
+  const [tate, setTate] = useStored('beside:tate', false)
+  const pane: Pane | null = panel ?? (split && project.chapters.has(desk.aside) ? 'chapter' : null)
   const [zen, setZen] = useState(false)
   const [linking, setLinking] = useState<Place | null>(null)
   const [opened, setOpened] = useState<Opened | null>(null)
   const [picking, setPicking] = useState<Picking | null>(null)
-  const [aside, setAside] = useState<string | null>(null)
   const [center, setCenter] = useState<Ref | null>(null)
   /** 論理関係の欄に、パラグラフ設計表を出しているか。 */
   const [table, setTable] = useStored('design', false)
@@ -122,12 +126,16 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   const measure = size * chars
   /** iPhone など。右の欄は、並べずに画面いっぱいに出す。 */
   const slim = TOUCH && width < SLIM
+  /** 横の章を、読むだけの形で出すか。縦書きと、書いている章そのものと、iPhone のときだけ。 */
+  const mirror = slim || desk.mirrored || (tate && !desk.split && getBookLang() === 'ja')
+  /** 右も編集画面。 */
+  const double = pane === 'twin' || (pane === 'chapter' && !mirror)
   // 少し細めればメモの列も残せるときは、そうする。
   const beside = width - measure - NOTES
   /** 縦に持った iPad など。欄を横に並べると本文が半分に組み直されるので、下に出す。 */
-  const low = !slim && width < (pane === 'twin' ? 2 * COLUMN - 100 : measure * (TOUCH ? 1 : 0.75) + 380 + EDGES)
-  /** 対訳は、左右を同じ幅で並べる。サイドバーを出しても狭くならないときだけ、出したままにする。 */
-  const half = pane === 'twin' && !zen && !slim && !low
+  const low = !slim && width < (double ? 2 * COLUMN - 100 : measure * (TOUCH ? 1 : 0.75) + 380 + EDGES)
+  /** 対訳と2分割は、左右を同じ幅で並べる。サイドバーを出しても狭くならないときだけ、出したままにする。 */
+  const half = double && !zen && !slim && !low
   const wide = pane === 'logic' && table
   const paneWidth = half ? Math.floor((width - (side && width >= sideWidth + 2 * COLUMN ? sideWidth : 0)) / 2) : pane && !zen && !slim && !low ? wide ? Math.max(440, Math.min(720, width - measure - EDGES)) : Math.max(380, Math.min(480, beside >= 400 ? beside : width - measure - EDGES)) : 0
   // 右の欄を開いて狭くなるあいだは、サイドバーを畳む。本文の幅はいつも変えない。
@@ -191,7 +199,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   )
   useLayoutEffect(() => {
     if (zen || level.current === null) return
-    sheet.current!.scrollBy({ top: lineTop() - Math.max(120, Math.min(level.current, tall() - 160)), behavior: 'instant' })
+    desk.sheet?.scrollBy({ top: lineTop() - Math.max(120, Math.min(level.current, tall() - 160)), behavior: 'instant' })
     level.current = null
   }, [zen])
   // いまの行を、いつも画面の同じ高さに保つ。
@@ -242,7 +250,8 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   // iPhone は読む状態で開き、「書く」を押したときだけ書けるようにする。
   useEffect(() => desk.read(slim), [desk, slim])
   // 欄が原稿を隠しているときは、原稿の場所を見せる前に閉じる。
-  useEffect(() => void (slim && setPane(null)), [desk.shown])
+  useEffect(() => void (slim && (setPane(null), setSplit(false))), [desk.shown])
+  useEffect(() => void (slim && panel && setSplit(false)), [slim, panel])
 
   // ───── 結ぶ ─────
   const note = () => {
@@ -276,7 +285,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   }
   const startPicking = (p: Picking) => {
     desk.open(p.of.file)
-    if (slim) setPane(null)
+    if (slim) (setPane(null), setSplit(false))
     setPicking(p)
   }
   const choose = (pos: number) => {
@@ -365,14 +374,27 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   }
   const nextBlank = () => {
     // 対訳を並べているときは、次の未訳か要更新へ。
-    if (desk.twin) return void (goNext(desk) || desk.say(t('翻訳は最新です')))
+    if (desk.twin && !desk.split) return void (goNext(desk) || desk.say(t('翻訳は最新です')))
     const next = nextUnwritten(project.book.map(chapterInfo(desk)), path, state.selection.from)
     if (!next) return desk.say(t('未執筆の節はありません'))
     desk.reveal(next.path, { block: next.block, quote: null })
     const at = findBlock(desk.state.doc, next.block)
     if (at) openAfter(desk.view, at.pos)
   }
-  const toggle = (p: Pane) => setPane(pane === p ? null : p)
+  const toggle = (p: Exclude<Pane, 'chapter'>) => setPane(panel === p ? null : p)
+  /** 別の章を横に出す。閉じるときは、左の章を残す。 */
+  const showBeside = (path: string) => {
+    desk.putBeside(path)
+    setPane(null)
+    setSplit(true)
+  }
+  const closeBeside = () => {
+    if (desk.split) desk.closeTwin()
+    setSplit(false)
+    desk.focus()
+  }
+  /** 右の欄を閉じる。 */
+  const shut = () => (pane === 'chapter' ? closeBeside() : setPane(null))
   const { editions } = project
   const [language, setLanguage] = useStored(`twin:${project.info.path}`, '')
   /** 対訳を並べる。閉じるときは、左の章に戻る。 */
@@ -489,16 +511,18 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     draw: () => void desk.drawFigure(),
     picture: desk.pickFigure,
     beside: () => {
-      if (pane === 'chapter') return setPane(null)
+      if (pane === 'chapter') return closeBeside()
+      // ほかの欄に隠れているだけなら、そのまま戻す。
+      if (split && project.chapters.has(desk.aside)) return setPane(null)
       const at = project.shelf.indexOf(path)
-      setAside((a) => a ?? twinOf(desk, path) ?? project.shelf[at + 1] ?? project.shelf[at - 1] ?? path)
-      setPane('chapter')
+      const kept = project.chapters.has(desk.aside) && (desk.aside !== path || tate)
+      showBeside(kept ? desk.aside : (twinOf(desk, path) ?? project.shelf[at + 1] ?? project.shelf[at - 1] ?? path))
     },
     // 書いている章を、横に縦書きで映す。
     tate: getBookLang() !== 'ja' ? undefined : () => {
-      remember('beside:tate', false).set(true)
-      setPane(null)
-      requestAnimationFrame(() => (setAside(desk.path), setPane('chapter')))
+      if (desk.split) desk.closeTwin(true)
+      setTate(true)
+      showBeside(desk.path)
     },
     twin: parallel,
     language: () => setAdding(true),
@@ -526,8 +550,8 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     else if (speaker.playing) speaker.stop()
     else if (over) setPeek(false)
     else if (search) setSearch(null)
-    // 対訳は、書いているあいだに閉じてしまわないように、ボタンかメニューで閉じる。
-    else if (pane && pane !== 'twin' && !zen) (setPane(null), desk.focus())
+    // 対訳と2分割は、書いているあいだに閉じてしまわないように、ボタンかメニューで閉じる。
+    else if (pane && !double && !zen) (shut(), desk.focus())
     else if (zen) toggleZen(false)
     else return
     e.preventDefault()
@@ -553,6 +577,50 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     </button>
   )
   const withMargin = zen ? zenNotes : roomy
+  /** 2分割で、右の列にカーソルがあるか。メモなど、いまの章のものはカーソルのある列に出す。 */
+  const [left, right] = [desk.main, desk.split ? desk.twin : null]
+  const onRight = !!right && desk.on === right
+  const clash = status.kind === 'conflict' && (
+    <div className="banner is-warning" role="alert">
+      <p>{t('「{title}」が別のアプリで変更されました。ここでの編集内容はまだ保存されていません。', { title: project.title(status.message) })}</p>
+      <button type="button" className="btn is-fill" onClick={() => void desk.reload(status.message)}>
+        {t('編集を破棄して再読み込み')}
+      </button>
+      <button type="button" className="btn is-fill" onClick={() => (desk.show(status.message), void desk.save(true))}>
+        {t('この内容で上書き')}
+      </button>
+    </div>
+  )
+  const clashRight = !!right && right.path === status.message
+  const onPage: React.HTMLAttributes<HTMLDivElement> = {
+    onClick: (e) => {
+      const id = (kind: string) => (e.target as HTMLElement).closest<HTMLElement>(`.pin-${kind}[data-pin]`)?.dataset.pin
+      const finding = id('finding')
+      if (finding && state.selection.empty) {
+        desk.activate(finding)
+        if (!pane && !zen) setPane('review')
+      }
+      const source = cmdKey(e) && project.chapter(path).sidecar.evidence.find((x) => x.id === id('evidence'))
+      if (source) openEvidence(source)
+    },
+    onMouseDownCapture: (e) => {
+      const on = e.target as globalThis.Node
+      if (!picking || !(desk.split ? desk.enterAt(on) : desk.host.contains(on))) return
+      e.preventDefault()
+      e.stopPropagation()
+      const at = desk.view.posAtCoords({ left: e.clientX, top: e.clientY })
+      if (at) choose(at.inside >= 0 ? at.inside : at.pos)
+    },
+  }
+  // 検索の欄は、カーソルのある列の上に出す。列を移っても、入れた文字と打鍵を残す。
+  const [finder] = useState(() => Object.assign(document.createElement('div'), { className: 'finder-seat' }))
+  useLayoutEffect(() => {
+    const at = desk.sheet
+    if (!search || !at || finder.parentElement === at) return
+    const { activeElement } = document
+    at.prepend(finder)
+    if (activeElement instanceof HTMLElement && finder.contains(activeElement)) activeElement.focus({ preventScroll: true })
+  })
 
   // 使う要素に、それぞれ直接渡す。親から `inherit` で受け取らせると、Mac の WebKit では、開いたあとも前の幅のままになる。
   const widths = { '--side': `${docked ? sideWidth : 0}px`, '--pane': `${paneWidth}px`, '--side-open': `${sideWidth}px` } as React.CSSProperties
@@ -568,7 +636,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
           finding={finding}
           openCover={openCover}
           note={note}
-          beside={(path) => (setAside(path), setPane('chapter'))}
+          beside={showBeside}
           search={(query) => (desk.closeCover(), find(false, true, query))}
           done={() => setPeek(false)}
           head={
@@ -661,20 +729,16 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
         )}
 
         <div className="work" style={widths} inert={covering}>
-          {half && <div className="twin-head">{languageName(project.editionOf(desk.main.path).lang)}</div>}
+          {half && pane === 'twin' && <div className="twin-head">{languageName(project.editionOf(left.path).lang)}</div>}
+          {half && pane === 'chapter' && (
+            <div className={`twin-head${onRight ? '' : ' is-here'}`}>
+              {number.has(left.path) && <span className="num">{number.get(left.path)}</span>}
+              {project.title(left.path)}
+            </div>
+          )}
           <main className="sheet" ref={sheet}>
-            {search && <FindBar finding={search} close={() => setSearch(null)} />}
-            {status.kind === 'conflict' && (
-              <div className="banner is-warning" role="alert">
-                <p>{t('「{title}」が別のアプリで変更されました。ここでの編集内容はまだ保存されていません。', { title: project.title(status.message) })}</p>
-                <button type="button" className="btn is-fill" onClick={() => void desk.reload(status.message)}>
-                  {t('編集を破棄して再読み込み')}
-                </button>
-                <button type="button" className="btn is-fill" onClick={() => (desk.show(status.message), void desk.save(true))}>
-                  {t('この内容で上書き')}
-                </button>
-              </div>
-            )}
+            {search && createPortal(<FindBar finding={search} close={() => setSearch(null)} />, finder)}
+            {!clashRight && clash}
             {TOUCH && !!git.state?.remote && !!git.state.behind && (
               <div className="banner" role="status">
                 <p>{t('ほかのデバイスのコミットが{n}件あります。', { n: git.state.behind })}</p>
@@ -700,48 +764,43 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
                 </button>
               </div>
             )}
-            <div
-              ref={page}
-              className="page"
-              onClick={(e) => {
-                const id = (kind: string) => (e.target as HTMLElement).closest<HTMLElement>(`.pin-${kind}[data-pin]`)?.dataset.pin
-                const finding = id('finding')
-                if (finding && state.selection.empty) {
-                  desk.activate(finding)
-                  if (!pane && !zen) setPane('review')
-                }
-                const source = cmdKey(e) && project.chapter(path).sidecar.evidence.find((x) => x.id === id('evidence'))
-                if (source) openEvidence(source)
-              }}
-              onMouseDownCapture={(e) => {
-                if (!picking || !desk.host.contains(e.target as globalThis.Node)) return
-                e.preventDefault()
-                e.stopPropagation()
-                const at = desk.view.posAtCoords({ left: e.clientX, top: e.clientY })
-                if (at) choose(at.inside >= 0 ? at.inside : at.pos)
-              }}
-            >
+            <div ref={page} className="page" {...onPage}>
               {inPage(desk, <Gutter open={linked} setOpen={setLinked} barred={pane === 'history' && tab === 'past' ? pinned : null} pick={startPicking} lay={(r) => (setCenter(r), setTable(false), setPane('logic'))} past={past} reasons={reasons} note={note} read={() => void read()} review={review} shift={shift} />)}
               {withMargin && notes && <Margin openEvidence={openEvidence} nowOnly={zen} done={finished && !zen} />}
             </div>
-            {TOUCH && !zen && <NextChapter />}
-            {!zen && !desk.twin && <Lost />}
-            {!TOUCH && !zen && !pane && !roomy && notes && <SectionNotes openEvidence={openEvidence} />}
+            {TOUCH && !zen && <NextChapter col={left} />}
+            {!zen && (!desk.twin || desk.split) && !onRight && <Lost />}
+            {!TOUCH && !zen && (!pane || desk.split) && !roomy && !onRight && notes && <SectionNotes openEvidence={openEvidence} />}
           </main>
           {!zen && pane && (
             <aside className={`side-pane${slim ? ' is-cover' : low ? ' is-bottom' : ''}`}>
-              {(slim || low) && pane !== 'twin' && (
+              {(slim || low) && !double && (
                 <header className="cover-head">
                   <h2>{pane === 'chapter' ? t('横に表示した章') : t(PANES.find((p) => p.id === pane)!.name)}</h2>
-                  <button type="button" className="icon" aria-label={t('閉じる')} onClick={() => setPane(null)}>
+                  <button type="button" className="icon" aria-label={t('閉じる')} onClick={shut}>
                     <Icon name="x" />
                   </button>
                 </header>
               )}
-              {!TOUCH && notes && !roomy && pane !== 'twin' && <SectionNotes openEvidence={openEvidence} />}
-              <Guard key={pane} close={() => setPane(null)}>
+              {!TOUCH && notes && !roomy && !double && <SectionNotes openEvidence={openEvidence} />}
+              <Guard key={pane} close={shut}>
               {pane === 'sources' && <SourcesPane linking={linking} linked={() => (setLinking(null), slim && setPane(null))} opened={opened} setOpened={setOpened} cite={setCiting} index={setIndexing} />}
-              {pane === 'chapter' && aside && project.chapters.has(aside) && <ChapterPane path={aside} set={setAside} />}
+              {pane === 'chapter' && mirror && <ChapterPane path={desk.aside} set={(path) => desk.putBeside(path)} tate={tate} setTate={setTate} />}
+              {pane === 'chapter' && !mirror && (
+                <SplitPane
+                  close={closeBeside}
+                  setTate={setTate}
+                  onPage={onPage}
+                  top={clashRight && clash}
+                  foot={
+                    <>
+                      {TOUCH && right && <NextChapter col={right} />}
+                      {onRight && <Lost />}
+                      {!TOUCH && onRight && notes && <SectionNotes openEvidence={openEvidence} />}
+                    </>
+                  }
+                />
+              )}
               {pane === 'twin' && <TwinPane folder={editions.some((e) => e.folder && e.folder === language) ? language : editions[1]?.folder ?? ''} close={parallel} glossary={() => setGlossary(true)} survey={() => setSurvey(true)} />}
               {pane === 'logic' && <LogicPane key={center?.block ?? ''} focus={center} setFocus={setCenter} pick={startPicking} table={table} setTable={setTable} />}
               {pane === 'review' && <ReviewPane range={range} setRange={setRange} problems={problems} variants={variants} addTerm={() => setNaming('')} />}
@@ -854,15 +913,16 @@ const inPage = (desk: Desk, gutter: ReactNode) => {
 }
 
 /** 章の終わりから、次の章へ続けて読めるようにする。 */
-function NextChapter() {
+function NextChapter({ col }: { col: Column }) {
   const desk = useDesk()
-  const { project, path } = desk
+  const { project } = desk
+  const { path } = col
   const at = project.book.indexOf(path)
   const next = at < 0 ? undefined : project.book[at + 1]
   if (!next) return <div className="next-chapter" />
   return (
     <div className="next-chapter">
-      <button type="button" onClick={() => desk.open(next)}>
+      <button type="button" onClick={() => (desk.enterAt(col.host), desk.open(next))}>
         <small>{t('次の章')}</small>
         <span>
           {project.numbers().get(next)} {project.title(next)}

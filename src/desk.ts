@@ -96,7 +96,7 @@ const fitted = (state: EditorState, plugins: readonly Plugin[]) => (state.plugin
 
 export type Status = { kind: 'saved' | 'editing' | 'conflict' | 'error'; message: string; unfaithful?: true }
 
-/** 編集画面の1列。ふだんは1つで、対訳を並べて書くときだけ2つになる。 */
+/** 編集画面の1列。ふだんは1つで、対訳か別の章を並べて書くときだけ2つになる。 */
 export interface Column {
   readonly editor: Editor
   readonly host: HTMLElement
@@ -110,8 +110,12 @@ export interface Column {
 export class Desk {
   /** 左の列。 */
   readonly main: Column
-  /** 右の列。対訳を並べているときだけ。 */
+  /** 右の列。対訳か、別の章を並べているときだけ。 */
   twin: Column | null = null
+  /** 右の列に、対訳ではなく別の章を出している（2分割）。左右の章は、それぞれ自由に替えられる。 */
+  split = false
+  /** 2分割の右に出す章。閉じているあいだも覚えておく。 */
+  aside = ''
   /** 右の列に出す版。 */
   twinFolder = ''
   /** カーソルのある列。`editor`、`view`、`path` など、どの操作もこの列に対して行う。 */
@@ -230,7 +234,7 @@ export class Desk {
           if (files.length && col) this.enter(col)
           return this.takeFigures(files, view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? 0)
         },
-        attributes: () => ({ class: 'manuscript', spellcheck: 'false', lang: col?.path ? project.editionOf(col.path).lang : getBookLang(), 'aria-label': col && col !== this.main ? t('対訳の原稿') : t('原稿'), role: 'textbox', 'aria-multiline': 'true' }),
+        attributes: () => ({ class: 'manuscript', spellcheck: 'false', lang: col?.path ? project.editionOf(col.path).lang : getBookLang(), 'aria-label': !col || col === this.main ? t('原稿') : this.split ? t('右の章') : t('対訳の原稿'), role: 'textbox', 'aria-multiline': 'true' }),
       },
     })
     if (editor.state.schema !== schema) throw new Error(t('エディタの内部形式が原稿と一致しません'))
@@ -250,7 +254,7 @@ export class Desk {
     const marks = punctuate(editor.view, () => (settings.get().punctuation ? project.terms : []))
     editor.view.setProps({
       handleTextInput: (_view, from, to, text) => marks.typed(from, to, text),
-      handleKeyDown: (_view, e) => (e.key === 'Enter' && cmdKey(e) && !e.isComposing && !!this.twin && settle(this)) || e.key.toLowerCase() === 'z' && cmdKey(e) && !e.shiftKey && !e.altKey && !!this.crossing?.intact() && (this.undo(), true),
+      handleKeyDown: (_view, e) => (e.key === 'Enter' && cmdKey(e) && !e.isComposing && !!this.twin && !this.split && settle(this)) || e.key.toLowerCase() === 'z' && cmdKey(e) && !e.shiftKey && !e.altKey && !!this.crossing?.intact() && (this.undo(), true),
     })
     // 訳の枠のボタンを押しただけでは、書いている所を動かさない。動かすと、押したボタンが消える。
     const enter = (e: Event) => void ((e.target as HTMLElement).closest('.twin-slot') || this.enter(own))
@@ -362,9 +366,9 @@ export class Desk {
     if (path === this.path) return
     this.landed()
     const there = this.columnOf(path)
-    if (there) return this.enter(there)
+    if (there) return this.turnTo(there)
     const { twin, main, project } = this
-    if (!twin) return this.load(main, path)
+    if (!twin || this.split) return this.load(this.on, path)
     // 並べているときは、その版の列に出し、もう片方の列も、対になる章に替える。
     const own = project.editionOf(path).folder
     const right = own === this.twinFolder && !!project.counterpart(path, project.editionOf(main.path).folder)
@@ -402,6 +406,7 @@ export class Desk {
     if (col.path === (path ?? '')) return
     this.putAway(col)
     col.path = path ?? ''
+    if (this.split && col === this.twin && path) this.aside = path
     if (col === this.on) this.attune()
     const { view } = col.editor
     if (path) {
@@ -425,11 +430,11 @@ export class Desk {
   }
   /** 参照の候補や、原稿の言葉を、カーソルのある版に合わせる。 */
   private attune() {
-    this.project.attend(this.path, this.main.path || this.path)
+    this.project.attend(this.path, this.split ? this.path : this.main.path || this.path)
     refs.labels = this.project.labels
   }
 
-  // ───── 対訳 ─────
+  // ───── 列 ─────
 
   private leaveColumn() {
     closeField(this.view, false)
@@ -444,6 +449,82 @@ export class Desk {
     this.attune()
     this.changed()
   }
+  /** もう出している章に移る。打っている途中なら、続きもその列に入るようにする。 */
+  private turnTo(col: Column) {
+    const typing = this.view.hasFocus()
+    this.enter(col)
+    if (typing) this.view.focus()
+  }
+  /** 画面のその場所がある列に、カーソルのある列を替える。どの列でもなければ false。 */
+  enterAt(dom: globalThis.Node): boolean {
+    const col = this.columns.find((c) => c.host.contains(dom))
+    if (col) this.enter(col)
+    return !!col
+  }
+
+  // ───── 2分割 ─────
+
+  /** 2分割を畳んだときの左右。右で書いていた章は左に出しておくので、開くときに元へ戻す。 */
+  private folded: { left: string; right: string } | null = null
+  /** 右に出す章が、いま左で書いている章と同じ。同じ章は2つの列に出せないので、右には読むだけの形で映す。 */
+  get mirrored() {
+    return !this.split && this.aside === this.path && this.folded?.right !== this.path
+  }
+  /** 右の列に `aside` の章を出す。打鍵を右へ移すことになれば true。 */
+  openBeside(): boolean {
+    this.landed()
+    const { main, project, folded } = this
+    this.folded = null
+    if (this.split) return false
+    const back = folded?.right === main.path && project.chapters.has(folded.left)
+    if (!project.chapters.has(this.aside) || (this.aside === main.path && !back)) return false
+    const typing = this.view.hasFocus()
+    this.split = true
+    const twin = (this.twin = this.column())
+    if (this.reading) twin.editor.setEditable(false, false)
+    if (back) this.load(main, folded.left)
+    this.load(twin, back ? folded.right : this.aside)
+    if (!back) return false
+    this.enter(twin)
+    return typing
+  }
+  /** ほかの欄や Zen のために、右の列をいったん畳む。書いていたほうの章を残す。 */
+  foldBeside() {
+    const { twin, main } = this
+    if (!twin || !this.split) return
+    const typing = this.view.hasFocus()
+    this.folded = { left: main.path, right: twin.path }
+    this.closeTwin(true)
+    if (typing) this.focus()
+  }
+  /** 右に出す章を替える。左と同じ章なら、列を1つに戻す。 */
+  putBeside(path: string) {
+    const { twin, main } = this
+    this.folded = null
+    if (this.split && twin && path !== main.path) {
+      if (this.on === twin) this.mark()
+      this.load(twin, path)
+    } else if (this.split) this.closeTwin()
+    this.aside = path
+    this.changed()
+  }
+  /** 左右の章を入れ替える。カーソルのある章は、そのまま。 */
+  swapBeside() {
+    const { twin, main } = this
+    if (!twin || !this.split) return
+    const [left, right] = [main.path, twin.path]
+    const stay = this.path === left
+    this.leaveColumn()
+    this.on = main
+    this.load(twin, null)
+    this.load(main, right)
+    this.load(twin, left)
+    if (stay) this.enter(twin)
+    this.focus()
+  }
+
+  // ───── 対訳 ─────
+
   /** 右の列に、対になる章を出す。左の列は、いつも元の本（`folder` が空なら、右が元の本）。 */
   openTwin(folder: string) {
     this.landed()
@@ -627,6 +708,7 @@ export class Desk {
     this.putAway(twin)
     this.on = main
     this.twin = null
+    this.split = false
     twin.near.destroy()
     twin.editor.destroy()
     twin.host.remove()
@@ -954,9 +1036,12 @@ export class Desk {
   }
   /** いまある図の画像を、選んだファイルに替える。 */
   replaceFigure(bid: string) {
+    const into = this.path
     void choose().then(async ([file]) => {
       if (!file) return
-      const path = await this.keepFigure(file)
+      const path = await this.keepFigure(file, into)
+      // 待っているあいだに、ほかの章へ移っていることがある。
+      this.show(into)
       const hit = findBlock(this.state.doc, bid)
       if (!hit) return
       const attrs = /^\{?#?(fig-)?\}?$/.test(hit.node.attrs.attrs.trim()) ? `{#${this.figureLabel(path)}}` : hit.node.attrs.attrs
@@ -1287,18 +1372,20 @@ export class Desk {
   finishNote(path: string, id: string) {
     const note = this.project.chapter(path).sidecar.notes.find((n) => n.id === id)
     if (!note) return
-    if (path === this.path) this.syncPins()
+    const col = this.columnOf(path)
+    if (col) this.syncPins(col)
     note.done = new Date().toISOString()
-    if (path === this.path) this.resetPins()
+    if (col) this.resetPins(col)
     this.project.touch(path)
     this.say(t('メモを解決済みにしました'), { name: t('取り消す'), run: () => this.reopenNote(path, id) })
   }
   reopenNote(path: string, id: string) {
     const note = this.project.chapter(path).sidecar.notes.find((n) => n.id === id)
     if (!note) return
-    if (path === this.path) this.syncPins()
+    const col = this.columnOf(path)
+    if (col) this.syncPins(col)
     delete note.done
-    if (path === this.path) this.resetPins()
+    if (col) this.resetPins(col)
     this.project.touch(path)
   }
   dropEvidence(id: string) {
@@ -1311,7 +1398,8 @@ export class Desk {
       name: t('取り消す'),
       run: () => {
         this.project.chapter(path).sidecar.evidence.push(item)
-        if (path === this.path) this.pin('evidence', item)
+        const col = this.columnOf(path)
+        if (col) this.pin('evidence', item, col)
         this.project.touch(path)
       },
     })
@@ -1319,7 +1407,7 @@ export class Desk {
 
   /** メモの中身を、結んだ所のすぐ下に段落として入れ、選んだ状態にする。 */
   copyIntoText(note: Note) {
-    const { state } = this
+    const { state, path } = this
     const pin = annotations.getState(state)?.pins.get(note.id)
     if (!pin || pin.lost) return
     const top = state.doc.resolve(Math.min(pin.from + 1, state.doc.content.size))
@@ -1333,7 +1421,7 @@ export class Desk {
     tr.setSelection(TextSelection.between(tr.doc.resolve(after + 1), tr.doc.resolve(end - 1)))
     this.view.dispatch(tr.scrollIntoView())
     this.focus()
-    this.say(t('本文に挿入しました'), { name: t('メモを解決済みにする'), run: () => this.finishNote(this.path, note.id) })
+    this.say(t('本文に挿入しました'), { name: t('メモを解決済みにする'), run: () => this.finishNote(path, note.id) })
   }
 
   /** 選んだ文を原稿から外し、メモに残す。`copyIntoText` の逆。 */
@@ -1379,8 +1467,8 @@ export class Desk {
     })
   }
 
-  pin(kind: Kind, item: Place & { id: string }) {
-    this.view.dispatch(this.state.tr.setMeta(annotations, { type: 'add', item: { id: item.id, kind, block: item.block, quote: item.quote } }))
+  pin(kind: Kind, item: Place & { id: string }, { editor } = this.on) {
+    editor.view.dispatch(editor.state.tr.setMeta(annotations, { type: 'add', item: { id: item.id, kind, block: item.block, quote: item.quote } }))
   }
   unpin(id: string) {
     this.view.dispatch(this.state.tr.setMeta(annotations, { type: 'remove', id }))

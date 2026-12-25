@@ -411,6 +411,7 @@ export const EN: Record<string, Entry> = {
   // ───── 横に表示する章 ─────
   横に表示した章: 'Chapter beside',
   横に表示する章: 'Chapter to show beside',
+  右の章: 'Chapter on the right',
   'いま書いている章と対になる章（案内の相手）を表示': 'Show the counterpart of the chapter you’re writing',
   対の章: 'Counterpart',
   左右を入れ替える: 'Swap the two chapters',

@@ -44,8 +44,11 @@ export function Sidebar({ style, head, foot, finding, done, over, openCover, not
   const desk = useDesk()
   const { project } = desk
   // 対訳を並べているときも、左の列の章を出す。右へ移るたびに言語が変わると、落ち着かない。
-  const { path } = desk.main
-  const { state, view: pen } = desk.main.editor
+  // 2分割では、カーソルのある章を出し、もう片方の章には薄い印を付ける。
+  const col = desk.split ? desk.on : desk.main
+  const { path } = col
+  const { state, view: pen } = col.editor
+  const other = desk.split ? desk.columns.find((c) => c !== col)?.path : undefined
   const stored = useMemo(() => remember<Shape>(`tree:${project.info.path}`, { depth: 'auto', alone: false, opened: {} }), [project])
   const [shape, setShape] = useState(stored.get)
   const change = (next: Partial<Shape>) => {
@@ -75,8 +78,8 @@ export function Sidebar({ style, head, foot, finding, done, over, openCover, not
   const total = useMemo(() => totalOf(project), [project, project.version])
   const progress = useMemo(() => progressOf(project.book.map(info)), [project, project.version, state.doc])
   const rows = useMemo(
-    () => treeRows(project.parts, info, number, { current: path, ...shape, only, query }),
-    [project, project.version, state.doc, number, path, shape, only, query],
+    () => treeRows(project.parts, info, number, { current: path, beside: other, ...shape, only, query }),
+    [project, project.version, state.doc, number, path, other, shape, only, query],
   )
   const tops = useMemo(() => {
     const out = [0]
@@ -421,6 +424,7 @@ export function Sidebar({ style, head, foot, finding, done, over, openCover, not
               query={query}
               here={row === hereRow && !desk.covering}
               current={row.kind === 'chapter' && row.path === path && !desk.covering}
+              beside={row.kind === 'chapter' && row.path === other && !desk.covering}
               chosen={row.key === chosen}
               target={row.key === target}
               dragging={row.key === drag}
@@ -507,7 +511,7 @@ function marked(html: string, query: string): string {
 /** 覚え書きを1行で見せる。箇条書きの印などは落とす。 */
 const oneLine = (body: string) => body.replace(/^\s*(?:[-+*]|\d+\.)\s+/gm, '').replace(/\s*\n\s*/g, ' ').trim()
 
-function Line({ row, top, query, here, current, chosen, target, below, dragging, movable, more }: { row: Row; top: number; query: string; here: boolean; current: boolean; chosen: boolean; target: boolean; below: boolean; dragging: boolean; movable: boolean; more: boolean }) {
+function Line({ row, top, query, here, current, beside, chosen, target, below, dragging, movable, more }: { row: Row; top: number; query: string; here: boolean; current: boolean; beside: boolean; chosen: boolean; target: boolean; below: boolean; dragging: boolean; movable: boolean; more: boolean }) {
   const text = row.kind === 'part' ? partTitle(row.title) : row.kind === 'chapter' ? row.title : row.kind === 'note' ? oneLine(row.note.body) : row.item.text
   const html = useMemo(() => marked(qmdInlineHtml(text), query), [text, query])
   const words = <span className="t" dangerouslySetInnerHTML={{ __html: html || t('（空）') }} />
@@ -524,7 +528,7 @@ function Line({ row, top, query, here, current, chosen, target, below, dragging,
       )
     case 'chapter':
       return (
-        <div {...common} className={`row chapter${current ? ' is-current' : ''}${state}`} role="treeitem" aria-level={1} aria-expanded={row.more ? row.open : undefined} aria-selected={current} draggable={movable}>
+        <div {...common} className={`row chapter${current ? ' is-current' : ''}${beside ? ' is-beside' : ''}${state}`} role="treeitem" aria-level={1} aria-expanded={row.more ? row.open : undefined} aria-selected={current} draggable={movable}>
           <span className="chev">{row.more && <Icon name={row.open ? 'down' : 'right'} />}</span>
           <span className="no num">{row.number}</span>
           {words}

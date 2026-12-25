@@ -28,7 +28,7 @@ Open a panel on the right only when you need one. [@tbl-panels] lists the panels
 | Logic | ⌘2 | See the premises and conclusions among paragraphs as a diagram |
 | Review | ⌘3 | Read suggestions and apply the ones you want |
 | History | ⌘4 | Look over your changes and commit them, see earlier versions |
-| Another chapter | ⌘5 | Read one chapter while writing another |
+| Another chapter | ⌘5 | Split the window and write in two chapters side by side |
 | Parallel | Option+⌘T | Write in two languages side by side (only in books with a language edition) |
 
 : Panels on the right {#tbl-panels tbl-colwidths="[24,10,66]"}
@@ -38,5 +38,5 @@ Press ⌘. to show only the manuscript, and Esc to return. Colors, font, text si
 On desktop, fude downloads new versions automatically. When one is ready, a message appears. Click Restart to Update to install it. The manuscript is saved before the restart.
 
 ::: {.callout-tip title="Try it in fude"}
-Press ⌘5 to show another chapter beside this one. Press it again to close it.
+Press ⌘5 to show another chapter beside this one. You can write in the right one too. Option-click a chapter in the outline to show it on the right. Press ⌘5 again to close it.
 :::

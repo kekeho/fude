@@ -142,6 +142,13 @@ Moving a section to another chapter (`src/transplant.ts`) keeps its paragraph ID
 - AI drafts (`Sidecar.proposals`) don't enter the manuscript until they are applied. `slipsIn` looks for missing equations, references, and citations, and fude asks once more if any are missing.
 - An edition uses the original book's figures unless it has its own. Quarto can't include images from outside the book's folder, so they are copied before export (`figures.ts`).
 
+## Split view (`Desk.split`, `SplitPane.tsx`)
+
+- It uses the same second editor (`twin`) as parallel editing. With `split` on, the two chapters are unrelated, so `pairNow` returns null and nothing is matched or moved together.
+- `Desk.aside` alone decides the chapter on the right. When another panel or Zen hides the right column, `foldBeside` keeps the chapter you were writing on the left, and `openBeside` puts both back.
+- A chapter is never open in both columns, because each chapter has one ProseMirror document and one undo history. The same chapter, vertical text, and iPhone show the read-only `ChapterPane` instead.
+- Notes, search, and review follow the column with the cursor (`on`).
+
 ## AI (`ai.rs`, `http.rs`, `src/ai.ts`)
 
 AI review only produces findings with suggested corrections. The author can use a command (Claude Code, Codex, or Antigravity) on desktop, or an API (Claude, OpenAI, or Google) on any device.

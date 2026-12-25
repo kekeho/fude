@@ -1,24 +1,26 @@
 import { CONSENSUS, expect, test, TIME } from './app'
 
-test('別の章を横に出して読みながら書き、左右を入れ替える', async ({ app, page }) => {
+test('別の章を横に出して見ながら書き、左右を入れ替える', async ({ app, page }) => {
   await app.row(/合意/).click({ button: 'right' })
   await page.getByRole('menuitem', { name: '横に表示' }).click()
   const pane = page.getByRole('region', { name: '横に表示した章' })
-  await expect(pane.locator('.reading').first()).toContainText('合意')
+  await expect(pane.locator('.manuscript')).toContainText('合意とは')
   // 開いている章は替わらず、そのまま書ける
   expect(await page.evaluate(() => window.__desk!.path)).toBe(TIME)
   await app.caretAfter('少しずつ離れていく．')
   await page.keyboard.type('書き足す．')
   await app.save()
   expect(await app.read(TIME)).toContain('書き足す．')
+  // 入れ替えても、カーソルは書いていた章に残る
   await pane.getByRole('button', { name: '左右を入れ替える' }).click()
-  expect(await page.evaluate(() => window.__desk!.path)).toBe(CONSENSUS)
+  await expect(app.manuscript).toContainText('合意とは')
   await expect(pane).toContainText('書き足す．')
   await expect.poll(() => pane.locator('figure img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
-  await pane.getByText('書き足す．').dblclick()
-  await expect.poll(() => page.evaluate(() => window.__desk!.path)).toBe(TIME)
+  await page.keyboard.type('続き．')
+  await expect(pane).toContainText('書き足す．続き．')
   await page.keyboard.press('Meta+5')
   await expect(pane).toBeHidden()
+  expect(await page.evaluate(() => window.__desk!.path)).toBe(CONSENSUS)
 })
 
 test('書いている章を、横に縦書きで映す', async ({ app, page }) => {

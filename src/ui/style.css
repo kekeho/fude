@@ -121,6 +121,7 @@ select, input[type='text'], textarea { border: 1px solid var(--line-strong); bor
 .row .no { flex: none; width: 17px; text-align: right; font-size: calc(11.5px * var(--ui)); color: var(--ink-3); }
 .row.chapter { color: var(--ink); }
 .row.chapter.is-current { font-weight: 600; }
+.row.chapter.is-beside::before { content: ''; position: absolute; left: 0; top: 5px; bottom: 5px; width: 2.5px; border-radius: 2px; background: var(--line-strong); }
 .row.section:not(.is-written) { color: var(--ink-3); }
 .row .dot { position: absolute; width: 7px; height: 7px; border-radius: 50%; }
 .is-written > .dot { background: var(--ink-3); }
@@ -323,6 +324,7 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 .cited .reading { font-size: calc(14px * var(--ui)); }
 
 /* ───── 検索 ───── */
+.finder-seat { display: contents; }
 .finder { position: sticky; top: 8px; z-index: 11; height: 0; display: flex; justify-content: flex-end; padding-right: 14px; font-family: var(--sans); }
 .finder > .float { position: static; height: max-content; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 2px; width: 440px; max-width: 100%; padding: 5px; }
 .finder input { flex: 1; min-width: 0; height: 28px; }
@@ -1056,6 +1058,12 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 .work > .twin-head { position: absolute; left: 0; top: 0; height: 44px; padding: 0 16px; line-height: 44px; font-weight: 500; color: var(--ink-2); }
 .work > .twin-head + .sheet { margin-top: 44px; }
 .work > .twin-head ~ .side-pane .pane > header { height: 44px; flex-wrap: nowrap; }
+/* 2分割。カーソルのある列の題を濃くする。 */
+.work:has(.split-pane) > .twin-head { right: calc(var(--pane) + 12px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.work:has(.split-pane) > .twin-head .num { margin-right: 8px; font-weight: 400; color: var(--ink-3); }
+.split-pane > header select { flex: 1; min-width: 0; height: 28px; font-weight: 500; }
+.work:has(.split-pane) > .twin-head, .split-pane > header select { color: var(--ink-3); }
+.work > .twin-head.is-here, .split-pane.is-here > header select { color: var(--ink); }
 .twin-sheet.is-empty > .page { visibility: hidden; height: 0; min-height: 0; overflow: hidden; }
 .no-chapter { display: grid; justify-items: center; gap: 14px; padding: 22vh 24px 0; color: var(--ink-2); text-align: center; }
 .app:has(.twin-pane) .page { grid-template-columns: 48px minmax(0, var(--measure)) minmax(28px, 1fr); }
@@ -1071,9 +1079,9 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 .manuscript > .room:has(+ .twin-slot) { display: none; }
 .manuscript > .twin-slot:has(> :is(.twin-ghost, .twin-draft, .twin-note)) { margin: 0 0 0.95em; }
 /* 翻訳の道具の目印は、fude が付け直すので、並べて書くあいだは場所を取らせない。選んだときだけ見せる。 */
-.app:has(.twin-pane) .raw-block:has(> .is-mark) { height: 0; margin: 0; }
-.app:has(.twin-pane) .raw-block:has(> .is-mark):not(.is-selected) > .is-mark { visibility: hidden; }
-.app:has(.twin-pane) .raw-block.is-selected > .is-mark { position: absolute; top: -8px; right: 0; margin: 0; padding: 1px 6px; background: var(--paper); z-index: 1; }
+.app:has(.twin-pane:not(.split-pane)) .raw-block:has(> .is-mark) { height: 0; margin: 0; }
+.app:has(.twin-pane:not(.split-pane)) .raw-block:has(> .is-mark):not(.is-selected) > .is-mark { visibility: hidden; }
+.app:has(.twin-pane:not(.split-pane)) .raw-block.is-selected > .is-mark { position: absolute; top: -8px; right: 0; margin: 0; padding: 1px 6px; background: var(--paper); z-index: 1; }
 /* まだ訳のない所。原文を薄く見せ、押せばそこから書ける。 */
 .twin-ghost { position: relative; margin-left: -14px; padding-left: 11px; border-left: 3px dotted var(--line-strong); }
 .twin-ghost.is-now { border-left-color: var(--ink-3); }
