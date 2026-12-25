@@ -150,6 +150,10 @@ export async function chaos(seed: number, steps = 400, split = false): Promise<s
       ['畳む', () => d.foldBeside()],
       ['戻す', () => d.openBeside()],
       ['閉じる', () => rnd(3) || d.closeTwin()],
+      ['新しいタブ', () => d.openTab(chapters[rnd(chapters.length)], col())],
+      ['隣のタブ', () => d.turnTab(rnd(2) ? 1 : -1)],
+      ['タブを閉じる', () => d.closeTab(rnd(2) ? undefined : chapters[rnd(chapters.length)])],
+      ['タブを動かす', () => d.moveTab(chapters[rnd(chapters.length)], col(), chapters[rnd(chapters.length)])],
     )
   }
   if (folder) {
@@ -205,11 +209,19 @@ export async function chaos(seed: number, steps = 400, split = false): Promise<s
     }
     return ''
   }
+  /** タブのおかしな所。1つの章のタブは1つだけで、出している章は必ずその列に並ぶ。 */
+  const tabs = () => {
+    const sides = [...d.columns.map((c) => ({ ...c.tabs, path: c.path })), d['hidden']]
+    const all = sides.flatMap((x) => x.list)
+    const odd = new Set(all).size !== all.length || sides.some((x) => (x.path ? !x.list.includes(x.path) : x.list.length) || (x.glance && !x.list.includes(x.glance)))
+    return odd ? `タブがおかしい: ${JSON.stringify(sides)}` : ''
+  }
   for (let i = 0; i < steps; i++) {
     const [name, run] = ops[rnd(ops.length)]
     log.push(`${name}@${d.path.split('/').at(-1)}`)
     try {
       await run()
+      if (split && tabs()) return `${tabs()} … ${log.slice(-12).join(' ')}`
       if (i % 8 === 7) {
         if (!(await d.save())) return `保存できない: ${JSON.stringify(d.status)} … ${log.slice(-12).join(' ')}`
         if (notes() !== want) return `メモの数が ${want} ではなく ${notes()} … ${log.slice(-12).join(' ')}`

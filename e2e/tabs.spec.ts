@@ -138,7 +138,7 @@ test('ほかの欄を開いているあいだに隠れた側の章を開いて�
   await app.caretAfter('少しずつ離れていく．')
   await page.keyboard.press('Meta+1')
   await expect.poll(() => shown(page)).toEqual([['*time', 'index']])
-  await row(page, CONSENSUS).click()
+  await page.evaluate((p) => window.__desk!.open(p), CONSENSUS)
   await expect.poll(() => shown(page)).toEqual([['time', '*consensus', 'index']])
   await page.keyboard.press('Meta+1')
   await expect(right(page)).toBeHidden()

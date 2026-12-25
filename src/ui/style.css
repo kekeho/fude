@@ -98,7 +98,7 @@ select, input[type='text'], textarea { border: 1px solid var(--line-strong); bor
 .more-tabs { position: relative; flex: none; height: 32px; display: grid; place-items: center; }
 .tabs > .grow { flex: 1; }
 .tabs > :is(.btn, .icon, .lang) { flex: none; margin-bottom: 5px; }
-.tabs > .lang { padding: 0 8px; font-weight: 500; color: var(--ink-2); }
+.tabs > .lang { align-self: center; margin: 0; padding: 0 8px; font-weight: 500; color: var(--ink-2); }
 .tabs > .pulldown { top: 32px; min-width: 220px; }
 .picker { top: 32px; left: 0; width: 320px; }
 .picker input { width: 100%; height: 30px; margin-bottom: 5px; }
