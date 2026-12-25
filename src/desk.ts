@@ -1,3 +1,4 @@
+import { cmdKey } from './platform/keys'
 import { bidsOf, moved, sliceAt } from './transplant'
 import type { Redline } from './review/redline'
 import { RUBY_FILES } from './qmd/ruby'
@@ -244,7 +245,7 @@ export class Desk {
     const marks = punctuate(editor.view, () => (settings.get().punctuation ? project.terms : []))
     editor.view.setProps({
       handleTextInput: (_view, from, to, text) => marks.typed(from, to, text),
-      handleKeyDown: (_view, e) => (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing && !!this.twin && settle(this)) || e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !!this.crossing?.intact() && (this.undo(), true),
+      handleKeyDown: (_view, e) => (e.key === 'Enter' && cmdKey(e) && !e.isComposing && !!this.twin && settle(this)) || e.key.toLowerCase() === 'z' && cmdKey(e) && !e.shiftKey && !e.altKey && !!this.crossing?.intact() && (this.undo(), true),
     })
     // 訳の枠のボタンを押しただけでは、書いている所を動かさない。動かすと、押したボタンが消える。
     const enter = (e: Event) => void ((e.target as HTMLElement).closest('.twin-slot') || this.enter(own))

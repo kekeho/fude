@@ -4,11 +4,14 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-/** Quarto の代わりに、書き出す形式だけを答えるものを置いて、フィルターを Pandoc で動かす。 */
+/**
+ * Quarto の代わりに、書き出す形式だけを答えるものを置いて、フィルターを Pandoc で動かす。
+ * macOS の UTF-8 ロケールでは Lua の %w や %s が日本語のバイトにも一致するので、そのロケールに固定する。
+ */
 function run(filter: string, format: 'latex' | 'epub' | 'html', markdown: string, args: string[] = []): string {
   const wrap = join(mkdtempSync(join(tmpdir(), 'fude-')), 'wrap.lua')
   writeFileSync(wrap, `quarto = { doc = { is_format = function(f) return f == '${format}' end, include_text = function() end } }\ndofile(${JSON.stringify(resolve(`src/${filter}`))})\n`)
-  return execFileSync('pandoc', ['-f', 'markdown', '-t', format === 'latex' ? 'latex' : 'html', '--wrap=none', '--lua-filter', wrap, ...args], { input: markdown, encoding: 'utf8' }).trim()
+  return execFileSync('pandoc', ['-f', 'markdown', '-t', format === 'latex' ? 'latex' : 'html', '--wrap=none', '--lua-filter', wrap, ...args], { input: markdown, encoding: 'utf8', env: { ...process.env, LC_ALL: 'en_US.UTF-8' } }).trim()
 }
 const latex = (markdown: string, pdf = true) => run('ja-refs.lua', pdf ? 'latex' : 'html', markdown)
 
@@ -43,6 +46,12 @@ describe('縦書きの本の、短い数字と「!?」', () => {
   it('横書きの本では、何もしない', () => {
     expect(story('もう12時')).not.toContain('tatechuyoko')
     expect(story('もう12時', 'epub')).not.toContain('tcy')
+  })
+})
+
+describe('ルビ', () => {
+  it('読みが「だ」で終わっても、文字を壊さない', () => {
+    expect(run('qmd/fude-ruby.lua', 'latex', '[肌]{ruby="はだ"}')).toBe('\\fuderuby{肌}{はだ}')
   })
 })
 

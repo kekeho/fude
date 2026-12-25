@@ -1,3 +1,4 @@
+import { cmdKey } from '../platform/keys'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { compareChapter, compareMeta, describe, weigh, type Change } from '../history/compare'
 import type { Keeper } from '../history/keeper'
@@ -370,7 +371,7 @@ function Changes({ git, keeper, writing, wrote }: { git: GitView; keeper: Keeper
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           onKeyDown={(e) => {
-            if (composing(e) || e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return
+            if (composing(e) || e.key !== 'Enter' || !cmdKey(e)) return
             e.preventDefault()
             void record()
           }}

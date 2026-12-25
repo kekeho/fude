@@ -1,18 +1,23 @@
+import { APPLE, cmdKey } from '../platform/keys'
 import { useEffect, useRef } from 'react'
 import type { Backend } from '../platform/backend'
 import { composing } from './hooks'
 
 /** 操作の名前とキー。メニューバーの項目も、同じ名前で届く。 */
-type Match = (e: KeyboardEvent) => boolean
+type Key = Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>
+type Match = (e: Key, apple: boolean) => boolean
+/** `ctrl` は ⌃⌘ の操作。Windows と Linux には ⌘ がないので、メニューと表示に合わせて Ctrl+Alt で受ける。 */
+const held = (e: Key, apple: boolean, alt: boolean, ctrl: boolean) =>
+  ctrl ? (apple ? e.metaKey && e.ctrlKey && e.altKey === alt : e.ctrlKey && e.altKey && !e.metaKey) : cmdKey(e, apple) && e.altKey === alt
 const cmd =
   (key: string, { shift = false, alt = false, ctrl = false } = {}): Match =>
-  (e) =>
-    (e.metaKey || (!ctrl && e.ctrlKey)) && e.shiftKey === shift && e.altKey === alt && (!ctrl || e.ctrlKey) && e.key.toLowerCase() === key
+  (e, apple) =>
+    held(e, apple, alt, ctrl) && e.shiftKey === shift && e.key.toLowerCase() === key
 
 const alted =
   (code: string): Match =>
-  (e) =>
-    (e.metaKey || e.ctrlKey) && e.altKey && !e.shiftKey && e.code === code
+  (e, apple) =>
+    cmdKey(e, apple) && e.altKey && !e.shiftKey && e.code === code
 
 const KEYS: [string, Match][] = [
   ['undo', cmd('z')],
@@ -22,7 +27,7 @@ const KEYS: [string, Match][] = [
   ['open', cmd('o')],
   ['save', cmd('s')],
   // JIS キーボードでは、同じ所のキーが ¥ になる。
-  ['side', (e) => cmd('\\')(e) || cmd('¥')(e)],
+  ['side', (e, apple) => cmd('\\')(e, apple) || cmd('¥')(e, apple)],
   ['find-book', cmd('p')],
   ['preview', cmd('p', { shift: true })],
   ['find', cmd('f')],
@@ -55,6 +60,9 @@ const KEYS: [string, Match][] = [
   ['down', cmd('arrowdown', { ctrl: true })],
 ]
 
+/** 押したキーに当たる操作の名前。 */
+export const commandOf = (e: Key, apple = APPLE) => KEYS.find(([, match]) => match(e, apple))?.[0]
+
 export type Commands = Record<string, (() => void) | undefined>
 
 /** キーを画面で受けても、メニューの項目が続けて届くことがある。同じ操作を2度しないよう、対になるものを1つずつ消す。続けて押したキーは、どちらも効かせる。 */
@@ -74,7 +82,7 @@ export function useCommands(backend: Backend, table: Commands, other?: (id: stri
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (composing(e)) return
-      const id = KEYS.find(([, match]) => match(e))?.[0]
+      const id = commandOf(e)
       const run = id && ref.current.table[id]
       if (!run) return
       const steps = id === 'undo' || id === 'redo'

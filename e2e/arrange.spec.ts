@@ -172,8 +172,8 @@ test('「/画像」でファイルを選んで図にする。同じ画像は二�
   await first.hover()
   await first.getByRole('button', { name: '../figures/wave.svg' }).click()
   await pick(() => page.getByRole('button', { name: 'ファイルを選択…' }).click(), svg('blue'))
-  await app.save()
-  expect(await app.read(TIME)).toContain('![赤い波．](../figures/wave-2.svg){#fig-wave}')
+  // 差し替えは画像を書き込んでから原稿に反映するので、反映より先に保存すると古いまま読める。反映されるまで保存し直す。
+  await expect.poll(async () => (await app.save(), app.read(TIME))).toContain('![赤い波．](../figures/wave-2.svg){#fig-wave}')
 })
 
 test('PDF に組めない形式の画像は、PNG に直して図にする', async ({ app, page }) => {

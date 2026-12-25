@@ -91,7 +91,7 @@ CHAOS=1,2,3 npx playwright test e2e/chaos.spec.ts
 | `site/` | The product page; `scripts/site.sh` builds the trial version it contains |
 | `.github/workflows/` | Tests, builds for each operating system, and publication of the product page |
 
-[DESIGN.md](DESIGN.md) explains the reasons behind the design.
+[DESIGN.md](DESIGN.md) explains the reasons behind the design. To report a problem or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

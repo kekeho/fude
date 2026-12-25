@@ -1,4 +1,4 @@
-# main にプッシュするたびに全部の OS 用のアプリを作り、リリース「latest」に載せる。
+# main にプッシュするたびに全部の OS 用のアプリを作り、テストが通ったらリリース「latest」に載せる。
 name: Build
 on:
   push:
@@ -12,6 +12,9 @@ permissions:
 env:
   CARGO_PROFILE_RELEASE_DEBUG: "0"
 jobs:
+  # 組み立てと並べて走らせ、待ち時間を増やさない。
+  test:
+    uses: ./.github/workflows/test.yml
   desktop:
     strategy:
       fail-fast: false
@@ -151,9 +154,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: fude-android, path: fude-android-arm64.apk, if-no-files-found: error }
   release:
-    needs: [desktop, ios, android]
-    # 1つの OS で失敗しても、できたものは載せる。
-    if: ${{ !cancelled() }}
+    needs: [test, desktop, ios, android]
+    # テストに落ちた版は配らない。1つの OS で組み立てに失敗しても、できたものは載せる。
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

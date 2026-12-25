@@ -1,3 +1,4 @@
+import { cmdKey } from '../../platform/keys'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { toSvg } from '../../figure/draw'
 import type { Shape } from '../../figure/model'
@@ -63,7 +64,7 @@ export function FigureEditor({ store, side, name, done, cancel }: { store: Figur
   useKey((e) => {
     if (e.defaultPrevented || document.querySelector('.dialog, .symbols')) return
     if ((e.target as HTMLElement).closest?.('input, textarea, select, .side')) return
-    const mod = e.metaKey || e.ctrlKey
+    const mod = cmdKey(e)
     const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
     if (!begun) {
       if (e.key !== 'Escape') return
@@ -75,7 +76,7 @@ export function FigureEditor({ store, side, name, done, cancel }: { store: Figur
       if (!store.paste()) return
     } else if (mod && e.key.toLowerCase() === 'a') store.choose(store.figure.items.map((i) => i.id))
     else if (mod && e.key === 'Enter') void finish()
-    else if (mod) return
+    else if (e.metaKey || e.ctrlKey) return
     else if (arrow && store.chosen.size) store.nudge(arrow[0] * (e.altKey ? 1 : 8), arrow[1] * (e.altKey ? 1 : 8))
     else if (e.altKey) return
     else if (e.key === 'Backspace' || e.key === 'Delete') store.drop()
