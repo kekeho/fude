@@ -134,8 +134,8 @@ export class Desk {
   /** 2分割の右に出す章。閉じているあいだも覚えておく。 */
   aside = ''
   /** 画面に出ていない側のタブ。ふだんは、閉じている右の列のもの。 */
-  private rest: Side = EMPTY
-  /** 右で書きながらほかの欄を開いたので、左の列に右のタブを出している。`rest` が左のタブ。 */
+  private hidden: Side = EMPTY
+  /** 右で書きながらほかの欄を開いたので、左の列に右のタブを出している。`hidden` が左のタブ。 */
   private flipped = false
   /** 右に、読むだけの形で出しているか。 */
   still = false
@@ -317,10 +317,10 @@ export class Desk {
       const alive = (t: Tabs): Tabs => ({ list: t.list.filter((p) => chapters.has(p)), glance: chapters.has(t.glance) ? t.glance : '' })
       desk.main.tabs = alive(tabs.here)
       const rest = alive(tabs.rest)
-      desk.rest = { ...rest, path: rest.list.includes(tabs.rest.path) ? tabs.rest.path : (rest.list[0] ?? '') }
-      desk.flipped = tabs.flipped && !!desk.rest.path
-      desk.aside = desk.flipped ? first : desk.rest.path
-      desk.splitting = tabs.split && !!desk.rest.path
+      desk.hidden = { ...rest, path: rest.list.includes(tabs.rest.path) ? tabs.rest.path : (rest.list[0] ?? '') }
+      desk.flipped = tabs.flipped && !!desk.hidden.path
+      desk.aside = desk.flipped ? first : desk.hidden.path
+      desk.splitting = tabs.split && !!desk.hidden.path
     }
     if (first) desk.show(first)
     return desk
@@ -478,7 +478,7 @@ export class Desk {
   private tabbed = (path: string) => this.columns.find((c) => c.tabs.list.includes(path))
   /** 章を列のタブに並べる。1つの章のタブは、左右を合わせて1つだけ。2つの列で同じ章を書くと、片方の文が消える。 */
   private addTab(col: Column, path: string) {
-    const kept = [...this.columns.map((c) => c.tabs), this.rest].some((t) => t.list.includes(path) && t.glance !== path)
+    const kept = [...this.columns.map((c) => c.tabs), this.hidden].some((t) => t.list.includes(path) && t.glance !== path)
     for (const c of this.columns) if (c !== col) c.tabs = without(c.tabs, path)
     this.takeFromRest(path)
     const { list, glance } = col.tabs
@@ -489,12 +489,12 @@ export class Desk {
   }
   /** 画面に出ていない側のタブを1つ外す。出すはずの章だったら、隣の章に替える。 */
   private takeFromRest(path: string) {
-    const { rest } = this
+    const { hidden: rest } = this
     if (!rest.list.includes(path)) return
     const here = rest.path === path
-    this.rest = { ...without(rest, path), path: here ? nextTo(rest.list, path) : rest.path }
-    if (here && this.aside === path && !this.still) this.aside = this.rest.path
-    if (this.flipped && !this.rest.path) {
+    this.hidden = { ...without(rest, path), path: here ? nextTo(rest.list, path) : rest.path }
+    if (here && this.aside === path && !this.still) this.aside = this.hidden.path
+    if (this.flipped && !this.hidden.path) {
       this.flipped = false
       this.aside = ''
     }
@@ -569,7 +569,7 @@ export class Desk {
     const typing = this.view.hasFocus()
     this.enter(col === this.main ? this.twin! : this.main)
     this.closeTwin(true)
-    this.rest = EMPTY
+    this.hidden = EMPTY
     this.flipped = false
     this.aside = ''
     if (typing) this.focus()
@@ -622,7 +622,7 @@ export class Desk {
   /** 右の列に `aside` の章を出す。打鍵を右へ移すことになれば true。 */
   openBeside(): boolean {
     this.landed()
-    const { main, project, rest, flipped } = this
+    const { main, project, hidden: rest, flipped } = this
     this.flipped = false
     if (this.split || (!flipped && (!project.chapters.has(this.aside) || this.aside === main.path))) return false
     const typing = this.view.hasFocus()
@@ -631,7 +631,7 @@ export class Desk {
     if (this.reading) twin.editor.setEditable(false, false)
     twin.tabs = flipped ? main.tabs : rest
     if (flipped) main.tabs = rest
-    this.rest = EMPTY
+    this.hidden = EMPTY
     this.twin = twin
     this.split = true
     this.asBraced(() => {
@@ -863,7 +863,7 @@ export class Desk {
     if (this.split) {
       // 閉じた側のタブは、また開くときのために覚えておく。
       this.flipped = !!path
-      this.rest = path ? { ...main.tabs, path: main.path } : { ...twin.tabs, path: twin.path }
+      this.hidden = path ? { ...main.tabs, path: main.path } : { ...twin.tabs, path: twin.path }
       if (path) main.tabs = twin.tabs
     }
     this.putAway(twin)
@@ -940,7 +940,7 @@ export class Desk {
     this.keepPlaces()
   }
   private keepPlaces() {
-    const { main, twin, rest, split, splitting } = this
+    const { main, twin, hidden: rest, split, splitting } = this
     // 右で書いているときは、右の章から始め、左を戻す。
     const right = split && this.on === twin
     const side = (c: Column): Side => ({ ...c.tabs, path: c.path })

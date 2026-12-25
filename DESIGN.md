@@ -151,7 +151,7 @@ Moving a section to another chapter (`src/transplant.ts`) keeps its paragraph ID
 
 ## Tabs (`Column.tabs`, `Tabs.tsx`)
 
-- Each column has its own tabs. The tabs of the side that isn't on screen are kept in `Desk.rest`.
+- Each column has its own tabs. The tabs of the side that isn't on screen are kept in `Desk.hidden`.
 - A chapter has one tab across both columns. Opening a chapter that has a tab in the other column goes there, so the same chapter can never be edited in two places.
 - A chapter you have only looked at (`glance`) gives its tab to the next one you open. Editing it, ⌘-clicking it, opening it with ⌘T, or double-clicking its tab keeps the tab.
 - Closing a tab keeps the manuscript and the undo history. A tab only says which chapters are at hand.

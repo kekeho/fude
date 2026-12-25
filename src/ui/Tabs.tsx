@@ -24,7 +24,7 @@ export function Tabs({ col, picking, setPicking, beside, end }: { col: Column; p
     setPicking(false)
     if (typing) focus()
   })
-  useEffect(() => row.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [col.path, list.length])
+  useEffect(() => void row.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [col.path, list.length])
 
   // 指の端末では、キーボードを出さない。
   const focus = () => void (!TOUCH && desk.focus())
@@ -161,7 +161,7 @@ function Picker({ col, close }: { col: Column; close: () => void }) {
     desk.openTab(path, col)
     desk.focus()
   }
-  useEffect(() => list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }), [at, query])
+  useEffect(() => void list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }), [at, query])
   return (
     <div className="float pulldown picker" ref={box}>
       <input
