@@ -49,6 +49,23 @@ function useRested<T>(value: T, key: string, ms: number): T {
   return ms && rested.key === key ? rested.value : value
 }
 
+/**
+ * 縦書きで、書いている所を見せるために送る量。もう見えていれば 0。
+ * 段落が枠に収まるなら全体を、収まらないなら、`part`（段落の頭からの割合）の所を見せる。段落の端に合わせると、長い段落では、送るたびに頭と終わりを行き来する。
+ */
+export function follow(block: { left: number; right: number }, view: { left: number; right: number }, part: number): number {
+  const edge = 24
+  const room = view.right - view.left - 2 * edge
+  const fits = block.right - block.left <= room
+  const at = block.right - (block.right - block.left) * part
+  const [left, right] = fits ? [block.left, block.right] : [at - edge, at + edge]
+  // 続きが見えるように、端から少し離して止める。
+  const gap = edge + Math.min((view.right - view.left) / 3, Math.max(0, room - (right - left)))
+  if (left < view.left + edge) return left - view.left - gap
+  if (right > view.right - edge) return right - view.right + gap
+  return 0
+}
+
 /** 書いている章の横に、別の章を読むだけの形で出す。 */
 export function ChapterPane({ path, set }: { path: string; set: (path: string) => void }) {
   const desk = useDesk()
@@ -76,13 +93,16 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
     if (box.current) box.current.scrollTop = box.current.scrollLeft = 0
   }, [path, vertical])
   // 書いている段落が、いつも見えるようにする。
-  const here = path === desk.path ? blockAt(desk.state.doc, desk.state.selection.from)?.node.attrs.bid : undefined
+  const { selection } = desk.state
+  const now = path === desk.path ? blockAt(desk.state.doc, selection.from) : null
+  const here = now?.node.attrs.bid
+  const part = now ? Math.round((20 * (selection.from - now.pos)) / now.node.nodeSize) / 20 : 0
   useEffect(() => {
     const [el, view] = [here && box.current?.querySelector(`[data-block="${here}"]`), box.current]
     if (!el || !view || !vertical) return
-    const [a, b] = [el.getBoundingClientRect(), view.getBoundingClientRect()]
-    if (a.left < b.left + 24 || a.right > b.right) view.scrollLeft += a.left < b.left + 24 ? a.left - b.left - b.width / 3 : a.right - b.right + b.width / 3
-  }, [here, nodes, vertical, reach])
+    const by = follow(el.getBoundingClientRect(), view.getBoundingClientRect(), part)
+    if (by) view.scrollLeft += by
+  }, [here, part, nodes, vertical, reach])
   // 参照の題が変わったときだけ、組み直す。
   const stamp = useMemo(() => [...project.labels.values()].map((l) => `${l.label} ${l.title}`).join('\n'), [project.version])
   // 書いている段落のまわりから描き、残りは画面に出たあとで足す。

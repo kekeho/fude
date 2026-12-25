@@ -78,6 +78,15 @@ test('縦書きで立てた数字と記号は、漢字と同じ中心に並ぶ',
   await page.addStyleTag({ content: '.chapter-pane .reading { font-size: 60px !important; color: #000 !important } .chapter-pane, .chapter-pane * { background: #fff !important }' })
   await page.evaluate(() => document.fonts.ready)
   await pane.locator('.tcy', { hasText: 'x' }).first().scrollIntoViewIfNeeded()
+  // 残りの段落を描き足し、書いている所へ送り終わるまで、字の場所は動く。
+  await pane.locator('.tcy', { hasText: '8.6' }).evaluate(async (el) => {
+    for (let same = 0, last = ''; same < 20; ) {
+      await new Promise((r) => requestAnimationFrame(r))
+      const { x, y } = el.getBoundingClientRect()
+      same = `${x} ${y}` === last ? same + 1 : 0
+      last = `${x} ${y}`
+    }
+  })
   const spots = await pane.locator('.tcy', { hasText: '8.6' }).evaluate((el) => {
     const out: { said: string; x: number; y: number; width: number; height: number }[] = []
     const put = (said: string, r: DOMRect) => out.push({ said, x: r.x + r.width / 2 - 45, y: r.y, width: 90, height: r.height })
@@ -120,4 +129,28 @@ test('縦書きで立てた数字と記号は、漢字と同じ中心に並ぶ',
     const at = await middle(s)
     expect(Math.min(...kanji.map((k) => Math.abs(k - at))), s.said).toBeLessThan(3)
   }
+})
+
+test('縦書きで長い段落を書いても、画面は行き来せず、書いている所が見えている', async ({ app, page }) => {
+  await app.caretAfter('この章では，時刻のかわりに因果で順序を考える．')
+  await page.evaluate(() => {
+    const d = window.__desk!
+    d.view.dispatch(d.state.tr.insertText('長い段落の文が続いていく．'.repeat(70)))
+  })
+  await page.keyboard.press('Alt+Meta+Digit5')
+  const pane = page.locator('.chapter-pane')
+  await expect(pane.locator('.is-now')).toBeVisible()
+  const lefts: number[] = []
+  for (const c of 'かきくけこ') {
+    await page.keyboard.type(c)
+    // 手が止まってから、縦書きに合わさる。
+    await expect(pane.locator('.is-now')).toContainText(`．${'かきくけこ'.slice(0, 'かきくけこ'.indexOf(c) + 1)}`)
+    await page.waitForTimeout(100)
+    lefts.push(await pane.locator('.is-vertical').evaluate((el) => el.scrollLeft))
+    // 段落の終わりは、左の端にある。
+    const [now, view] = [(await pane.locator('.is-now').boundingBox())!, (await pane.locator('.is-vertical').boundingBox())!]
+    expect(now.x).toBeGreaterThan(view.x)
+    expect(now.x).toBeLessThan(view.x + view.width)
+  }
+  expect(new Set(lefts).size).toBe(1)
 })
