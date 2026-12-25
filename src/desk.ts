@@ -482,8 +482,10 @@ export class Desk {
     this.split = true
     const twin = (this.twin = this.column())
     if (this.reading) twin.editor.setEditable(false, false)
-    if (back) this.load(main, folded.left)
-    this.load(twin, back ? folded.right : this.aside)
+    this.asBraced(() => {
+      if (back) this.load(main, folded.left)
+      this.load(twin, back ? folded.right : this.aside)
+    })
     if (!back) return false
     this.enter(twin)
     return typing
@@ -494,7 +496,7 @@ export class Desk {
     if (!twin || !this.split) return
     const typing = this.view.hasFocus()
     this.folded = { left: main.path, right: twin.path }
-    this.closeTwin(true)
+    this.asBraced(() => this.closeTwin(true))
     if (typing) this.focus()
   }
   /** 右に出す章を替える。左と同じ章なら、列を1つに戻す。 */
@@ -723,9 +725,25 @@ export class Desk {
     return this.host.closest<HTMLElement>('.sheet')
   }
 
+  /** 列の幅が変わる前に、左右の見ている場所を控える。 */
+  brace = () => {
+    for (const col of this.columns) if (col.host.closest('.sheet')) this.spots[col.path] = this.spot(col)
+  }
+  /** `f` のあいだは、控えた場所を使う。列が組み替わる途中では、画面から測ると違う場所になる。 */
+  private braced = false
+  private asBraced(f: () => void) {
+    this.braced = true
+    try {
+      f()
+    } finally {
+      this.braced = false
+    }
+  }
+
   private spot({ editor, host, path } = this.on): Spot {
     const { selection, doc } = editor.state
     const spot = { caret: selection instanceof NodeSelection ? selection.from : selection.head, block: 0, shift: 0 }
+    if (this.braced && this.spots[path]) return { ...this.spots[path], caret: spot.caret }
     const top = host.closest('.sheet')?.getBoundingClientRect().top
     if (top === undefined) return this.spots[path] ?? spot
     doc.forEach((_, pos, i) => {
@@ -759,7 +777,7 @@ export class Desk {
 
   /** 次に開いたとき、同じ所から続けられるように覚えておく。 */
   remember() {
-    for (const col of this.columns) if (col.host.closest('.sheet')) this.spots[col.path] = this.spot(col)
+    this.brace()
     this.places.set({ last: this.main.path, at: this.spots })
   }
 

@@ -1,7 +1,7 @@
 import { cmdKey } from '../platform/keys'
 import { TextSelection } from '@tiptap/pm/state'
 import { createPortal } from 'react-dom'
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { locate } from '../editor/annotations'
 import { findBlock } from '../editor/flatten'
 import { shiftItem } from '../editor/outline'
@@ -143,6 +143,14 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   const over = peek && !docked && !zen
   const roomy = !half && width - (docked ? sideWidth : 0) - paneWidth >= measure + NOTES
   const zenNotes = width >= measure + 2 * 256
+
+  // 2分割にしたり戻したりすると、行の折り返しが変わる。左の列の上端にある段落は動かさない。
+  const splitting = pane === 'chapter' && !mirror && !zen
+  const wasSplitting = useRef(splitting)
+  useLayoutEffect(() => {
+    if (wasSplitting.current !== splitting) desk.settle(desk.main)
+    wasSplitting.current = splitting
+  }, [splitting, desk])
 
   // ───── ほかの道具との折り合いと、自動の控え ─────
   const keeper = useMemo(() => new Keeper(desk, () => preferences.get().snapshots), [desk])
@@ -629,6 +637,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
       className={`app is-${backend.kind}${zen ? ' is-zen' : ''}${picking ? ' is-picking' : ''}${paneWidth ? ' has-pane' : ''}${low && pane && !zen ? ' has-low-pane' : ''}${withMargin ? ' has-margin' : ''}${docked ? ' has-side' : ''}${slim ? ' is-slim' : ''}${desk.reading ? ' is-reading' : ''}`}
       style={widths}
     >
+      <Before change={splitting} run={desk.brace} />
       {(docked || over) && (
         <Sidebar
           style={widths}
@@ -904,6 +913,21 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
       )}
     </div>
   )
+}
+
+/** `change` が変わって画面が組み替わる直前に、`run` を呼ぶ。 */
+class Before extends Component<{ change: unknown; run: () => void }> {
+  shouldComponentUpdate(next: { change: unknown }) {
+    return next.change !== this.props.change
+  }
+  getSnapshotBeforeUpdate() {
+    this.props.run()
+    return null
+  }
+  componentDidUpdate() {}
+  render() {
+    return null
+  }
 }
 
 /** 段落の操作の印は、カーソルのある列の余白に出す。 */

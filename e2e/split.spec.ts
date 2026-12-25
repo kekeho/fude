@@ -66,6 +66,34 @@ test('アウトラインで選んだ章は、カーソルのある列に開く�
   expect(await sides(page)).toEqual([TIME, 'index.qmd'])
 })
 
+test('列を出し入れしても、見ていた段落は上端から動かない', async ({ app, page }) => {
+  /** 先行関係の見出しの、列の上端からの高さ。 */
+  const at = (root: string) =>
+    page.evaluate((root) => {
+      const head = [...document.querySelectorAll(`${root} h2`)].find((h) => h.textContent!.includes('先行関係'))!
+      return Math.round(head.getBoundingClientRect().top - head.closest('.sheet')!.getBoundingClientRect().top)
+    }, root)
+  await app.caretAfter('Lamportはこの考えを次の形に定めた')
+  await page.evaluate((now) => document.querySelector('.sheet')!.scrollBy({ top: now + 6, behavior: 'instant' }), await at('.manuscript'))
+  const near = (root: string) => expect.poll(async () => Math.abs((await at(root)) + 6)).toBeLessThanOrEqual(3)
+  await near('.manuscript')
+  await open(page)
+  await near('.manuscript')
+  await page.keyboard.press('Meta+5')
+  await expect(pane(page)).toBeHidden()
+  await near('.manuscript')
+  await open(page)
+  await pane(page).getByRole('button', { name: '左右を入れ替える' }).click()
+  await expect(right(page)).toContainText('分散システムには')
+  await near(RIGHT)
+  await page.keyboard.press('Meta+1')
+  await expect(pane(page)).toBeHidden()
+  await near('.manuscript')
+  await page.keyboard.press('Meta+1')
+  await expect(right(page)).toContainText('分散システムには')
+  await near(RIGHT)
+})
+
 test('ほかの欄や Zen のあいだは、書いている章だけになり、終えると元の左右に戻る', async ({ app, page }) => {
   await open(page)
   await writeRight(app, page, '選んだ値は後から変わらない．', '右の文．')
