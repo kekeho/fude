@@ -200,10 +200,12 @@ test('1つの章がほかの変更とぶつかっているあいだも、ほか�
   await app.caretAfter('選んだ値は後から変わらない．')
   await page.keyboard.type('別の章の編集．')
   await expect.poll(() => app.read(CONSENSUS), { timeout: 6000 }).toContain('別の章の編集．')
-  // ほかのアプリに移るときは、待たずに書く
   await page.keyboard.type('続き．')
+  await expect.poll(() => app.read(CONSENSUS), { timeout: 6000 }).toContain('別の章の編集．続き．')
+  // ほかのアプリに移るときは、待たずに書く
+  await page.keyboard.type('さらに続き．')
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))
-  await expect.poll(() => app.read(CONSENSUS), { timeout: 1000 }).toContain('別の章の編集．続き．')
+  await expect.poll(() => app.read(CONSENSUS), { timeout: 1000 }).toContain('続き．さらに続き．')
   // ぶつかった章は、本人が決めるまで書かない
   await expect(banner).toBeVisible()
   expect(await app.read(TIME)).not.toContain('こちらの編集．')

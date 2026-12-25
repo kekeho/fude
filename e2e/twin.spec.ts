@@ -339,7 +339,7 @@ test('カーソルのない列に画像を落とすと、落とした列の章�
     const { left, top } = p.getBoundingClientRect()
     p.dispatchEvent(new DragEvent('drop', { dataTransfer: data, clientX: left + 8, clientY: top + 8, bubbles: true, cancelable: true }))
   })
-  await expect(page.locator('.manuscript figure')).toHaveCount(1)
+  await expect(page.getByText('画像を figures に保存し、図として挿入しました')).toBeVisible()
   await twin.save()
   expect(await twin.read('a.qmd')).not.toContain('pendulum')
   expect(await twin.read('en/a.qmd')).toContain('The last paragraph.\n\n![](figures/pendulum.svg){#fig-pendulum}')
