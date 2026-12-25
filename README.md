@@ -6,12 +6,12 @@ fude is an editor for writing long books. To any sentence in the manuscript you 
 
 ![The fude window, with the outline of the book on the left, the manuscript in the center, and notes in the margin on the right](site/img/en-try-light.webp)
 
-- Try fude in your browser on the [product page](https://kekeho.github.io/fude/#en), with nothing to install.
-- Read the [manual](manual-en/index.qmd), which is also available from the Help menu in the app.
+- Try fude in your browser on the [product page](https://fude.kekeho.net/#en), with nothing to install.
+- Read the [manual](https://kekeho.github.io/fude/manual-en/) on the web, which is also available from the Help menu in the app.
 
 ## Download
 
-[Releases](https://github.com/kekeho/fude/releases/tag/latest) holds the latest build of the `main` branch. It is rebuilt automatically on every push.
+[Releases](https://github.com/kekeho/fude/releases/tag/latest) holds the latest build of the `main` branch. It is rebuilt automatically on every push. On macOS, Windows, and Linux, fude downloads new versions by itself and asks you to restart. You can turn this off in Settings.
 
 | OS | File | Status |
 |---|---|---|
@@ -41,7 +41,7 @@ Export and preview also require [Quarto](https://quarto.org/docs/download/), and
 
 fude never changes a paragraph you haven't edited, not even by a single character. Notation it doesn't support is saved as it was written. Notes and links to sources are stored in the `.fude/` folder of the book, not in the manuscript. Results of an AI review or translation enter the manuscript only when you click Apply.
 
-fude sends data to outside services in three cases only.
+fude sends your data to outside services in three cases only. Apart from these, it contacts GitHub to check for updates, which sends nothing about your book.
 
 | Action | Sent to | What is sent |
 |---|---|---|

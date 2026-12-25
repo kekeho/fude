@@ -36,6 +36,8 @@ export interface Settings {
   rate: number
   /** 書いている途中の控えを自動で残す。 */
   snapshots: boolean
+  /** 新しい版のアプリを、自動で取り込む。 */
+  updates: boolean
   /** 打った句読点を、本の表記ルールに合わせる。 */
   punctuation: boolean
   /** 校正と翻訳に使う AI と、それぞれのモデル。鍵はここに入れない。 */
@@ -55,6 +57,7 @@ export const DEFAULTS: Settings = {
   voice: '',
   rate: 1,
   snapshots: true,
+  updates: true,
   punctuation: true,
   ai: { via: 'claude', models: {} },
 }
@@ -104,6 +107,7 @@ export function sane(raw: Partial<Settings>): Settings {
   put('rate', within('rate'))
   put('voice', () => true)
   put('snapshots', () => true)
+  put('updates', (on) => typeof on === 'boolean')
   put('punctuation', () => true)
   put('ai', (a) => typeof a?.via === 'string' && !!a.models && typeof a.models === 'object')
   return out

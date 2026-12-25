@@ -24,6 +24,8 @@ mod preview;
 mod secrets;
 mod tools;
 #[cfg(desktop)]
+mod update;
+#[cfg(desktop)]
 mod word;
 
 use lang::say;
@@ -725,6 +727,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let quit = item("quit", say("fude を終了", "Quit fude"), "CmdOrCtrl+Q")?;
     let main = SubmenuBuilder::new(app, "fude")
         .about_with_text(say("fude について", "About fude"), None)
+        .item(&item("update", say("アップデートを確認…", "Check for Updates…"), "")?)
         .separator()
         .item(&item("settings", say("設定…", "Settings…"), "CmdOrCtrl+,")?)
         .separator()
@@ -855,7 +858,7 @@ pub fn run() {
         .manage(Project::default())
         .manage(Running::default());
     #[cfg(desktop)]
-    let builder = builder.manage(preview::Preview::default()).manage(export::Exporting::default()).on_window_event(|window, event| {
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build()).manage(preview::Preview::default()).manage(export::Exporting::default()).on_window_event(|window, event| {
         // 原稿の窓を閉じたら、プレビューも一緒に終える。
         if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
             preview::close(window.app_handle());
@@ -892,6 +895,10 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(desktop)]
+            update::update_fetch,
+            #[cfg(desktop)]
+            update::update_restart,
             set_language,
             pick_project,
             create_project,

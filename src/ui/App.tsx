@@ -7,6 +7,7 @@ import type { Voice } from '../speech/speaker'
 import { BookMenu, Welcome } from './BookMenu'
 import { Guard } from './Guard'
 import { useCommands } from './commands'
+import { useUpdates } from './updates'
 import { BookSettings } from './BookSettings'
 import { Intake } from './Intake'
 import { NewBook } from './NewBook'
@@ -146,7 +147,15 @@ export function App({ backend }: { backend: Backend }) {
   const manual = () => void move(() => backend.openManual())
   const recent = (path: string) => void move(() => backend.openRecent(path))
 
-  useCommands(backend, { settings: () => setSetting((on) => !on), open: pick, manual, new: create, intake, book: desk?.project.info.quarto ? () => setAdjusting(true) : undefined }, (id) => id.startsWith('recent:') && recent(id.slice('recent:'.length)))
+  /** 原稿を保存してから、新しい版で起動し直す。 */
+  const restart = async () => {
+    if (desk && !(await desk.save()) && !(await backend.confirm(t('未保存の変更があります。保存せずに再起動しますか？'), t('保存せずに再起動')))) return
+    await leaving.current()
+    await backend.updates!.restart().catch((e) => desk?.say(t('アップデートできませんでした: {why}', { why: String(e) }), undefined, 12_000))
+  }
+  const update = useUpdates(backend, desk, restart)
+
+  useCommands(backend, { settings: () => setSetting((on) => !on), open: pick, manual, update, new: create, intake, book: desk?.project.info.quarto ? () => setAdjusting(true) : undefined }, (id) => id.startsWith('recent:') && recent(id.slice('recent:'.length)))
 
   const empty = desk && !desk.project.order.length
   return (

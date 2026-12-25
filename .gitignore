@@ -17,3 +17,5 @@ _book/
 .claude/
 fude-manual*.pdf
 icons-android/
+site/manual/
+site/manual-en/

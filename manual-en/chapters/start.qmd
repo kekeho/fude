@@ -35,6 +35,8 @@ Open a panel on the right only when you need one. [@tbl-panels] lists the panels
 
 Press ⌘. to show only the manuscript, and Esc to return. Colors, font, text size, and line length can be changed in Settings (⌘,).
 
+On desktop, fude downloads new versions automatically. When one is ready, a message appears. Click Restart to Update to install it. The manuscript is saved before the restart.
+
 ::: {.callout-tip}
 Press ⌘5 to show another chapter beside this one. Press it again to close it.
 :::

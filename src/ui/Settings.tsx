@@ -157,6 +157,16 @@ export function Settings({ backend, close, speak }: { backend: Backend; close: (
         <input type="checkbox" checked={now.snapshots} onChange={(e) => settings.set({ snapshots: e.target.checked })} />
         <span className="quiet">{t('編集中の原稿のスナップショットを10分ごとに保存')}</span>
       </label>
+      {backend.updates && (
+        <>
+          <h3>{t('アップデート')}</h3>
+          <label className="line">
+            <span>{t('自動アップデート')}</span>
+            <input type="checkbox" checked={now.updates} onChange={(e) => settings.set({ updates: e.target.checked })} />
+            <span className="quiet">{t('新しいバージョンを自動でダウンロードする')}</span>
+          </label>
+        </>
+      )}
     </div>
   )
 }

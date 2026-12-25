@@ -34,5 +34,12 @@
     "macOS": { "minimumSystemVersion": "15.0" },
     "resources": { "../manual": "manual", "../manual-en": "manual-en" },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhCMEY2Mzk2RjRDNkJDM0EKUldRNnZNYjBsbU1QaTl1UUNYWkFvKzNkWDY1Vys4VU5OdmJXZ0s1WW9sWTRzWlZCMWxYL2FXc0MK",
+      "endpoints": ["https://github.com/kekeho/fude/releases/download/latest/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
   }
 }

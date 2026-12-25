@@ -222,6 +222,8 @@ export interface Backend {
   cover: CoverTools
   exporter: Exporter
   setFullscreen(on: boolean): Promise<void>
+  /** アプリの更新。`fetch` は、新しい版があれば取り込んで番号を返す。パソコン版だけ。 */
+  updates?: { fetch(): Promise<string | null>; restart(): Promise<void> }
   /** 閉じる前に呼ぶ。false を返したら閉じない。 */
   onClose(handler: () => Promise<boolean>): void
   confirm(message: string, ok: string): Promise<boolean>

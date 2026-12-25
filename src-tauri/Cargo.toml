@@ -44,6 +44,10 @@ features = ["vendored-libgit2"]
 [target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
 keyring = { version = "3", features = ["windows-native", "sync-secret-service", "crypto-rust", "vendored"] }
 
+# アプリの自動アップデート
+[target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
+tauri-plugin-updater = "2"
+
 [target.'cfg(not(target_vendor = "apple"))'.dependencies]
 ureq = "3"
 

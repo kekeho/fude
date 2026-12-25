@@ -181,7 +181,14 @@ Searching for similar paragraphs first narrows the candidates with an index of f
 - Preview runs `quarto preview` in a separate window. Quarto starts child processes, so fude stops the whole process group. On Unix, Quarto is started through a small shell script that ends it when its standard input closes, so nothing is left running if fude crashes.
 - TeX reports a line number and the text up to the point of failure. The line numbers don't match the manuscript, so fude looks for the paragraph that shares the longest text with the message (`src/exportError.ts`). If there is none, fude doesn't guess. The original error is always shown.
 
-### Missing tools
+## Updates (`src-tauri/src/update.rs`, `src/ui/updates.ts`)
+
+- Each build on `main` gets a higher version number, `0.1.<run number>`, and the release holds `latest.json` with the address and signature of each file. fude reads it 10 seconds after a book is opened and every 6 hours.
+- A file is installed only if its signature matches the public key in `tauri.conf.json`. The private key is kept as a GitHub secret.
+- macOS and AppImage versions are replaced in place and take effect at the next launch. On Windows, installing closes the app, so it waits until the author clicks Restart to Update. The manuscript is always saved first.
+- A failed check is silent, because it has nothing to do with writing. Development builds never update themselves.
+
+## Missing tools
 
 A tool that happens to be installed on the developer's computer may not exist on the user's. For each dependency, the behavior without it is defined.
 

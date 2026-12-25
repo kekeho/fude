@@ -91,6 +91,7 @@ export const tauriBackend: Backend = {
   setFullscreen: async (on) => {
     if (!TOUCH) await getCurrentWindow().setFullscreen(on)
   },
+  updates: TOUCH ? undefined : { fetch: () => invoke('update_fetch'), restart: () => invoke('update_restart') },
   onClose(handler) {
     if (TOUCH) return // 窓がない
     void getCurrentWindow().onCloseRequested(async (event) => {

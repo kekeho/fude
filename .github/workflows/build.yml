@@ -33,24 +33,41 @@ jobs:
       - if: matrix.name == 'linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libdbus-1-dev rpm
       - run: npm ci
-      - run: npx tauri build ${{ matrix.args }}
+      - name: Version
+        shell: bash
         env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        # アプリは番号の大小で新しい版を見分けるので、組み立てるたびに番号を上げる。鍵のない写しでは、更新用のファイルを作らない。
+        run: |
+          echo "{\"version\":\"0.1.${{ github.run_number }}\",\"bundle\":{\"createUpdaterArtifacts\":$([ -n "$KEY" ] && echo true || echo false)}}" > ci.json
+          cat ci.json
+      - run: npx tauri build ${{ matrix.args }} --config ci.json
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
           # 開発元の証明書がないので、その場限りの署名を付ける。
           APPLE_SIGNING_IDENTITY: "-"
       - name: Collect
         shell: bash
         run: |
           mkdir out
+          shopt -s nullglob
           B=src-tauri/target
+          # 更新用の署名は、本体と同じ名前に .sig を付けて運ぶ。
+          sig() { for f in "$1".sig; do cp "$f" "out/$2.sig"; done; }
           case ${{ matrix.name }} in
-            macos) cp $B/universal-apple-darwin/release/bundle/dmg/*.dmg out/fude-macos-universal.dmg ;;
+            macos) cp $B/universal-apple-darwin/release/bundle/dmg/*.dmg out/fude-macos-universal.dmg
+              for f in $B/universal-apple-darwin/release/bundle/macos/*.app.tar.gz; do cp "$f" out/fude-macos-universal.app.tar.gz; sig "$f" fude-macos-universal.app.tar.gz; done ;;
             windows)
               cp $B/release/bundle/nsis/*.exe out/fude-windows-x64-setup.exe
-              cp $B/release/bundle/msi/*.msi out/fude-windows-x64.msi ;;
+              cp $B/release/bundle/msi/*.msi out/fude-windows-x64.msi
+              sig $B/release/bundle/nsis/*.exe fude-windows-x64-setup.exe
+              sig $B/release/bundle/msi/*.msi fude-windows-x64.msi ;;
             linux)
               cp $B/release/bundle/deb/*.deb out/fude-linux-x64.deb
               cp $B/release/bundle/rpm/*.rpm out/fude-linux-x64.rpm
-              cp $B/release/bundle/appimage/*.AppImage out/fude-linux-x64.AppImage ;;
+              cp $B/release/bundle/appimage/*.AppImage out/fude-linux-x64.AppImage
+              for k in deb:deb rpm:rpm appimage:AppImage; do sig $B/release/bundle/${k%%:*}/*.${k##*:} fude-linux-x64.${k##*:}; done ;;
           esac
       - uses: actions/upload-artifact@v4
         with: { name: "fude-${{ matrix.name }}", path: out/, if-no-files-found: error }
@@ -95,7 +112,7 @@ jobs:
           npx tauri android init --ci
           npx tauri icon src-tauri/icons/icon.png -o icons-android
           cp -R icons-android/android/. src-tauri/gen/android/app/src/main/res/
-          npx tauri android build --apk --target aarch64 --ci
+          npx tauri android build --apk --target aarch64 --ci --config "{\"version\":\"0.1.${{ github.run_number }}\"}"
       - name: Sign
         run: |
           TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
@@ -131,4 +148,20 @@ jobs:
           gh release view latest >/dev/null 2>&1 || gh release create latest --prerelease --title "最新版" --notes-file notes.md --target "$GITHUB_SHA"
           gh api -X PATCH "repos/$GH_REPO/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true >/dev/null
           gh release edit latest --notes-file notes.md --title "最新版（${GITHUB_SHA:0:7}）" --prerelease
+          # アプリが見る更新情報。本体がそろってから、最後に載せる。
+          node -e '
+          const fs = require("fs"), at = `https://github.com/${process.env.GH_REPO}/releases/download/latest/`, platforms = {}
+          for (const [name, ...keys] of [
+            ["fude-macos-universal.app.tar.gz", "darwin-aarch64", "darwin-x86_64"],
+            ["fude-windows-x64-setup.exe", "windows-x86_64", "windows-x86_64-nsis"],
+            ["fude-windows-x64.msi", "windows-x86_64-msi"],
+            ["fude-linux-x64.AppImage", "linux-x86_64", "linux-x86_64-appimage"],
+            ["fude-linux-x64.deb", "linux-x86_64-deb"],
+            ["fude-linux-x64.rpm", "linux-x86_64-rpm"],
+          ]) if (fs.existsSync(`out/${name}.sig`)) for (const k of keys) platforms[k] = { signature: fs.readFileSync(`out/${name}.sig`, "utf8").trim(), url: at + name }
+          fs.writeFileSync("latest.json", JSON.stringify({ version: "0.1.'"$GITHUB_RUN_NUMBER"'", pub_date: new Date().toISOString(), platforms }, null, 2))
+          '
+          rm -f out/*.sig
+          cat latest.json
           gh release upload latest out/* --clobber
+          gh release upload latest latest.json --clobber

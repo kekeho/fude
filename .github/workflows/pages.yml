@@ -25,9 +25,12 @@ jobs:
       - run: npm ci
       # ページの中で動く試用版は、いつも最新のコードから作る。
       - run: sh scripts/site.sh
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with: { version: 1.11.10 }
+      - run: sh scripts/site-manual.sh
       - run: |
           mkdir _site
-          cp -R site/index.html site/img site/demo _site/
+          cp -R site/index.html site/img site/demo site/manual site/manual-en _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: _site }
