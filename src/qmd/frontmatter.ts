@@ -5,6 +5,8 @@ export interface AuthorEntry {
   name: string
   affiliation: string
   email: string
+  /** 元の YAML の author 配列での位置。削除や並び替え時に別の著者の追加項目（orcid 等）を引き継がないために使う。 */
+  sourceIndex?: number
 }
 
 export interface FrontmatterData {
@@ -33,14 +35,14 @@ function readAuthors(raw: unknown): AuthorEntry[] {
   if (raw == null) return []
   const list = Array.isArray(raw) ? raw : [raw]
   const out: AuthorEntry[] = []
-  for (const item of list) {
+  list.forEach((item, idx) => {
     if (typeof item === 'string') {
-      out.push({ name: item, affiliation: '', email: '' })
+      out.push({ name: item, affiliation: '', email: '', sourceIndex: idx })
     } else if (item && typeof item === 'object') {
       const o = item as Record<string, unknown>
-      out.push({ name: str(o.name), affiliation: readAffiliation(o), email: str(o.email) })
+      out.push({ name: str(o.name), affiliation: readAffiliation(o), email: str(o.email), sourceIndex: idx })
     }
-  }
+  })
   return out
 }
 
@@ -87,8 +89,8 @@ export function editFrontmatter(yamlText: string, next: Partial<FrontmatterData>
       const existingNode = map.get('author', true)
       const existingItems: unknown[] = isSeq(existingNode) ? existingNode.items : existingNode ? [existingNode] : []
       const seq = new YAMLSeq()
-      cleaned.forEach((a, i) => {
-        const prev = existingItems[i]
+      cleaned.forEach((a) => {
+        const prev = a.sourceIndex !== undefined ? existingItems[a.sourceIndex] : undefined
         const name = a.name.trim()
         const aff = a.affiliation.trim()
         const email = a.email.trim()

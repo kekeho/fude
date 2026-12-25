@@ -21,8 +21,8 @@ keywords:
     const data = readFrontmatter(src)!
     expect(data.title).toBe('論理時刻と合意')
     expect(data.authors).toEqual([
-      { name: '田中 太郎', affiliation: '東京大学', email: 'taro@example.edu' },
-      { name: '鈴木 花子', affiliation: '京都大学', email: '' },
+      { name: '田中 太郎', affiliation: '東京大学', email: 'taro@example.edu', sourceIndex: 0 },
+      { name: '鈴木 花子', affiliation: '京都大学', email: '', sourceIndex: 1 },
     ])
     expect(data.abstract).toBe('分散システムにおける順序付けを扱う。')
     expect(data.keywords).toEqual(['分散システム', '合意'])
@@ -55,7 +55,7 @@ format:
 `
     const edited = editFrontmatter(src, {
       title: '新しいタイトル',
-      authors: [{ name: 'Alice Tanaka', affiliation: 'Univ B', email: 'alice@example.edu' }],
+      authors: [{ name: 'Alice Tanaka', affiliation: 'Univ B', email: 'alice@example.edu', sourceIndex: 0 }],
       abstract: 'A concise abstract.',
     })
     const parsed = parse(edited)
@@ -75,10 +75,25 @@ format:
     expect(readFrontmatter('')).toEqual({ title: '', authors: [], abstract: '', keywords: [] })
     expect(readFrontmatter('author: 単著 太郎')).toEqual({
       title: '',
-      authors: [{ name: '単著 太郎', affiliation: '', email: '' }],
+      authors: [{ name: '単著 太郎', affiliation: '', email: '', sourceIndex: 0 }],
       abstract: '',
       keywords: [],
     })
     expect(readFrontmatter('title: [broken')).toBeNull()
+  })
+
+  it('先頭の著者を削除しても、後ろの著者が削除された著者の追加項目（orcid 等）を引き継がない', () => {
+    const src = `author:
+  - name: Alice
+    orcid: 0000-0001-1111-1111
+  - name: Bob
+    orcid: 0000-0002-2222-2222
+`
+    const data = readFrontmatter(src)!
+    const edited = editFrontmatter(src, { authors: [data.authors[1]] })
+    const parsed = parse(edited)
+    expect(parsed.author).toHaveLength(1)
+    expect(parsed.author[0].name).toBe('Bob')
+    expect(parsed.author[0].orcid).toBe('0000-0002-2222-2222')
   })
 })

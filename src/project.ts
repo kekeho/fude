@@ -451,15 +451,20 @@ export class Project {
 
   title(path: string): string {
     const chapter = this.chapters.get(path)
-    if (chapter?.doc.firstChild?.type.name === 'frontmatter') {
-      const fm = readFrontmatter(String(chapter.doc.firstChild.attrs.text ?? ''))
-      if (fm?.title) return fm.title
-    }
-    let title = ''
+    const edition = this.editions.find((e) => e.shelf.includes(path))
+    const hasChapters =
+      !!edition &&
+      bookParts(
+        edition.shelf.map((f) => bare(f, edition.folder)),
+        edition.quarto,
+      ).length > 0
+    const fmTitle = chapter?.doc.firstChild?.type.name === 'frontmatter' ? (readFrontmatter(String(chapter.doc.firstChild.attrs.text ?? ''))?.title ?? '') : ''
+    let headTitle = ''
     chapter?.doc.forEach((n) => {
-      if (!title && n.type.name === 'heading') title = readable(n)
+      if (!headTitle && n.type.name === 'heading') headTitle = readable(n)
     })
-    return title || path
+    // 目次のない単一原稿（論文など）では YAML の title を優先し、章のある本では見出しを優先する。
+    return (hasChapters ? headTitle || fmTitle : fmTitle || headTitle) || path
   }
 
   /** 章の番号。付録は A, B, C。どの版の章も入る。目次のない単一原稿（論文など）には付けない。 */

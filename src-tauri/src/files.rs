@@ -267,10 +267,19 @@ fn is_figures(folder: &str) -> bool {
     folder == FIGURES || folder.strip_suffix(FIGURES).and_then(|f| f.strip_suffix('/')).is_some_and(is_lang)
 }
 
-/// 言語版の `figures/` や TeX 書き出し先の `_tex/figures/` に図を写す。
+/// 言語版の `figures/` や TeX 書き出し先の `_tex/figures/`（言語版は `_tex/<lang>/figures/`）に図を写す。
 pub fn put_figure(root: &Path, rel: &str, data: &[u8]) -> Result<(), String> {
     let mut parts = rel.split('/');
-    if !(parts.next().is_some_and(|f| f == "_tex" || is_lang(f)) && parts.next() == Some(FIGURES) && parts.next().is_some()) {
+    let ok = match parts.next() {
+        Some("_tex") => match parts.next() {
+            Some(FIGURES) => parts.next().is_some(),
+            Some(lang) if is_lang(lang) => parts.next() == Some(FIGURES) && parts.next().is_some(),
+            _ => false,
+        },
+        Some(lang) if is_lang(lang) => parts.next() == Some(FIGURES) && parts.next().is_some(),
+        _ => false,
+    };
+    if !ok {
         return Err(say("この場所には図を置けません", "Figures can’t be placed there").into());
     }
     write_bytes(root, rel, data)
@@ -386,6 +395,8 @@ mod tests {
         assert_eq!(fs::read(dir.path().join("en/figures/sub/b.svg")).unwrap(), b"<svg></svg>");
         put_figure(dir.path(), "_tex/figures/c.pdf", b"%PDF").unwrap();
         assert_eq!(fs::read(dir.path().join("_tex/figures/c.pdf")).unwrap(), b"%PDF");
+        put_figure(dir.path(), "_tex/en/figures/c.pdf", b"%PDF").unwrap();
+        assert_eq!(fs::read(dir.path().join("_tex/en/figures/c.pdf")).unwrap(), b"%PDF");
         for bad in ["figures/b.svg", "en/b.svg", "en/figures", "en/figures/../../x", "en/chapters/a.qmd"] {
             assert!(put_figure(dir.path(), bad, b"x").is_err(), "{bad}");
         }

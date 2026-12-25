@@ -5,16 +5,27 @@ import { TOUCH } from '../platform/screen'
 import { composing } from './hooks'
 import { t } from '../i18n'
 
+function reindexAuthors(list: AuthorEntry[]): AuthorEntry[] {
+  let idx = 0
+  return list.map((a) => (a.name.trim() || a.affiliation.trim() || a.email.trim() ? { ...a, sourceIndex: idx++ } : { ...a, sourceIndex: undefined }))
+}
+
 /** 文書設定（YAML）のうち、表題・著者・所属・連絡先・要旨・キーワードを入力欄で直す。未知の項目はそのまま残る。 */
 export function FrontmatterField({ data, yaml, set, close, source }: { data: FrontmatterData; yaml: string; set: (nextYaml: string) => void; close: () => void; source: () => void }) {
+  const [authors, setAuthors] = useState<AuthorEntry[]>(() => data.authors)
   const [kwText, setKwText] = useState(() => data.keywords.join(', '))
   const update = (patch: Partial<FrontmatterData>) => set(editFrontmatter(yaml, patch))
   const setAuthor = (i: number, patch: Partial<AuthorEntry>) => {
-    const next = data.authors.map((a, idx) => (idx === i ? { ...a, ...patch } : a))
+    const next = authors.map((a, idx) => (idx === i ? { ...a, ...patch } : a))
     update({ authors: next })
+    setAuthors(reindexAuthors(next))
   }
-  const addAuthor = () => update({ authors: [...data.authors, { name: '', affiliation: '', email: '' }] })
-  const removeAuthor = (i: number) => update({ authors: data.authors.filter((_, idx) => idx !== i) })
+  const addAuthor = () => setAuthors([...authors, { name: '', affiliation: '', email: '' }])
+  const removeAuthor = (i: number) => {
+    const next = authors.filter((_, idx) => idx !== i)
+    update({ authors: next })
+    setAuthors(reindexAuthors(next))
+  }
   const onKey = (e: React.KeyboardEvent) => {
     if (composing(e)) return
     if (e.key === 'Escape' || (e.key === 'Enter' && cmdKey(e))) {
@@ -36,7 +47,7 @@ export function FrontmatterField({ data, yaml, set, close, source }: { data: Fro
             {t('著者を追加')}
           </button>
         </div>
-        {data.authors.map((a, i) => (
+        {authors.map((a, i) => (
           <div key={i} className="fm-author">
             <input type="text" aria-label={t('氏名')} placeholder={t('氏名')} value={a.name} onChange={(e) => setAuthor(i, { name: e.target.value })} />
             <input type="text" aria-label={t('所属')} placeholder={t('所属')} value={a.affiliation} onChange={(e) => setAuthor(i, { affiliation: e.target.value })} />

@@ -153,4 +153,36 @@ As shown in [@eq-drift] and [@sec-intro], physical clocks drift.
     expect(bytes['_tex/figures/spacetime.pdf']).toEqual(fakePdf)
     expect(bytes['_tex/figures/wide.pdf']).toEqual(fakePdf)
   })
+
+  it('要旨の数式・単一引用のページ番号・ネストした擬似コード見出し・本の章タイトル優先を正しく扱う', async () => {
+    const qmd = `---
+title: "YAML Title"
+abstract: "Runs in $O(n)$ time with 100% accuracy."
+---
+
+# Chapter Heading {#sec-ch}
+
+See [@lamport1978time, p. 3].
+
+\`\`\`pseudocode
+#| label: alg-nested
+
+\\begin{algorithm}
+\\caption{Lamport \\textbf{Clock}}
+\\begin{algorithmic}
+\\State $x \\gets 1$
+\\end{algorithmic}
+\\end{algorithm}
+\`\`\`
+`
+    const quarto = `project:\n  type: book\nbook:\n  chapters:\n    - ch1.qmd\n`
+    const { backend } = memoryBackend({ 'ch1.qmd': qmd })
+    const project = await Project.open(backend, { name: 'b', path: '/tmp/b', files: ['ch1.qmd'], quarto })
+    // 章の一覧がある本では見出しが優先される
+    expect(project.title('ch1.qmd')).toBe('Chapter Heading')
+    const bundle = buildTexBundle(project, project.editions[0], true)
+    expect(bundle.abstract).toBe('Runs in $O(n)$ time with 100\\% accuracy.\n')
+    expect(bundle.body).toContain('\\cite[p. 3]{lamport1978time}')
+    expect(bundle.body).toContain('\\caption{Lamport \\textbf{Clock}}\\label{alg-nested}')
+  })
 })

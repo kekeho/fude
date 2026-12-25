@@ -103,7 +103,13 @@ function renderCite(ctx: Ctx, raw: string): string {
         .join(', '),
     )
   }
-  if (cites.length) parts.push(`\\cite{${cites.join(',')}}`)
+  if (cites.length === 1) {
+    // 単一引用のページ番号等（例: [@key, p. 3]）があれば \cite[p. 3]{key} とする。
+    const loc = /^\[?\s*@[A-Za-z0-9_:.#$%&\-+?<>~/]+,\s*([^\]]+?)\s*\]?$/.exec(raw.trim())?.[1]
+    parts.push(loc ? `\\cite[${escapeTex(loc)}]{${cites[0]}}` : `\\cite{${cites[0]}}`)
+  } else if (cites.length > 1) {
+    parts.push(`\\cite{${cites.join(',')}}`)
+  }
   return parts.join(' ')
 }
 
@@ -163,23 +169,23 @@ function renderInlines(ctx: Ctx, parent: Node): string {
   return out
 }
 
-function renderCellText(ctx: Ctx, cell: string): string {
-  // セル内のインライン数式 `$...$` はそのまま残し、通常の文字だけエスケープする。
+function renderTextWithMath(text: string): string {
+  // インライン数式 `$...$` はそのまま残し、通常の文字だけエスケープする。
   let out = ''
   let i = 0
-  while (i < cell.length) {
-    const start = cell.indexOf('$', i)
+  while (i < text.length) {
+    const start = text.indexOf('$', i)
     if (start < 0) {
-      out += escapeTex(cell.slice(i))
+      out += escapeTex(text.slice(i))
       break
     }
-    const end = cell.indexOf('$', start + 1)
+    const end = text.indexOf('$', start + 1)
     if (end < 0) {
-      out += escapeTex(cell.slice(i))
+      out += escapeTex(text.slice(i))
       break
     }
-    out += escapeTex(cell.slice(i, start))
-    out += cell.slice(start, end + 1)
+    out += escapeTex(text.slice(i, start))
+    out += text.slice(start, end + 1)
     i = end + 1
   }
   return out
@@ -206,9 +212,9 @@ function renderTable(ctx: Ctx, tableText: string, captionText: string | null): s
 
   lines.push(`\\begin{tabular}{${spec}}`)
   lines.push('\\toprule')
-  lines.push(`${table.head.map((c) => renderCellText(ctx, c)).join(' & ')} \\\\`)
+  lines.push(`${table.head.map((c) => renderTextWithMath(c)).join(' & ')} \\\\`)
   lines.push('\\midrule')
-  for (const row of table.rows) lines.push(`${row.map((c) => renderCellText(ctx, c)).join(' & ')} \\\\`)
+  for (const row of table.rows) lines.push(`${row.map((c) => renderTextWithMath(c)).join(' & ')} \\\\`)
   lines.push('\\bottomrule')
   lines.push('\\end{tabular}')
   lines.push(`\\end{${env}}`)
@@ -236,6 +242,23 @@ function renderFigure(ctx: Ctx, node: Node, forceWide = false, extraId: string |
   return lines.join('\n')
 }
 
+function insertLabelAfterCaption(body: string, label: string): string {
+  const start = body.indexOf('\\caption{')
+  if (start < 0) return body
+  let depth = 0
+  for (let i = start + '\\caption'.length; i < body.length; i++) {
+    if (body[i] === '\\' && i + 1 < body.length) {
+      i++
+      continue
+    }
+    if (body[i] === '{') depth++
+    else if (body[i] === '}' && --depth === 0) {
+      return `${body.slice(0, i + 1)}\\label{${label}}${body.slice(i + 1)}`
+    }
+  }
+  return body
+}
+
 function renderPseudocode(ctx: Ctx, raw: string): string {
   ctx.packages.add('algorithm')
   ctx.packages.add('algpseudocode')
@@ -246,9 +269,7 @@ function renderPseudocode(ctx: Ctx, raw: string): string {
     .join('\n')
     .trim()
   if (!body) return ''
-  if (label && !/\\label\{/.test(body)) {
-    return body.replace(/(\\caption\{[^}]*\})/, `$1\\label{${label}}`)
-  }
+  if (label && !/\\label\{/.test(body)) return insertLabelAfterCaption(body, label)
   return body
 }
 
@@ -379,7 +400,7 @@ export function buildTexBundle(project: Project, edition: Edition, convertSvg = 
     if (!ch) continue
     if (abstract === null && ch.doc.firstChild?.type.name === 'frontmatter') {
       const fm = readFrontmatter(String(ch.doc.firstChild.attrs.text ?? ''))
-      if (fm?.abstract) abstract = escapeTex(fm.abstract)
+      if (fm?.abstract) abstract = renderTextWithMath(fm.abstract)
     }
     const ctx: Ctx = { chapterPath: path, packages, figures, convertSvg }
     const blocks = renderBlocks(ctx, ch.doc)
@@ -412,7 +433,7 @@ async function writeOverwrite(project: Project, path: string, text: string): Pro
 export async function writeTexBundle(project: Project, edition: Edition): Promise<string> {
   const canConvertSvg = typeof project.backend.svgToPdf === 'function'
   const bundle = buildTexBundle(project, edition, canConvertSvg)
-  const dir = '_tex'
+  const dir = edition.folder ? `_tex/${edition.folder}` : '_tex'
 
   await writeOverwrite(project, `${dir}/body.tex`, bundle.body)
   if (bundle.abstract) await writeOverwrite(project, `${dir}/abstract.tex`, bundle.abstract)
