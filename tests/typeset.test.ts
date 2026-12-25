@@ -39,7 +39,7 @@ describe('縦書きの本の、短い数字と「!?」', () => {
   it('和文に接した短い数字と記号を、横に倒さず並べる', () => {
     expect(story(`${tate}もう12時の3階で、えっ!?と言う。`)).toContain('もう\\tatechuyoko{12}時の\\tatechuyoko{3}階で、えっ\\tatechuyoko{!?}と言う。')
     expect(story(`${tate}もう12時`, 'epub')).toContain('もう<span class="tcy">12</span>時')
-    expect(story(`${tate}最大で8.6秒、約 50 個`)).toContain('最大で\\tatechuyoko{8.6}秒、約 \\tatechuyoko{50} 個')
+    expect(story(`${tate}最大で8.6秒、約 50 個`)).toContain('最大で\\tatechuyoko{\\fudenarrow{8.6}}秒、約 \\tatechuyoko{50} 個')
   })
   it('1字だけの欧字と、1字だけの数式も立てる', () => {
     expect(story(`${tate}ρとx軸とTシャツ`)).toContain('\\tatechuyoko{ρ}と\\tatechuyoko{x}軸と\\tatechuyoko{T}シャツ')
