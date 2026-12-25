@@ -14,6 +14,15 @@ for (const seed of seeds)
     expect(wrong).toBe('')
   })
 
+/** 2分割にしたり戻したりしながら、同じことをする。`SPLIT=種,種` で種を変える。 */
+for (const seed of (process.env.SPLIT ?? '1,2,3').split(',').map(Number))
+  test(`2分割で、でたらめな操作 ${seed}`, async ({ app, page }) => {
+    test.setTimeout(90_000)
+    await expect(app.manuscript).toBeVisible()
+    const wrong = await page.evaluate(async (seed) => (await import('/e2e/chaos-run.ts' as string)).chaos(seed, 400, true), seed)
+    expect(wrong).toBe('')
+  })
+
 /** 日本語版と英語版のある本で、左右を行き来しながら同じことをする。`TWIN=種,種` で種を変える。 */
 const read = (dir: string, to = '') => Object.fromEntries((readdirSync(dir, { recursive: true }) as string[]).filter((f) => /\.(qmd|yml|bib|svg)$/.test(f)).map((f) => [to + f, readFileSync(dir + f, 'utf8')]))
 test.describe('対訳', () => {
