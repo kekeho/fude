@@ -535,7 +535,7 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 /* 縦書き。段落のあいだは空けず、1字下げで区切る。 */
 
 .chapter-pane .tcy { -webkit-text-combine: horizontal; text-combine-upright: all; }
-.chapter-pane .tcy.is-decimal { font-size: 0.88em; }
+.chapter-pane .tcy.is-decimal { font-size: 0.867em; margin-inline: 0.077em; }
 .chapter-pane .is-vertical { --serif: var(--serif-tate); writing-mode: vertical-rl; overflow: auto hidden; padding: 28px 24px 28px 40px; font: 17px/2.05 var(--serif); }
 .is-vertical .reading { padding: 0; margin: 0; }
 .is-vertical .reading :is(p, blockquote) { margin: 0; }
