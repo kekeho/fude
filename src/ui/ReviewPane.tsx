@@ -286,6 +286,10 @@ function RetractionCheck() {
   const [status, setStatus] = useState('')
   const [notices, setNotices] = useState<RetractionNotice[]>([])
   const [ignored, setIgnored] = useStored<string[]>(`ignoredRetractions:${project.info.path}`, [])
+  useEffect(() => {
+    setNotices([])
+    setStatus('')
+  }, [project])
   if (!project.references.length) return null
   const visible = notices.filter((n) => !ignored.includes(`${n.doi}:${n.kind}`))
   const run = async () => {
@@ -466,6 +470,10 @@ function TexImportSection() {
   const [open, setOpen] = useState(false)
   const [returned, setReturned] = useState('')
   const [status, setStatus] = useState('')
+  useEffect(() => {
+    setReturned('')
+    setStatus('')
+  }, [project])
   const apply = () => {
     const base = remember<string>(`texBase:${project.info.path}:${project.front}`, '').get()
     if (!base) {
