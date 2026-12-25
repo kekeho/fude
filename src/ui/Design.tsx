@@ -4,12 +4,12 @@ import { qmdInlineHtml } from '../editor/render'
 import { getLang, t } from '../i18n'
 import { ROLES, rowsOf, topicAt, type Row } from '../topics'
 import type { Topic } from '../sidecar/types'
-import { composing, useDesk } from './hooks'
+import { composing, useDesk, useGrowing } from './hooks'
 import { Icon } from './icons'
 
 /** 設計表を出しているあいだ、原稿のトピックセンテンスにも薄く色を付ける。打っているあいだは、終わるまで待つ。 */
 function useMarks(rows: Row[], doc: Node) {
-  const { view } = useDesk()
+  const { view, on } = useDesk()
   useEffect(() => {
     if (!CSS.highlights) return
     const draw = () => {
@@ -17,7 +17,7 @@ function useMarks(rows: Row[], doc: Node) {
       if (view.state.doc !== doc) return
       const ranges = rows.flatMap((r) => {
         const s = r.sentences[r.topic]
-        if (!s) return []
+        if (!s || on.near.isFarAt(s.from)) return []
         const range = new Range()
         try {
           const [a, b] = [view.domAtPos(s.from, 1), view.domAtPos(s.to, -1)]
@@ -30,10 +30,11 @@ function useMarks(rows: Row[], doc: Node) {
       })
       CSS.highlights.set('topic', new Highlight(...ranges))
     }
-    if (!CSS.highlights.has('topic')) return draw()
-    const timer = setTimeout(draw, 120)
-    return () => clearTimeout(timer)
-  }, [rows, doc, view])
+    if (!CSS.highlights.has('topic')) return on.near.color(draw)
+    let stop = () => {}
+    const timer = setTimeout(() => (stop = on.near.color(draw)), 120)
+    return () => (clearTimeout(timer), stop())
+  }, [rows, doc, view, on])
   useEffect(() => () => void CSS.highlights?.delete('topic'), [view])
 }
 
@@ -105,6 +106,9 @@ export function DesignTable() {
     add: (after, text) => setAdding(desk.addParagraph(after, text) ?? after),
   } satisfies Acts)
   const texts = rows.filter((r) => r.kind === 'text')
+  // 開いている行までは、すぐに描く。
+  const wanted = rows.findIndex((r) => r.bid === open || r.bid === adding) + 20
+  const drawn = Math.max(useGrowing(rows.length, path), wanted)
   return (
     <div className="body design">
       {desk.designError && (
@@ -132,7 +136,7 @@ export function DesignTable() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {rows.slice(0, drawn).map((r) => (
                 <Line key={r.bid} r={r} acts={acts} here={here === r.bid} open={open === r.bid} adding={adding === r.bid} sources={sources.get(r.bid)?.length ?? 0} premises={premises.get(r.bid)?.length ?? 0} />
               ))}
             </tbody>

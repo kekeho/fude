@@ -47,6 +47,10 @@ select, input[type='text'], textarea { border: 1px solid var(--line-strong); bor
 
 /* ───── 骨格 ───── */
 .app { position: relative; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); }
+/* 欄の幅は、使う所だけに渡す。全体に伝わる変数のままだと、欄を開くたびに、章の数式まで残らず計算し直される。 */
+@property --side { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --pane { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --side-open { syntax: '<length>'; inherits: false; initial-value: 0px; }
 .app.has-side { grid-template-columns: var(--side) minmax(0, 1fr); }
 .main { background: var(--paper); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr); min-width: 0; min-height: 0; }
 .work { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
@@ -162,6 +166,9 @@ select, input[type='text'], textarea { border: 1px solid var(--line-strong); bor
 .page > .host { grid-column: 2; grid-row: 1; min-width: 0; }
 .manuscript { outline: none; padding: 44px 0 45vh; font-family: var(--serif); font-size: var(--size); line-height: var(--leading); white-space: pre-wrap; overflow-wrap: anywhere; line-break: strict; text-align: left; hanging-punctuation: allow-end; font-feature-settings: 'palt' 0; caret-color: var(--accent); }
 .manuscript > * { margin: 0 0 0.95em; }
+.manuscript > .twin-slot { content-visibility: auto; contain-intrinsic-block-size: auto 60px; }
+.manuscript .is-late { visibility: hidden; }
+.manuscript.is-coming > * { content-visibility: auto; contain-intrinsic-block-size: auto 100px; }
 .manuscript .ProseMirror-selectednode, .manuscript .is-selected { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; border-radius: 3px; }
 .manuscript ::selection { background: var(--select); }
 .manuscript :is(h1, h2, h3, h4, h5, h6) { position: relative; font-family: var(--sans); font-weight: 600; line-height: 1.45; text-align: left; }
@@ -515,6 +522,7 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 
 .chapter-pane > header select { flex: 1; min-width: 0; height: 28px; }
 .chapter-pane .body { padding-bottom: 60px; }
+.chapter-pane :is(.body, .is-vertical) > div[class]:not(.is-now, .is-vertical) { content-visibility: auto; }
 .chapter-pane .reading { user-select: text; -webkit-user-select: text; padding: 0 6px; margin-bottom: 0.9em; }
 .chapter-pane .reading :is(h1, h2, h3) { font: 600 calc(15px * var(--ui))/1.6 var(--sans); }
 .chapter-pane .is-h1 .reading h3 { font-size: calc(19px * var(--ui)); }
@@ -522,7 +530,9 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 /* 縦書き。段落のあいだは空けず、1字下げで区切る。 */
 
 .chapter-pane .tcy { -webkit-text-combine: horizontal; text-combine-upright: all; }
-.chapter-pane .is-vertical { writing-mode: vertical-rl; overflow: auto hidden; padding: 28px 24px 28px 40px; font: 17px/2.05 var(--serif); }
+/* 縦書きの箱を枠の流れに入れると、枠の大きさを決めるために、1文字ごとに章全体が組み直される。重ねて置いて避ける。 */
+.chapter-pane .body.is-tate { position: relative; padding: 0; overflow: hidden; }
+.chapter-pane .is-vertical { position: absolute; inset: 0; margin: 0; writing-mode: vertical-rl; overflow: auto hidden; padding: 28px 24px 28px 40px; font: 17px/2.05 var(--serif); }
 .is-vertical .reading { padding: 0; margin: 0; }
 .is-vertical .reading :is(p, blockquote) { margin: 0; }
 .is-vertical .is-in p { text-indent: 1em; }

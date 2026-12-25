@@ -159,6 +159,8 @@ test('撮影場所の入った写真は、書き直してから本に入れる',
 })
 
 test('「/画像」でファイルを選んで図にする。同じ画像は二重に置かず、あとから替えられる', async ({ app, page }) => {
+  // 選択窓の横取りを、付けたままにする。`waitForEvent` だけだと、選ぶたびに付け外しされ、間に合わないことがある。
+  page.on('filechooser', () => {})
   const pick = async (press: () => Promise<unknown>, ...files: { name: string; mimeType: string; buffer: Buffer }[]) => {
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press()])
     await chooser.setFiles(files)

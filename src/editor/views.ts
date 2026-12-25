@@ -1,3 +1,4 @@
+import { putOff } from './near'
 import { cmdKey } from '../platform/keys'
 import type { Node } from '@tiptap/pm/model'
 import type { NodeViewConstructor } from '@tiptap/pm/view'
@@ -50,7 +51,10 @@ const atom =
       const now = field.getState(view.state)
       kept.editing = !!now && now.pos === getPos()
       if (kept.editing) closed.add(settle)
+      // 近づいてから組むときは、もう選ばれていることがある。
+      const selected = dom.classList.contains('is-selected')
       dom.className = className
+      dom.classList.toggle('is-selected', selected)
       dom.replaceChildren()
       refs.within(view, () => draw(dom, current, kept))
     }
@@ -60,7 +64,7 @@ const atom =
       if (dom.classList.contains('is-stale')) paint()
     }
     setId(dom, node)
-    paint()
+    if (attr !== 'tex' || !putOff(view, dom, node.attrs.tex, paint)) paint()
     dom.addEventListener('click', (e) => {
       // 表や図の説明の中の参照は、押したものへ移る。指の端末には ⌘ がないので、押すだけで移る。
       const inside = (e.target as HTMLElement).closest<HTMLElement>('[data-ref]')?.dataset.ref

@@ -104,11 +104,15 @@ export function FindBar({ finding, close }: { finding: Finding; close: () => voi
       r.setEnd(b.node, b.offset)
       return [r]
     }
-    CSS.highlights.set('found', new Highlight(...hits.slice(0, 2000).flatMap(ranges)))
-    const current = new Highlight(...(at < 0 ? [] : ranges(hits[at])))
-    current.priority = 1
-    CSS.highlights.set('found-now', current)
-    return () => ['found', 'found-now'].forEach((name) => CSS.highlights.delete(name))
+    const { near } = desk.on
+    const stop = near.color(() => {
+      if (desk.view.state.doc !== doc) return
+      CSS.highlights.set('found', new Highlight(...hits.filter((h) => !near.isFarAt(h.from)).slice(0, 2000).flatMap(ranges)))
+      const current = new Highlight(...(at < 0 ? [] : ranges(hits[at])))
+      current.priority = 1
+      CSS.highlights.set('found-now', current)
+    })
+    return () => (stop(), ['found', 'found-now'].forEach((name) => CSS.highlights.delete(name)))
   }, [hits, at])
 
   const done = () => {

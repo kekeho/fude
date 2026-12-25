@@ -1,10 +1,11 @@
-import { memo, useDeferredValue, useEffect, useMemo, useRef } from 'react'
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Node } from '@tiptap/pm/model'
 import { DRAFT_NAMES } from '../book'
 import { nodeHtml, qmdHtml } from '../editor/render'
 import { parseAttrs } from '../qmd/attrs'
+import { guess } from '../editor/near'
 import { blockAt } from '../editor/flatten'
-import { fillImages, useDesk, useStored } from './hooks'
+import { fillImages, useDesk, useGrowing, useStored } from './hooks'
 import { Icon } from './icons'
 import { getBookLang, t } from '../i18n'
 
@@ -42,8 +43,9 @@ function upright(html: string): string {
 }
 
 /** 段落1つ。書き換えていない段落は、組み直さない。 */
-const Block = memo(function Block({ node, vertical }: { node: Node; stamp: string; vertical: boolean }) {
-  const html = nodeHtml(node)
+const Block = memo(function Block({ node, vertical, drawn }: { node: Node; stamp: string; vertical: boolean; drawn: boolean }) {
+  // まだ描かない段落は、見積もった高さの場所だけを取る。
+  const html = drawn ? nodeHtml(node) : ''
   return <div className="reading" data-block={node.attrs.bid} dangerouslySetInnerHTML={{ __html: vertical ? upright(html) : html }} />
 })
 
@@ -58,6 +60,19 @@ export function twinOf(desk: ReturnType<typeof useDesk>, path: string): string |
     if (at && at.path !== path && classes.some((c) => c === 'tofirst' || c === 'tosecond')) twin = at.path
   })
   return twin
+}
+
+/** 縦書きは組むのに時間がかかる。打っているあいだは待ち、手が止まってから合わせる。`key`（章）が替わったら、待たない。 */
+const REST = 250
+function useRested<T>(value: T, key: string, ms: number): T {
+  const [rested, setRested] = useState({ key, value })
+  if (rested.key !== key) setRested({ key, value })
+  useEffect(() => {
+    if (!ms) return setRested({ key, value })
+    const timer = setTimeout(() => setRested({ key, value }), ms)
+    return () => clearTimeout(timer)
+  }, [value, key, ms])
+  return ms && rested.key === key ? rested.value : value
 }
 
 /** 書いている章の横に、別の章を読むだけの形で出す。 */
@@ -75,13 +90,14 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
     last.current = desk.path
   }, [desk.path])
   // 打つたびに組み直すと重いので、手が空いたときに合わせる。
-  const doc = useDeferredValue(chapter?.doc)
+  const doc = useDeferredValue(useRested(chapter?.doc, path, vertical && path === desk.path ? REST : 0))
   const nodes = useMemo(() => {
     const out: Node[] = []
     doc?.forEach((n) => void (n.type.name !== 'frontmatter' && (n.type.name !== 'paragraph' || n.content.size) && out.push(n)))
     return out
   }, [doc])
-  useEffect(() => fillImages(box.current, (src) => desk.image(src, path)), [desk, path, nodes])
+  const reach = useGrowing(nodes.length, `${path}${vertical}`, 14, 40)
+  useEffect(() => fillImages(box.current, (src) => desk.image(src, path)), [desk, path, nodes, vertical, reach])
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollLeft = 0
   }, [path, vertical])
@@ -92,9 +108,11 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
     if (!el || !view || !vertical) return
     const [a, b] = [el.getBoundingClientRect(), view.getBoundingClientRect()]
     if (a.left < b.left + 24 || a.right > b.right) view.scrollLeft += a.left < b.left + 24 ? a.left - b.left - b.width / 3 : a.right - b.right + b.width / 3
-  }, [here, nodes, vertical])
+  }, [here, nodes, vertical, reach])
   // 参照の題が変わったときだけ、組み直す。
   const stamp = useMemo(() => [...project.labels.values()].map((l) => `${l.label} ${l.title}`).join('\n'), [project.version])
+  // 書いている段落のまわりから描き、残りは画面に出たあとで足す。
+  const center = Math.max(0, nodes.findIndex((n) => n.attrs.bid === here))
   const twin = twinOf(desk, desk.path)
   const number = project.numbers()
   const swap = () => {
@@ -102,6 +120,7 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
     desk.open(path)
     set(here)
   }
+  const frame = (body: ReactNode) => (vertical ? <div className="body is-tate">{body}</div> : body)
   return (
     <section className="pane chapter-pane" aria-label={t('横に表示した章')}>
       <header>
@@ -126,9 +145,9 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
           <Icon name="swap" />
         </button>
       </header>
-      <div
+      {frame(<div
         ref={box}
-        className={`body${vertical ? ' is-vertical' : ''}`}
+        className={vertical ? 'is-vertical' : 'body'}
         onDoubleClick={(e) => {
           const block = (e.target as HTMLElement).closest<HTMLElement>('[data-block]')?.dataset.block
           if (block) desk.reveal(path, { block, quote: null })
@@ -141,11 +160,11 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
           requestAnimationFrame(() => box.current?.querySelector(`[data-block="${to.block}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
         }}
       >
-        {nodes.map((node) => {
+        {nodes.map((node, i) => {
           const notes = chapter!.sidecar.notes.filter((n) => n.kind && !n.done && n.block === node.attrs.bid)
           return (
-            <div key={node.attrs.bid ?? node.textContent} className={node.type.name === 'heading' ? `is-h${node.attrs.level}` : `${indented(node) ? 'is-in' : outdented(node) ? 'is-out' : ''}${node.attrs.bid === here ? ' is-now' : ''}`}>
-              <Block node={node} stamp={stamp} vertical={vertical} />
+            <div key={node.attrs.bid ?? node.textContent} style={{ containIntrinsicBlockSize: `auto ${Math.round(vertical ? guess(node, 17, 2.05, 38) : guess(node, 15, 1.95, 28))}px` }} className={node.type.name === 'heading' ? `is-h${node.attrs.level}` : `${indented(node) ? 'is-in' : outdented(node) ? 'is-out' : ''}${node.attrs.bid === here ? ' is-now' : ''}`}>
+              <Block node={node} stamp={stamp} vertical={vertical} drawn={reach >= nodes.length || Math.abs(i - center) <= reach} />
               {notes.map((n) => (
                 <div key={n.id} className="plan-note">
                   <small>{t(DRAFT_NAMES[n.kind!])}</small>
@@ -155,7 +174,7 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
             </div>
           )
         })}
-      </div>
+      </div>)}
     </section>
   )
 }

@@ -1,5 +1,5 @@
 import { cmdKey } from '../platform/keys'
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DRAFT_NAMES } from '../book'
 import type { Desk } from '../desk'
 import { annotations } from '../editor/annotations'
@@ -84,6 +84,10 @@ export function Margin({ openEvidence, nowOnly, done }: { openEvidence: (e: Evid
   const [spots, setSpots] = useState<Record<string, Spot>>({})
   const [editing, setEditing] = useState<string | null>(null)
   useResize(desk.host)
+  // 遠い段落を組むと、結んだ文の高さが分かる。段落の高さが変わらなくても、置き直す。
+  const { near } = desk.on
+  const [, again] = useState(0)
+  useEffect(() => near.onRelease(() => again((n) => n + 1)), [near])
 
   const cards = cardsOf(desk)
   const shown = cards.filter((c) => !nowOnly || (c.now && c.note))
@@ -94,7 +98,7 @@ export function Margin({ openEvidence, nowOnly, done }: { openEvidence: (e: Evid
     const base = box.current.getBoundingClientRect().top
     const size = state.doc.content.size
     const height = (id: string) => box.current!.querySelector<HTMLElement>(`[data-card="${id}"]`)?.offsetHeight ?? 40
-    const want = shown.map((c) => desk.view.coordsAtPos(Math.min(c.from + (pins.pins.get(c.id)!.quote ? 0 : 1), size)).top - base - 4)
+    const want = shown.map((c) => desk.topOf(Math.min(c.from + (pins.pins.get(c.id)!.quote ? 0 : 1), size)) - base - 4)
     const tops = [...want]
     for (let i = 1; i < tops.length; i++) tops[i] = Math.max(want[i], tops[i - 1] + height(shown[i - 1].id) + GAP)
     const first = shown.findIndex((c) => c.now)
