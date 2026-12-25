@@ -3,11 +3,11 @@ import type { Node } from '@tiptap/pm/model'
 import { DRAFT_NAMES } from '../book'
 import { nodeHtml, qmdHtml } from '../editor/render'
 import { parseAttrs } from '../qmd/attrs'
-import { upright } from '../tate'
 import { blockAt } from '../editor/flatten'
 import { fillImages, useDesk, useStored } from './hooks'
 import { Icon } from './icons'
 import { getBookLang, t } from '../i18n'
+import { upright } from '../tate'
 
 /** 縦書きで、1字下げる段落か。会話文と、もう空けてある段落は下げない。 */
 const indented = (node: Node) => node.type.name === 'paragraph' && !/^[\s\u3000\u300c\u300e\uff08\u3008\u300a\u3010\u2015\u2014]/.test(node.textBetween(0, Math.min(node.content.size, 4), '', 'x'))
