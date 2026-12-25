@@ -101,7 +101,13 @@ export function TwinPane({ folder, close, glossary, survey }: { folder: string; 
         {twin && !twin.path && <NoChapter lang={shown} />}
       </main>
       {off.length > 0 && <OffTerms desk={desk} p={p!} list={off} />}
-      {slots.map(({ col, slots }) => slots.map((s) => <InSlot key={`${col === main ? 'l' : 'r'}:${s.key}`} col={col} slot={s} />))}
+      {slots.map(({ col, slots }) => {
+        const boxes = new Map([...col.host.querySelectorAll<HTMLElement>('[data-slot]')].map((b) => [b.dataset.slot, b]))
+        return slots.map((s) => {
+          const box = boxes.get(s.key)
+          return box && createPortal(<SlotView slot={s} />, box, `${col === main ? 'l' : 'r'}:${s.key}`)
+        })
+      })}
     </section>
   )
 }
@@ -110,12 +116,6 @@ function acceptAll(desk: Desk, list: { path: string; proposal: Proposal }[]) {
   let n = 0
   for (const [path, own] of Map.groupBy(list, (x) => x.path)) n += accept(desk, path, own.map((x) => x.proposal))
   desk.sayUndoable(t('訳案を{n}件反映しました', { n }))
-}
-
-/** 枠の中に描く。 */
-function InSlot({ col, slot }: { col: Column; slot: Slot }) {
-  const box = col.host.querySelector<HTMLElement>(`[data-slot="${slot.key}"]`)
-  return box && createPortal(<SlotView slot={slot} />, box)
 }
 
 function SlotView({ slot: s }: { slot: Slot }) {
@@ -203,11 +203,12 @@ function Ask({ p }: { p: Pair }) {
   const desk = useDesk()
   const [open, setOpen] = useState(false)
   const box = useOutside<HTMLDivElement>(open, () => setOpen(false))
-  const n = desk.untranslated(p)
+  // 本全体を数えるので、メニューを開いたときだけにする。
+  const n = open ? desk.untranslated(p) : 0
   const active = desk.columns.find((c) => c.path === desk.path)!
   const here = hereIn(active)
   const own = active.path === p.source ? here : here && p.back.get(here)?.[0]
-  const rest = desk.restOfBook()
+  const rest = open ? desk.restOfBook() : 0
   const item = (name: string, off: boolean, run: () => void) => (
     <button type="button" role="menuitem" disabled={off} onClick={() => (setOpen(false), run())}>
       {name}

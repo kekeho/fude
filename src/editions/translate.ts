@@ -39,17 +39,17 @@ export function tasksOf(project: Project, p: Pair, path = p.target, only?: Reado
   const waiting = new Set((project.chapter(path).sidecar.proposals ?? []).filter((x) => x.from === from).map((x) => x.source.text))
   const ask = (u: Unit) => (only ? only.has(u.bid) : !waiting.has(u.text))
   const tasks: Task[] = []
+  const bare = new Set(into ? p.missing : p.extra)
   for (const u of theirs) {
     if (!ask(u)) continue
-    const source = project.qmdOf(from, u.bid)
-    if ((into ? p.missing : p.extra).includes(u)) tasks.push({ unit: u, source, old: null, block: null, also: [] })
+    if (bare.has(u)) tasks.push({ unit: u, source: project.qmdOf(from, u.bid), old: null, block: null, also: [] })
     else if (into) {
       const all = p.forth.get(u.bid) ?? []
       if (!all.length || (!all.some((b) => p.stale.has(b) || p.copied.has(b)) && !only)) continue
       const [bid, ...also] = all.filter((b) => p.back.get(b)!.length === 1)
       // 2つの原文を1つにまとめた訳は、もう片方の文まで失うので、頼まない。
       if (!bid) continue
-      tasks.push({ unit: u, source, old: p.copied.has(bid) ? null : [bid, ...also].map((b) => project.qmdOf(path, b)).join('\n\n'), block: bid, also })
+      tasks.push({ unit: u, source: project.qmdOf(from, u.bid), old: p.copied.has(bid) ? null : [bid, ...also].map((b) => project.qmdOf(path, b)).join('\n\n'), block: bid, also })
     }
   }
   return { path, from, tasks }

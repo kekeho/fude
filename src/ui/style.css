@@ -522,7 +522,9 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 /* 縦書き。段落のあいだは空けず、1字下げで区切る。 */
 
 .chapter-pane .tcy { -webkit-text-combine: horizontal; text-combine-upright: all; }
-.chapter-pane .is-vertical { writing-mode: vertical-rl; overflow: auto hidden; padding: 28px 24px 28px 40px; font: 17px/2.05 var(--serif); }
+/* 縦書きの箱を枠の流れに入れると、枠の大きさを決めるために、1文字ごとに章全体が組み直される。重ねて置いて避ける。 */
+.chapter-pane .body.is-tate { position: relative; padding: 0; overflow: hidden; }
+.chapter-pane .is-vertical { position: absolute; inset: 0; margin: 0; writing-mode: vertical-rl; overflow: auto hidden; padding: 28px 24px 28px 40px; font: 17px/2.05 var(--serif); }
 .is-vertical .reading { padding: 0; margin: 0; }
 .is-vertical .reading :is(p, blockquote) { margin: 0; }
 .is-vertical .is-in p { text-indent: 1em; }

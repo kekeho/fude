@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useEffect, useMemo, useRef } from 'react'
+import { memo, useDeferredValue, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { Node } from '@tiptap/pm/model'
 import { DRAFT_NAMES } from '../book'
 import { nodeHtml, qmdHtml } from '../editor/render'
@@ -81,7 +81,7 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
     doc?.forEach((n) => void (n.type.name !== 'frontmatter' && (n.type.name !== 'paragraph' || n.content.size) && out.push(n)))
     return out
   }, [doc])
-  useEffect(() => fillImages(box.current, (src) => desk.image(src, path)), [desk, path, nodes])
+  useEffect(() => fillImages(box.current, (src) => desk.image(src, path)), [desk, path, nodes, vertical])
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollLeft = 0
   }, [path, vertical])
@@ -102,6 +102,7 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
     desk.open(path)
     set(here)
   }
+  const frame = (body: ReactNode) => (vertical ? <div className="body is-tate">{body}</div> : body)
   return (
     <section className="pane chapter-pane" aria-label={t('横に表示した章')}>
       <header>
@@ -126,9 +127,9 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
           <Icon name="swap" />
         </button>
       </header>
-      <div
+      {frame(<div
         ref={box}
-        className={`body${vertical ? ' is-vertical' : ''}`}
+        className={vertical ? 'is-vertical' : 'body'}
         onDoubleClick={(e) => {
           const block = (e.target as HTMLElement).closest<HTMLElement>('[data-block]')?.dataset.block
           if (block) desk.reveal(path, { block, quote: null })
@@ -155,7 +156,7 @@ export function ChapterPane({ path, set }: { path: string; set: (path: string) =
             </div>
           )
         })}
-      </div>
+      </div>)}
     </section>
   )
 }

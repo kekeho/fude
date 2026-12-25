@@ -1,0 +1,26 @@
+# 速さを、Mac のアプリと同じ WebKit で、main と比べて測る。
+name: Bench
+on:
+  push:
+    branches: [perf]
+  workflow_dispatch:
+concurrency: { group: bench-${{ github.ref }}, cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  webkit:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: base }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci && npx playwright install webkit
+      - run: npx vite build
+      - run: ln -s ../node_modules base/node_modules && cd base && node scripts/copy-pdfjs.mjs && npx vite build
+      - run: |
+          for i in 1 2; do
+            echo "== main $i"; BROWSER=webkit DIST=$PWD/base/dist/ node bench/run.mjs
+            echo "== ${GITHUB_REF_NAME} $i"; BROWSER=webkit DIST=$PWD/dist/ node bench/run.mjs
+          done
