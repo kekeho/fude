@@ -9,7 +9,7 @@ import { Icon } from './icons'
 
 /** 設計表を出しているあいだ、原稿のトピックセンテンスにも薄く色を付ける。打っているあいだは、終わるまで待つ。 */
 function useMarks(rows: Row[], doc: Node) {
-  const { view } = useDesk()
+  const { view, on } = useDesk()
   useEffect(() => {
     if (!CSS.highlights) return
     const draw = () => {
@@ -17,7 +17,7 @@ function useMarks(rows: Row[], doc: Node) {
       if (view.state.doc !== doc) return
       const ranges = rows.flatMap((r) => {
         const s = r.sentences[r.topic]
-        if (!s) return []
+        if (!s || on.near.isFarAt(s.from)) return []
         const range = new Range()
         try {
           const [a, b] = [view.domAtPos(s.from, 1), view.domAtPos(s.to, -1)]
@@ -30,10 +30,11 @@ function useMarks(rows: Row[], doc: Node) {
       })
       CSS.highlights.set('topic', new Highlight(...ranges))
     }
-    if (!CSS.highlights.has('topic')) return draw()
-    const timer = setTimeout(draw, 120)
-    return () => clearTimeout(timer)
-  }, [rows, doc, view])
+    if (!CSS.highlights.has('topic')) return on.near.color(draw)
+    let stop = () => {}
+    const timer = setTimeout(() => (stop = on.near.color(draw)), 120)
+    return () => (clearTimeout(timer), stop())
+  }, [rows, doc, view, on])
   useEffect(() => () => void CSS.highlights?.delete('topic'), [view])
 }
 

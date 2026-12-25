@@ -187,13 +187,21 @@ const traitOf = (u: Unit): Traits => {
   }
   return hit
 }
+/** 隣り合う2つをまとめたもの。同じ組を、相手を変えて何度も比べる。 */
+const both = new WeakMap<Unit, { next: Unit; traits: Traits }>()
 const traitsOf = (list: Unit[]): Traits => {
+  if (list.length === 1) return traitOf(list[0])
+  const kept = both.get(list[0])
+  if (list.length === 2 && kept?.next === list[1]) return kept.traits
   const each = list.map(traitOf)
-  if (each.length === 1) return each[0]
-  return { size: each.reduce((n, x) => n + x.size, each.length - 1), east: each.some((x) => x.east), of: new Set(each.flatMap((x) => [...x.of])), all: new Set(each.flatMap((x) => [...x.all])) }
+  const traits = { size: each.reduce((n, x) => n + x.size, each.length - 1), east: each.some((x) => x.east), of: new Set(each.flatMap((x) => [...x.of])), all: new Set(each.flatMap((x) => [...x.all])) }
+  if (list.length === 2) both.set(list[0], { next: list[1], traits })
+  return traits
 }
 const PROSE = new Set(['paragraph', 'bulletList', 'orderedList', 'blockquote'])
 const NEVER = 99
+/** 段落を1つ、組にせずに飛ばす手間。 */
+const SKIP = 0.8
 /** 組にする無理の大きさ。0 がいちばん自然。 */
 function strain(s: Unit[], t: Unit[]): number {
   const [a, b] = [s[0], t[0]]
@@ -210,6 +218,8 @@ function strain(s: Unit[], t: Unit[]): number {
   cost += Math.min(3.5, off * (a.type === 'heading' ? 0.6 : 2.2))
   // 欧文と和文では、和文の中の欧文の語が、欧文の側にあるかを見る。
   const [p, q] = y.east && !x.east ? [y.of, x.all] : [x.of, y.all]
+  // 印がすべて合っても、組にしないほうがましなら、数えるまでもない。ほとんどの組は、ここで決まる。
+  if (cost - Math.min(1, p.size * 0.35) > SKIP * (s.length + t.length)) return NEVER
   if (p.size) {
     let same = 0
     for (const w of p) if (q.has(w)) same++
@@ -218,7 +228,6 @@ function strain(s: Unit[], t: Unit[]): number {
   }
   return cost
 }
-const SKIP = 0.8
 /** 2つの原文を1つの訳とみなすのは、慎重に。誤ると、訳していない段落が隠れてしまう。 */
 const MOVES = [[1, 1, 0], [1, 2, 0.5], [2, 1, 1]] as const
 /** `s` と `t` を、並び順を守って組にする。 */

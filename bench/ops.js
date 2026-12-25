@@ -17,8 +17,22 @@
   if (p.editions.length > 1) {
     await op('開く: 対訳', () => key('t', { altKey: true, code: 'KeyT' }), () => $('.twin-pane .manuscript > p'), () => key('t', { altKey: true, code: 'KeyT' }))
     key('t', { altKey: true, code: 'KeyT' }); await wait(1200)
-    await op('対訳のまま章を切り替え', (i) => d.show(chap[6 + i]))
-    await op('　右の列と、対応の印が付くまで', (i) => d.show(chap[3 + i]), () => d.twin.path && $('.twin-pane .twin-slot > *, .work .twin-slot > *'))
+    // 左、右、印の順に、画面に出る。それぞれが出た時刻を、切り替えの始まりから測る。
+    const steps = [[], [], []], has = (sel) => [...document.querySelectorAll(sel)].some((e) => e.offsetHeight)
+    for (const to of [6, 7, 8, 3, 4]) {
+      await wait(900)
+      const left = chap[to], t = performance.now(), at = [0, 0, 0]
+      // 描いた直後の時刻を取る約束を、切り替えより先に入れる。あとに入れると、右の章を組む時間まで左に数えてしまう。
+      const frame = () => new Promise((r) => requestAnimationFrame(() => {
+        const seen = [d.main.path === left && has('.work > .sheet .manuscript > p'), !!d.twin.path && has('.twin-pane .manuscript > p'), !!d.twin.path && has('.twin-slot > *')]
+        setTimeout(() => r(seen), 0)
+      }))
+      let next = frame()
+      d.show(left)
+      while (at.includes(0) && performance.now() - t < 4000) { const seen = await next; const now = performance.now() - t; seen.forEach((ok, i) => { if (ok && !at[i] && (!i || at[i - 1])) at[i] = now }); next = frame() }
+      at.forEach((ms, i) => steps[i].push(ms || 4000))
+    }
+    ;['対訳のまま章を切り替え: 左の章', '　右の章が出るまで', '　対応の印が付くまで'].forEach((name, i) => { out[name] = Math.round(steps[i].sort((x, y) => x - y)[2]) })
     key('t', { altKey: true, code: 'KeyT' }); await wait(600)
   }
   await op('サイドバーを隠す', () => key('\\'), () => true, () => key('\\'))

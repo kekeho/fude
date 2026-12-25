@@ -95,6 +95,11 @@ export class Near {
   }
   /** 画面に近い段落を、ふつうに組む。 */
   update = () => {
+    const before = this.far.size
+    this.bring()
+    if (this.far.size !== before) this.colors.forEach((draw) => draw())
+  }
+  private bring() {
     cancelAnimationFrame(this.frame)
     this.frame = 0
     const sheet = this.view.dom.closest<HTMLElement>('.sheet')
@@ -139,6 +144,23 @@ export class Near {
     this.frame ||= requestAnimationFrame(this.update)
   }
   isFar = (dom: HTMLElement) => this.far.has(dom)
+  /** 文書の `pos` のある段落が、まだ組まれていないか。 */
+  isFarAt(pos: number): boolean {
+    if (!this.far.size) return false
+    const $pos = this.view.state.doc.resolve(pos)
+    const dom = this.view.nodeDOM($pos.depth ? $pos.before(1) : pos)
+    return dom instanceof HTMLElement && this.far.has(dom)
+  }
+  /**
+   * 文字に色を付ける（`CSS.highlights`）。`draw` は、組んである段落にだけ付けること（`isFarAt`）。段落が近づくたびに、呼び直す。
+   * 遠い段落に付けると、WebKit は、そこまですべて組んでしまう。返す関数でやめる。
+   */
+  color(draw: () => void): () => void {
+    draw()
+    this.colors.add(draw)
+    return () => void this.colors.delete(draw)
+  }
+  private colors = new Set<() => void>()
   destroy() {
     cancelAnimationFrame(this.frame)
     this.sheet?.removeEventListener('scroll', this.soon)

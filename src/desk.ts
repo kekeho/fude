@@ -114,7 +114,7 @@ export class Desk {
   /** 右の列に出す版。 */
   twinFolder = ''
   /** カーソルのある列。`editor`、`view`、`path` など、どの操作もこの列に対して行う。 */
-  private on: Column
+  on: Column
   get editor() {
     return this.on.editor
   }

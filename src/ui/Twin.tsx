@@ -61,7 +61,7 @@ export function TwinPane({ folder, close, glossary, survey }: { folder: string; 
         const peer = path && project.counterpart(path, folder)
         if (peer) project.pairing(path, peer)
       }
-    }, 1500)
+    }, 600)
     return () => clearTimeout(timer)
   }, [desk, main.path, twin?.path, desk.version])
 
