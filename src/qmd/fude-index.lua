@@ -193,7 +193,8 @@ local function sorted(list)
   table.sort(out, before)
   return out
 end
-local function tex(s) return (pandoc.write(pandoc.Pandoc({ pandoc.Plain(pandoc.Inlines(s)) }), 'latex'):gsub('%s+$', '')) end
+-- %s はロケールによって「だ」の末尾のバイトにも一致するので、空白は並べて書く。
+local function tex(s) return (pandoc.write(pandoc.Pandoc({ pandoc.Plain(pandoc.Inlines(s)) }), 'latex'):gsub('[ \t\r\n]+$', '')) end
 
 local function places(e)
   if is('latex') then

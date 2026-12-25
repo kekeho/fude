@@ -16,7 +16,8 @@ local TEX = [[
 \makeatother
 ]]
 local function xml(s) return (s:gsub('&', '&amp;'):gsub('<', '&lt;'):gsub('>', '&gt;'):gsub('"', '&quot;')) end
-local function tex(s) return pandoc.write(pandoc.Pandoc({ pandoc.Plain({ pandoc.Str(s) }) }), 'latex'):gsub('%s+$', '') end
+-- %s はロケールによって「だ」の末尾のバイトにも一致するので、空白は並べて書く。
+local function tex(s) return pandoc.write(pandoc.Pandoc({ pandoc.Plain({ pandoc.Str(s) }) }), 'latex'):gsub('[ \t\r\n]+$', '') end
 local function around(before, inlines, after)
   local out = pandoc.Inlines({ before })
   out:extend(inlines)
