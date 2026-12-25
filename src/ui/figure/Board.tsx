@@ -5,6 +5,7 @@ import { anchor, byId, GRID, move, newId, patch, pathOf, pointOn, round, type En
 import { SIZES } from '../../figure/symbols'
 import { edgeUp, inRatio, lineUp, type Guide } from '../../figure/snap'
 import type { FigureStore } from '../../figure/store'
+import type { Macros } from '../../qmd/macros'
 import { TOUCH } from '../../platform/screen'
 import { composing } from '../hooks'
 import { Icon } from '../icons'
@@ -38,7 +39,7 @@ const EDGES: { id: Knob; x: number; y: number }[] = [
 ]
 
 /** 線や点は細いので、まわりも押せるようにする。 */
-function grab(f: Figure, i: Item, macros: Record<string, string>) {
+function grab(f: Figure, i: Item, macros: Macros) {
   const label = wordsRect(f, i, macros)
   const zone = (r: Rect, pad = 0) => <rect x={r.x - pad} y={r.y - pad} width={r.w + 2 * pad} height={r.h + 2 * pad} />
   let body = null
@@ -523,7 +524,7 @@ function Knobs({ f, i, unit }: { f: Figure; i: Item; unit: number }) {
 }
 
 /** 図の上に重ねる、ラベルの入力欄。 */
-function LabelField({ f, i, view, macros, done }: { f: Figure; i: Item; view: View; macros: Record<string, string>; done: (text: string | null) => void }) {
+function LabelField({ f, i, view, macros, done }: { f: Figure; i: Item; view: View; macros: Macros; done: (text: string | null) => void }) {
   const [text, setText] = useState(i.label)
   const ref = useRef<HTMLTextAreaElement>(null)
   const over = useRef(false)

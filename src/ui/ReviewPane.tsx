@@ -183,6 +183,7 @@ export function ReviewPane({ range, setRange, problems, variants, addTerm }: { r
         </div>
         {message && <p className="alert" role="alert">{message}</p>}
         <Problems name={t('参照と数式の問題 {n}件', { n: problems.filter((p) => !p.minor).length })} list={problems.filter((p) => !p.minor)} />
+        <UnreadMacros />
         <Stale />
         <MissingSources />
         {!project.front && <TermGroups variants={variants} add={addTerm} />}
@@ -228,6 +229,35 @@ export function ReviewPane({ range, setRange, problems, variants, addTerm }: { r
           </article>
         ))}
       </div>
+    </section>
+  )
+}
+
+/** 読み込めなかった .tex のマクロ定義。 */
+function UnreadMacros() {
+  const { project } = useDesk()
+  const [open, setOpen] = useState(true)
+  const list = project.unreadMacros
+  if (!list.length) return null
+  const name = t('読めない数式の定義 {n}件', { n: list.length })
+  return (
+    <section aria-label={name}>
+      <div className="group">
+        <button type="button" className="fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'down' : 'right'} />
+          {name}
+        </button>
+      </div>
+      {open &&
+        list.map((u, i) => (
+          <article key={`${u.file ?? ''}#${u.line}#${i}`} className="finding">
+            <header>
+              <span>{u.file ? `${u.file}:${u.line}` : t('{n}行目', { n: u.line })}</span>
+            </header>
+            {u.source && <p className="raw">{u.source}</p>}
+            <p>{t('{name} の定義は画面の数式に読み込めませんでした。', { name: u.name })}</p>
+          </article>
+        ))}
     </section>
   )
 }

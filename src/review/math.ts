@@ -1,4 +1,5 @@
 import katex from 'katex'
+import type { Macros } from '../qmd/macros'
 import { t } from '../i18n'
 
 const known = new Map<string, string | null>()
@@ -14,7 +15,7 @@ const SURE: [RegExp, () => string][] = [
  * 書き出すと必ず失敗する式なら、その理由。
  * 知らない命令や環境は言わない。本人が組み込んだ TeX の部品かもしれないため。
  */
-export function mathTrouble(tex: string, macros: Record<string, string> = {}): string | null {
+export function mathTrouble(tex: string, macros: Macros = {}): string | null {
   if (!tex.trim()) return null
   const hit = known.get(tex)
   if (hit !== undefined) return hit

@@ -9,6 +9,7 @@ import { md, parseCite } from '../qmd/markdown'
 import { figureParts } from '../qmd/parse'
 import { toQmd } from '../qmd/serialize'
 import { forScreen } from '../qmd/table'
+import type { Macros } from '../qmd/macros'
 import type { Label } from '../project'
 import { inBook, t } from '../i18n'
 
@@ -22,7 +23,7 @@ export const refs = {
   labels: new Map<string, Label>(),
   bib: new Map<string, BibEntry>(),
   /** 本が定めた数式の命令。 */
-  macros: {} as Record<string, string>,
+  macros: {} as Macros,
   /** 原稿からの相対パスの画像を、表示できるURLにする。 */
   image: async (_path: string, _view: EditorView): Promise<string | null> => null,
   /** 画像を書き換えた回数。変わっていたら、読み直す。 */

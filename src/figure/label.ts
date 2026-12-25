@@ -1,3 +1,5 @@
+import type { Macros } from '../qmd/macros'
+
 /** 図の中の文字。`$…$` の簡単な数式を、SVG の文字として書く。 */
 export interface Run {
   text: string
@@ -20,16 +22,16 @@ const RELATION = /[→←↔⇒⇐⇔↦≤≥≠≡≈∼≺⪯≻≪≫∈∉�
 const UPRIGHT = /^(text|mathrm|mathsf|mathtt|mathbf|operatorname|textsf|texttt|textrm|textbf)$/
 
 /** 本が決めた、引数のない命令を開く。 */
-function expand(tex: string, macros: Record<string, string>, depth = 0): string {
+function expand(tex: string, macros: Macros, depth = 0): string {
   if (depth > 6) return tex
   const next = tex.replace(/\\([A-Za-z]+)/g, (all: string, name: string) => {
     const body = macros[`\\${name}`]
-    return body !== undefined && !SIGNS[name] && !/#\d/.test(body) ? `{${body}}` : all
+    return typeof body === 'string' && !SIGNS[name] && !/#\d/.test(body) ? `{${body}}` : all
   })
   return next === tex ? tex : expand(next, macros, depth + 1)
 }
 
-export function mathRuns(tex: string, macros: Record<string, string> = {}): Run[] {
+export function mathRuns(tex: string, macros: Macros = {}): Run[] {
   const out = read(expand(tex, macros))
   if (out[0] && !out[0].shift) out[0].text = out[0].text.trimStart()
   const end = out.at(-1)
@@ -95,7 +97,7 @@ function read(s: string): Run[] {
 }
 
 /** `$…$` の外は、そのままの文字。 */
-export function labelRuns(label: string, macros: Record<string, string> = {}): Run[] {
+export function labelRuns(label: string, macros: Macros = {}): Run[] {
   const out: Run[] = []
   label.split(/\$([^$]*)\$/).forEach((part, i) => {
     if (!part) return

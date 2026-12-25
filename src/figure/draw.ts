@@ -1,6 +1,7 @@
 import { FORMS, frameOf, stretch } from './shapes'
 import { esc, labelRuns, spans, widthOf } from './label'
 import { EMPTY, INK, pathOf, pointOn, byId, type Figure, type Item, type Link, type Point, type Shaped } from './model'
+import type { Macros } from '../qmd/macros'
 
 /** 教科書の図と同じ書体と大きさ。書体のない環境では、後ろのものを使う。 */
 const FONT = `'Hiragino Mincho ProN','Noto Serif CJK JP','Yu Mincho',serif`
@@ -64,7 +65,7 @@ export function placeOf(f: Figure, i: Item): Placed {
   }
 }
 
-function words(f: Figure, i: Item, macros: Record<string, string>): string {
+function words(f: Figure, i: Item, macros: Macros): string {
   if (!i.label.trim()) return ''
   const p = placeOf(f, i)
   const color = i.color ?? INK
@@ -140,7 +141,7 @@ function link(f: Figure, l: Link): string {
 const cross = (p: Point, r: number, color: string) => `<path d="M${n(p.x - r)} ${n(p.y - r)}L${n(p.x + r)} ${n(p.y + r)}M${n(p.x + r)} ${n(p.y - r)}L${n(p.x - r)} ${n(p.y + r)}" stroke="${color}" stroke-width="2"/>`
 
 /** 1つのものを SVG にする。 */
-export function drawItem(f: Figure, i: Item, macros: Record<string, string> = {}): string {
+export function drawItem(f: Figure, i: Item, macros: Macros = {}): string {
   const color = i.color ?? INK
   let out = ''
   if (i.kind === 'process') {
@@ -164,7 +165,7 @@ const DEPTH: Record<Item['kind'], number> = { box: 1, process: 2, interval: 3, l
 export const ordered = (f: Figure): Item[] =>
   f.items.map((i, at) => ({ i, at, d: i.kind === 'box' && i.shape === 'area' ? 0 : DEPTH[i.kind] })).sort((a, b) => a.d - b.d || a.at - b.at).map((x) => x.i)
 
-export function wordsRect(f: Figure, i: Item, macros: Record<string, string> = {}): Rect | null {
+export function wordsRect(f: Figure, i: Item, macros: Macros = {}): Rect | null {
   if (!i.label.trim()) return null
   const p = placeOf(f, i)
   const lines = i.label.split('\n')
@@ -172,7 +173,7 @@ export function wordsRect(f: Figure, i: Item, macros: Record<string, string> = {
   return { x: p.align === 'start' ? p.x : p.align === 'end' ? p.x - w : p.x - w / 2, y: p.y - p.size * 0.88, w, h: p.size * (1.15 + (lines.length - 1) * LINE) }
 }
 /** ものが占める四角。文字も入れる。 */
-export function rectOf(f: Figure, i: Item, macros: Record<string, string> = {}, text = true): Rect {
+export function rectOf(f: Figure, i: Item, macros: Macros = {}, text = true): Rect {
   let r: Rect
   if (i.kind === 'process') r = { x: i.x, y: i.y - 5, w: i.w, h: 10 }
   else if (i.kind === 'event') {
@@ -194,12 +195,12 @@ const join = (a: Rect, b: Rect): Rect => {
   const [x, y] = [Math.min(a.x, b.x), Math.min(a.y, b.y)]
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }
 }
-export function boundsOf(f: Figure, items = f.items, macros: Record<string, string> = {}, labels = true): Rect | null {
+export function boundsOf(f: Figure, items = f.items, macros: Macros = {}, labels = true): Rect | null {
   return items.length ? items.map((i) => rectOf(f, i, macros, labels || i.kind === 'text')).reduce(join) : null
 }
 
 /** 書き出す SVG。もとの中身を属性に残し、あとからまた編集できるようにする。 */
-export function toSvg(f: Figure, macros: Record<string, string> = {}): string {
+export function toSvg(f: Figure, macros: Macros = {}): string {
   const b = boundsOf(f, f.items, macros) ?? { x: 0, y: 0, w: 320, h: 120 }
   const [x, y] = [Math.floor(b.x - MARGIN), Math.floor(b.y - MARGIN)]
   const [w, h] = [Math.ceil(b.x + b.w + MARGIN) - x, Math.ceil(b.y + b.h + MARGIN) - y]

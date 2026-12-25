@@ -14,12 +14,23 @@ const CARET = '‸'
 const args = (n: number) => (n ? `{${CARET}}${'{}'.repeat(n - 1)}` : '')
 const FILL = ['x', 'y', 'z', 'w']
 
+export interface TexNote {
+  args: number
+  optional?: boolean
+  note: string
+}
+
 /** 引数の数と、同じ行にある注。 */
-export function readNotes(tex: string): Record<string, { args: number; note: string }> {
-  const out: Record<string, { args: number; note: string }> = {}
+export function readNotes(tex: string): Record<string, TexNote> {
+  const out: Record<string, TexNote> = {}
   for (const line of tex.split('\n')) {
     const m = /^\s*\\(?:newcommand|renewcommand|providecommand|DeclareMathOperator)\*?\s*\{?\s*\\([A-Za-z]+)\s*\}?\s*(?:\[(\d)\])?/.exec(line)
-    if (m) out[m[1]] = { args: Number(m[2] ?? 0), note: /(?<!\\)%\s*(.*?)\s*$/.exec(line)?.[1] ?? '' }
+    if (!m) continue
+    const total = Number(m[2] ?? 0)
+    const rest = line.slice(m[0].length).replace(/(?<!\\)%.*$/, '')
+    const optional = total > 0 && /^\s*\[/.test(rest)
+    const note = /(?<!\\)%\s*(.*?)\s*$/.exec(line)?.[1] ?? ''
+    out[m[1]] = optional ? { args: total - 1, optional: true, note } : { args: total, note }
   }
   return out
 }
@@ -86,8 +97,15 @@ export const PSEUDO: TexWord[] = [
   ...['EndIf', 'EndFor', 'EndWhile', 'EndUpon', 'EndProcedure', 'EndFunction'].map((name) => block(name, `\\${name}`, '')),
 ]
 
-export function ofBook(notes: Record<string, { args: number; note: string }>): TexWord[] {
-  return Object.entries(notes).map(([name, n]) => ({ name, put: `\\${name}${args(n.args)}`, note: n.note, sample: `\\${name}${FILL.slice(0, n.args).map((x) => `{${x}}`).join('')}` }))
+export function ofBook(notes: Record<string, TexNote>): TexWord[] {
+  return Object.entries(notes).map(([name, n]) => ({
+    name,
+    put: `\\${name}${args(n.args)}`,
+    note: n.note,
+    sample: n.optional
+      ? `\\${name}[${FILL[0]}]${FILL.slice(1, 1 + n.args).map((x) => `{${x}}`).join('')}`
+      : `\\${name}${FILL.slice(0, n.args).map((x) => `{${x}}`).join('')}`,
+  }))
 }
 
 /** カーソルの前の `\abc`。 */

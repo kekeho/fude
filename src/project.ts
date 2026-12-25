@@ -18,8 +18,8 @@ import { divLabel, REF_KINDS } from './qmd/attrs'
 import { parseBib, type BibEntry } from './qmd/bib'
 import { formatEntry, insertEntry, keyFor, mannerOf, readEntries, removeEntry, replaceEntry, type Found, type RawEntry } from './qmd/bibfile'
 import { countDrafts, liftDrafts, lowerDrafts } from './qmd/drafts'
-import { readMacros, texFiles } from './qmd/macros'
-import { readNotes } from './qmd/texWords'
+import { parseMacros, texFiles, type Macros, type UnreadMacro } from './qmd/macros'
+import { readNotes, type TexNote } from './qmd/texWords'
 import { openQmd, type Opened } from './qmd/open'
 import type { Json } from './qmd/parse'
 import { blockQmd, faithful, serialize } from './qmd/serialize'
@@ -113,9 +113,11 @@ export class Project {
   speaking = <T>(path: string, f: () => T): T => withBookLang(wordsFor(this.editionOf(path).lang), f)
   bib: BibEntry[] = []
   /** 本が定めた数式の命令。 */
-  macros: Record<string, string> = {}
+  macros: Macros = {}
+  /** 読み込めなかった数式の命令。 */
+  unreadMacros: UnreadMacro[] = []
   /** 命令の、引数の数と説明。 */
-  notation: Record<string, { args: number; note: string }> = {}
+  notation: Record<string, TexNote> = {}
   /** 本が決めた表記のルール（`prh.yml`）。元の本の言語のものなので、言語版では使わない。 */
   get terms(): Term[] {
     return this.front || this.writing ? NONE : this.rules
@@ -261,9 +263,11 @@ export class Project {
     const texts = await Promise.all([...paths].map(async (path) => ({ path, text: await this.backend.readText(path).catch(() => null) })))
     this.bibFiles = texts.map((f) => ({ path: f.path, text: f.text ?? '' }))
     this.bib = this.bibFiles.flatMap((f) => parseBib(f.text))
-    const macros = await Promise.all(texFiles(this.info.quarto).map((p) => this.backend.readText(p).catch(() => null)))
-    this.macros = Object.assign({}, ...macros.map((t) => (t ? readMacros(t) : {})))
-    this.notation = Object.assign({}, ...macros.map((t) => (t ? readNotes(t) : {})))
+    const texs = await Promise.all(texFiles(this.info.quarto).map(async (file) => ({ file, text: await this.backend.readText(file).catch(() => null) })))
+    const parsed = texs.map(({ file, text }) => ({ file, ...(text ? parseMacros(text) : { macros: {}, unread: [] }) }))
+    this.macros = Object.assign({}, ...parsed.map((p) => p.macros))
+    this.unreadMacros = parsed.flatMap((p) => p.unread.map((u) => ({ ...u, file: p.file })))
+    this.notation = Object.assign({}, ...texs.map(({ text }) => (text ? readNotes(text) : {})))
   }
   /** ほかの道具が文献ファイルを直していたら読み直す。 */
   refreshBib(): Promise<void> {

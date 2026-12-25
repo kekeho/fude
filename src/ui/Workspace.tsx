@@ -553,7 +553,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     },
     [zen, toggleZen],
   )
-  const findings = project.shelf.reduce((n, p) => n + project.chapter(p).sidecar.findings.length, 0) + problems.filter((p) => !p.minor).length + variants.length
+  const findings = project.shelf.reduce((n, p) => n + project.chapter(p).sidecar.findings.length, 0) + problems.filter((p) => !p.minor).length + project.unreadMacros.length + variants.length
   const statusText = { saved: t('保存済み'), editing: t('編集中'), conflict: t('自動保存を一時停止中'), error: status.message }[status.kind]
   const unrecorded = git.state ? ofBook(git.state.changes, project.isPart) : 0
   const historyNote = [unrecorded && t('未コミット {n}件', { n: unrecorded }), git.state?.ahead && t('未プッシュ {n}件', { n: git.state.ahead })].filter(Boolean).join(t('、'))

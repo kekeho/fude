@@ -2,6 +2,7 @@ import { remember } from '../settings'
 import { fromSvg, toSvg } from './draw'
 import { EMPTY, copy, cut, graft, move, patch, raise, remove, type Figure, type Item } from './model'
 import type { Backend } from '../platform/backend'
+import type { Macros } from '../qmd/macros'
 import { t } from '../i18n'
 
 const WAIT = 1500
@@ -30,20 +31,20 @@ export class FigureStore {
     /** 本のフォルダからの場所。まだ書いていない新しい図では null。 */
     public path: string | null,
     private disk: string | null,
-    readonly macros: Record<string, string>,
+    readonly macros: Macros,
     private readonly draft: ReturnType<typeof remember<Figure | null>>,
   ) {
     this.written = figure
   }
 
   /** fude で描いた図を開く。ほかの道具で作った SVG なら null。 */
-  static async open(backend: Backend, path: string, macros: Record<string, string>, book: string): Promise<FigureStore | null> {
+  static async open(backend: Backend, path: string, macros: Macros, book: string): Promise<FigureStore | null> {
     const text = await backend.readText(path)
     const figure = text === null ? null : fromSvg(text)
     return figure && new FigureStore(backend, figure, path, text, macros, remember<Figure | null>(`figure:${book}`, null))
   }
   /** 新しい図。前に描きかけのまま終わったものがあれば、その続きから。 */
-  static fresh(backend: Backend, macros: Record<string, string>, book: string): FigureStore {
+  static fresh(backend: Backend, macros: Macros, book: string): FigureStore {
     const draft = remember<Figure | null>(`figure:${book}`, null)
     const kept = draft.get()
     const store = new FigureStore(backend, EMPTY, null, null, macros, draft)

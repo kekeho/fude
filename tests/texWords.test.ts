@@ -31,6 +31,22 @@ describe('命令の候補', () => {
     const upon = PSEUDO.find((w) => w.name === 'Upon')!
     expect(accept('  \\Up', 5, upon)).toEqual({ text: '  \\Upon{}\n    \\State \n  \\EndUpon', at: 8 })
   })
+  it('省略できる引数の付いた命令では、必須引数の括弧だけを入れる', () => {
+    const notes = readNotes(
+      '\\newcommand{\\pd}[2][]{\\frac{\\partial #1}{\\partial #2}} % 偏微分\n' +
+        '\\newcommand{\\unit}[1][x]{#1^2}\n',
+    )
+    expect(notes).toEqual({
+      pd: { args: 1, optional: true, note: '偏微分' },
+      unit: { args: 0, optional: true, note: '' },
+    })
+    const words = ofBook(notes)
+    const pd = words.find((w) => w.name === 'pd')!
+    const unit = words.find((w) => w.name === 'unit')!
+    expect(pd).toEqual({ name: 'pd', put: '\\pd{‸}', note: '偏微分', sample: '\\pd[x]{y}' })
+    expect(unit).toEqual({ name: 'unit', put: '\\unit', note: '', sample: '\\unit[x]' })
+    expect(accept('\\p', 2, pd)).toEqual({ text: '\\pd{}', at: 4 })
+  })
   it('カーソルの前の命令だけを見る', () => {
     expect([wordBefore('a \\al', 5), wordBefore('a \\al b', 7), wordBefore('\\', 1), wordBefore('x', 1)]).toEqual(['al', null, '', null])
   })
