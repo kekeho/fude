@@ -1,3 +1,4 @@
+import { cmdKey } from '../platform/keys'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { qmdInlineHtml } from '../editor/render'
 import { lookUp } from '../platform/lookup'
@@ -165,7 +166,7 @@ function EntryEditor({ text, save, close }: { text: string; save: (text: string)
         onKeyDown={(e) => {
           if (composing(e)) return
           if (e.key === 'Escape') (e.stopPropagation(), close())
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (e.preventDefault(), void done())
+          if (e.key === 'Enter' && cmdKey(e)) (e.preventDefault(), void done())
         }}
       />
       <div className="replies">

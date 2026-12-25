@@ -1,3 +1,4 @@
+import { cmdKey } from '../platform/keys'
 import { useEffect, useRef } from 'react'
 import type { Backend } from '../platform/backend'
 import { composing } from './hooks'
@@ -7,12 +8,12 @@ type Match = (e: KeyboardEvent) => boolean
 const cmd =
   (key: string, { shift = false, alt = false, ctrl = false } = {}): Match =>
   (e) =>
-    (e.metaKey || (!ctrl && e.ctrlKey)) && e.shiftKey === shift && e.altKey === alt && (!ctrl || e.ctrlKey) && e.key.toLowerCase() === key
+    (ctrl ? e.metaKey && e.ctrlKey : cmdKey(e)) && e.shiftKey === shift && e.altKey === alt && e.key.toLowerCase() === key
 
 const alted =
   (code: string): Match =>
   (e) =>
-    (e.metaKey || e.ctrlKey) && e.altKey && !e.shiftKey && e.code === code
+    cmdKey(e) && e.altKey && !e.shiftKey && e.code === code
 
 const KEYS: [string, Match][] = [
   ['undo', cmd('z')],

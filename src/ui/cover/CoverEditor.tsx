@@ -1,3 +1,4 @@
+import { cmdKey } from '../../platform/keys'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { makeMotif, MOTIFS, type MotifKind } from '../../cover/motif'
 import { kindOf, moved } from '../../cover/shapes'
@@ -130,13 +131,13 @@ export function CoverEditor({ store, side, leave }: { store: CoverStore; side: R
   useKey((e) => {
     if (e.defaultPrevented || document.querySelector('.dialog')) return
     if ((e.target as HTMLElement).closest?.('input, textarea, select, .side')) return
-    const mod = e.metaKey || e.ctrlKey
+    const mod = cmdKey(e)
     const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
     if (!cover) return
     if (mod && e.key === 'd') duplicate(store, view)
     else if (mod && e.key.toLowerCase() === 'g') e.shiftKey ? ungroup(store) : group(store)
     else if (mod && e.key === 'a') store.choose(cover.items.filter((n) => isDrawn(n) && n !== groundOf(cover)).map((n) => n.id))
-    else if (mod || e.altKey) return
+    else if (e.metaKey || e.ctrlKey || e.altKey) return
     else if (arrow && store.chosen.length) {
       const by = e.shiftKey ? 5 : 0.5
       store.update(store.chosen, (n) => {
