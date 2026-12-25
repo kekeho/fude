@@ -120,7 +120,17 @@ jobs:
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      # 配信中の APK の証明書の指紋（公開してよい値）。これと違う鍵で配ると、入っている fude を上書きで更新できなくなる。
+      CERT_SHA256: 1a5c867b42d89955383ebc1b45879887415fa8a9adb6a44499a78ec56c9d84e9
     steps:
+      # 鍵がなければ、組み立てる前に止める。代わりの鍵は作らない。
+      - name: Key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_P12 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE" ] && [ -n "$PASSWORD" ] || { echo "::error::Android 版の署名の鍵がありません。Secrets の ANDROID_KEYSTORE_P12 と ANDROID_KEYSTORE_PASSWORD に、これまでと同じ鍵を登録してください。新しい鍵で配ると、入っている fude を上書きで更新できなくなります。"; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
@@ -130,9 +140,6 @@ jobs:
         with: { targets: aarch64-linux-android }
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
-      # 上書きで更新できるように、同じ鍵で署名し続ける。
-      - uses: actions/cache@v4
-        with: { path: ~/fude.keystore, key: android-keystore-v1 }
       - run: npm ci
       - name: Build
         run: |
@@ -144,13 +151,22 @@ jobs:
           npx tauri icon src-tauri/icons/icon.png -o icons-android
           cp -R icons-android/android/. src-tauri/gen/android/app/src/main/res/
           npx tauri android build --apk --target aarch64 --ci --config "{\"version\":\"0.1.${{ github.run_number }}\"}"
+      # 上書きで更新できるように、同じ鍵で署名し続ける。できた APK の指紋が違えば、配らない。
       - name: Sign
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_P12 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           APK=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)
-          [ -f ~/fude.keystore ] || keytool -genkeypair -keystore ~/fude.keystore -storepass android -keypass android -alias fude -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=fude"
           "$TOOLS/zipalign" -f -P 16 4 "$APK" aligned.apk
-          "$TOOLS/apksigner" sign --ks ~/fude.keystore --ks-pass pass:android --out fude-android-arm64.apk aligned.apk
+          trap 'rm -f "$RUNNER_TEMP/fude.p12"' EXIT
+          (umask 077; printf %s "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/fude.p12")
+          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/fude.p12" --ks-pass env:PASSWORD --out signed.apk aligned.apk
+          CERT=$("$TOOLS/apksigner" verify --print-certs signed.apk | grep -oE 'certificate SHA-256 digest: [0-9a-f]{64}' | sed 's/.* //' | sort -u)
+          echo "証明書の指紋: $CERT"
+          [ "$CERT" = "$CERT_SHA256" ] || { echo "::error::これまでと違う鍵で署名されました。Secrets の鍵を確かめてください。"; exit 1; }
+          mv signed.apk fude-android-arm64.apk
       - uses: actions/upload-artifact@v4
         with: { name: fude-android, path: fude-android-arm64.apk, if-no-files-found: error }
   release:
