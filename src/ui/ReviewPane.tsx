@@ -1,0 +1,371 @@
+import { legible } from '../history/diff'
+import { Pieces } from './Diff'
+import { Reading } from './Unit'
+import { useEffect, useRef, useState } from 'react'
+import { annotations } from '../editor/annotations'
+import { qmdInlineHtml } from '../editor/render'
+import { ASPECTS, lintFindings, review, units, type Aspect, type Scope } from '../review/review'
+import { outlineOf, partTitle } from '../book'
+import { fileName } from '../evidence/name'
+import type { Problem } from '../review/refs'
+import type { Finding } from '../sidecar/types'
+import { useDesk } from './hooks'
+import { TermGroups, type Variant } from './Terms'
+import { Icon } from './icons'
+import { TOUCH } from '../platform/screen'
+import { t } from '../i18n'
+
+export type Range = 'selection' | 'section' | 'chapter' | 'some' | 'all'
+const RANGES: Record<Range, string> = { selection: '選択範囲', section: 'この節', chapter: 'この章', some: '章を選択', all: '本全体' }
+
+export function ReviewPane({ range, setRange, problems, variants, addTerm }: { range: Range; setRange: (r: Range) => void; problems: Problem[]; variants: Variant[]; addTerm: () => void }) {
+  const desk = useDesk()
+  const { project, path, state } = desk
+  const [aspects, setAspects] = useState<Aspect[]>(Object.keys(ASPECTS) as Aspect[])
+  const [chosen, setChosen] = useState<string[]>([path])
+  const [running, setRunning] = useState<string | null>(null)
+  const [message, setMessage] = useState('')
+  // 原稿の波線を押すと、その指摘を見せる。
+  const on = annotations.getState(state)?.active ?? null
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => void (on && list.current?.querySelector(`[data-finding="${on}"]`)?.scrollIntoView({ block: 'nearest' })), [on])
+
+  const section = outlineOf(state.doc).findLast((i) => i.kind === 'heading' && i.pos <= state.selection.from)
+  const scope = (p: string): Scope => ({ path: p, title: project.title(p), doc: project.chapter(p).doc })
+  const scopes = (): Scope[] => {
+    switch (range) {
+      case 'selection':
+        return [{ ...scope(path), from: state.selection.from, to: Math.max(state.selection.to, state.selection.from + 1) }]
+      case 'section':
+        return [section ? { ...scope(path), from: section.pos, to: section.end } : scope(path)]
+      case 'chapter':
+        return [scope(path)]
+      case 'some':
+        return project.shelf.filter((p) => chosen.includes(p)).map(scope)
+      case 'all':
+        return project.book.map(scope)
+    }
+  }
+
+  const finish = (found: { path: string; finding: Finding }[], by: Finding['by'], list: Scope[]) => {
+    // 同じ範囲を読み直したら、前の指摘は新しいものに置き換える。
+    const covered = new Set(units(list).map((u) => `${u.path}#${u.block}`))
+    desk.addFindings(found, (f, p) => f.by === by && covered.has(`${p}#${f.block}`))
+    setMessage(found.length ? '' : t('指摘はありませんでした。'))
+  }
+
+  const askAi = async () => {
+    const list = scopes()
+    setMessage('')
+    if (!(await desk.aiReady())) return
+    setRunning(t('校正中…'))
+    try {
+      const found = await review(project.backend, list, aspects, project.logic.edges, (done, total) => total > 1 && setRunning(t('校正中… {done}/{total}', { done, total })))
+      finish(found, 'ai', list)
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : String(e))
+    }
+    setRunning(null)
+  }
+  const lint = async () => {
+    const list = scopes()
+    setMessage('')
+    setRunning(t('チェック中…'))
+    try {
+      await desk.save()
+      const found: { path: string; finding: Finding }[] = []
+      for (const s of list) {
+        const text = project.chapter(s.path).disk
+        const json = await project.backend.textlint(s.path, text)
+        if (json === null) throw new Error(t('このフォルダに textlint の設定ファイル（.textlintrc.json）がありません'))
+        found.push(...lintFindings(json, text, units([s])).map((finding) => ({ path: s.path, finding })))
+      }
+      finish(found, 'textlint', list)
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : String(e))
+    }
+    setRunning(null)
+  }
+
+  const findings = project.shelf.flatMap((p) => project.chapter(p).sidecar.findings.map((f) => ({ p, f })))
+  const go = (p: string, f: Finding) => {
+    desk.reveal(p, f)
+    desk.activate(f.id)
+  }
+  const drop = (p: string, f: Finding) => (p === path ? desk.unpin(f.id) : project.remove(p, f.id))
+  /** 1件片付けたら、次の指摘の同じボタンへ移る。Return を押していけば、順に進められる。 */
+  const onward = (f: Finding, which: 'apply' | 'dismiss') => {
+    const at = findings.findIndex((x) => x.f.id === f.id)
+    const next = findings[at + 1] ?? findings[at - 1]
+    if (!next) return
+    requestAnimationFrame(() => {
+      desk.reveal(next.p, next.f, false)
+      desk.activate(next.f.id)
+      requestAnimationFrame(() => {
+        const card = list.current?.querySelector(`[data-finding="${next.f.id}"]`)
+        ;(card?.querySelector<HTMLElement>(`[data-act="${which}"]`) ?? card?.querySelector<HTMLElement>('[data-act]'))?.focus()
+      })
+    })
+  }
+
+  return (
+    <section className="pane" aria-label={t('校正')}>
+      <div className="body" ref={list}>
+        <div className="form">
+          <fieldset>
+            <legend>{t('範囲')}</legend>
+            {(Object.keys(RANGES) as Range[]).map((r) => (
+              <label key={r}>
+                <input type="radio" name="range" checked={range === r} disabled={r === 'selection' && state.selection.empty} onChange={() => setRange(r)} />
+                {t(RANGES[r])}
+              </label>
+            ))}
+            {range === 'section' && section && <p className="quiet">{section.text}</p>}
+            {range === 'some' && (
+              <div className="chapters">
+                {project.parts.map((part) => {
+                  const some = part.chapters.filter((p) => chosen.includes(p)).length
+                  return (
+                    <div key={part.title + part.chapters[0]}>
+                      {part.title && (
+                        <label className="part">
+                          <input
+                            type="checkbox"
+                            checked={some === part.chapters.length}
+                            ref={(el) => void (el && (el.indeterminate = some > 0 && some < part.chapters.length))}
+                            onChange={() => setChosen([...chosen.filter((p) => !part.chapters.includes(p)), ...(some === part.chapters.length ? [] : part.chapters)])}
+                          />
+                          {partTitle(part.title)}
+                        </label>
+                      )}
+                      {part.chapters.map((p) => (
+                        <label key={p}>
+                          <input type="checkbox" checked={chosen.includes(p)} onChange={(e) => setChosen(e.target.checked ? [...chosen, p] : chosen.filter((x) => x !== p))} />
+                          {project.title(p)}
+                        </label>
+                      ))}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </fieldset>
+          <fieldset>
+            <legend>{t('チェック項目')}</legend>
+            {(Object.keys(ASPECTS) as Aspect[]).map((a) => (
+              <label key={a} title={t(ASPECTS[a])}>
+                <input type="checkbox" checked={aspects.includes(a)} onChange={(e) => setAspects(e.target.checked ? [...aspects, a] : aspects.filter((x) => x !== a))} />
+                {t(a)}
+              </label>
+            ))}
+          </fieldset>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            {running ? (
+              <>
+                <span role="status">{running}</span>
+                <button type="button" className="btn is-small" onClick={() => void project.backend.cancelAi()}>
+                  {t('キャンセル')}
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="btn is-main" disabled={!aspects.length || (range === 'some' && !chosen.length)} onClick={() => void askAi()}>
+                  {t('AI で校正')}
+                </button>
+                {!TOUCH && (
+                  <button type="button" className="btn" title={t('textlint で表記をチェック')} onClick={() => void lint()}>
+                    {t('textlint を実行')}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+        {message && <p className="alert" role="alert">{message}</p>}
+        <Problems name={t('参照と数式の問題 {n}件', { n: problems.filter((p) => !p.minor).length })} list={problems.filter((p) => !p.minor)} />
+        <Stale />
+        <MissingSources />
+        {!project.front && <TermGroups variants={variants} add={addTerm} />}
+        <Problems name={t('本文から参照されていない図と表 {n}件', { n: problems.filter((p) => p.minor).length })} list={problems.filter((p) => p.minor)} folded />
+        {findings.length > 0 && (
+          <div className="group">
+            {t('指摘 {n}件', { n: findings.length })}
+            <button type="button" className="btn is-small" style={{ marginLeft: 'auto' }} onClick={() => findings.forEach(({ p, f }) => drop(p, f))}>
+              {t('すべて無視')}
+            </button>
+          </div>
+        )}
+        {findings.map(({ p, f }) => (
+          <article key={f.id} data-finding={f.id} className={`finding${on === f.id ? ' is-on' : ''}`} onClick={() => go(p, f)}>
+            <header>
+              <span className="category">{f.by === 'word' ? f.category : t(f.category)}</span>
+              <span>{project.title(p)}</span>
+              {f.by === 'textlint' && <span>textlint</span>}
+              {f.by === 'word' && <span>{t('変更履歴')}</span>}
+            </header>
+            {f.quote && (
+              <p className="composed">
+                {f.suggestion !== null ? (
+                  <>
+                    <del dangerouslySetInnerHTML={{ __html: qmdInlineHtml(f.quote.exact) }} /> <ins dangerouslySetInnerHTML={{ __html: qmdInlineHtml(f.suggestion || t('（削除）')) }} />
+                  </>
+                ) : (
+                  <span dangerouslySetInnerHTML={{ __html: t('「{x}」', { x: qmdInlineHtml(f.quote.exact) }) }} />
+                )}
+              </p>
+            )}
+            {f.message && <p dangerouslySetInnerHTML={{ __html: qmdInlineHtml(f.message) }} />}
+            <div className="replies" onClick={(e) => e.stopPropagation()}>
+              {f.suggestion !== null && (
+                <button type="button" className="btn is-small is-on" data-act="apply" onClick={() => (desk.accept(p, f) ? onward(f, 'apply') : setMessage(t('該当箇所が変更されているため、反映できませんでした。')))}>
+                  {t('反映')}
+                </button>
+              )}
+              <button type="button" className="btn is-small" data-act="dismiss" onClick={() => (drop(p, f), onward(f, 'dismiss'))}>
+                {t('無視')}
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/** 前提の文が、結んだあとで書き換わったもの。間違いとは限らないので、畳んで出し、数の印は付けない。 */
+function Stale() {
+  const desk = useDesk()
+  const { project } = desk
+  const [open, setOpen] = useState(false)
+  const list = project.stale
+  if (!list.length) return null
+  const name = t('前提が書き換わった段落 {n}件', { n: list.length })
+  return (
+    <section aria-label={name}>
+      <div className="group">
+        <button type="button" className="fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'down' : 'right'} />
+          {name}
+        </button>
+      </div>
+      {open &&
+        list.map(({ edge, now }) => (
+          <article key={edge.id} className="finding" onClick={() => desk.reveal(edge.to.file, { block: edge.to.block, quote: null })}>
+            <header>
+              <span>{project.title(edge.to.file)}</span>
+            </header>
+            <Reading block={edge.to} />
+            <p className="quiet">{t('この段落が前提にしている文が、次のように変わりました。')}</p>
+            <Pieces type="paragraph" pieces={legible(edge.seen!, now)} />
+            <div className="replies" onClick={(e) => e.stopPropagation()}>
+              <button type="button" className="btn is-small is-on" onClick={() => project.confirmEdge(edge.id)}>
+                {t('確認済みにする')}
+              </button>
+              <button type="button" className="btn is-small" onClick={() => desk.reveal(edge.from.file, { block: edge.from.block, quote: null })}>
+                {t('前提の段落を表示')}
+              </button>
+            </div>
+          </article>
+        ))}
+    </section>
+  )
+}
+
+/** 名前が変わったか、消えた資料。根拠の記録は残っているので、つなぎ直せるようにする。 */
+function MissingSources() {
+  const desk = useDesk()
+  const { project } = desk
+  const [open, setOpen] = useState(false)
+  const [there, setThere] = useState<string[] | null>(null)
+  useEffect(() => {
+    const load = () => void project.backend.listSources().then(setThere, () => {})
+    load()
+    // ほかのアプリでファイルを動かして戻ってきたとき。
+    window.addEventListener('focus', load)
+    return () => window.removeEventListener('focus', load)
+  }, [project, project.version])
+  const list = there ? project.missingSources(there) : []
+  const relink = (from: string, to: string) => {
+    const back = project.moveSource(from, to)
+    desk.say(t('根拠の資料を「{name}」に変更しました', { name: fileName(to) }), { name: t('元に戻す'), run: back }, 10_000)
+  }
+  if (!list.length) return null
+  const name = t('見つからない資料 {n}件', { n: list.length })
+  return (
+    <section aria-label={name}>
+      <div className="group">
+        <button type="button" className="fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'down' : 'right'} />
+          {name}
+        </button>
+      </div>
+      {open &&
+        list.map(({ source, used }) => (
+          <article key={source} className="finding" onClick={() => desk.reveal(used[0].path, used[0].evidence)}>
+            <header>
+              <span>{fileName(source)}</span>
+            </header>
+            <p>{t('この資料は、sources フォルダにありません。{n}か所で根拠になっています。', { n: used.length })}</p>
+            {there!.length > 0 && (
+              <div className="replies" onClick={(e) => e.stopPropagation()}>
+                <select aria-label={t('{name} の代わりの資料', { name: fileName(source) })} value="" onChange={(e) => relink(source, e.target.value)}>
+                  <option value="" disabled>
+                    {t('名前が変わった資料を選択…')}
+                  </option>
+                  {there!.map((f) => (
+                    <option key={f} value={f}>
+                      {f.replace(/^sources\//, '')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </article>
+        ))}
+    </section>
+  )
+}
+
+/** 自動で見つけたもの。直せば消えるので、無視するボタンは置かない。 */
+function Problems({ name, list, folded = false }: { name: string; list: Problem[]; folded?: boolean }) {
+  const desk = useDesk()
+  const [open, setOpen] = useState(!folded)
+  if (!list.length) return null
+  return (
+    <section aria-label={name}>
+      <div className="group">
+        <button type="button" className="fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'down' : 'right'} />
+          {name}
+        </button>
+      </div>
+      {open &&
+        list.map((p, i) => (
+          <article key={`${p.path}#${p.block}#${i}`} className="finding" onClick={() => desk.reveal(p.path, p)}>
+            <header>
+              <span>{desk.project.title(p.path)}</span>
+            </header>
+            {p.quote && (
+              <p className="raw">
+                {p.suggestion === null ? (
+                  p.quote.exact
+                ) : (
+                  <>
+                    <del>{p.quote.exact}</del> <ins>{p.suggestion}</ins>
+                  </>
+                )}
+              </p>
+            )}
+            <p dangerouslySetInnerHTML={{ __html: qmdInlineHtml(p.message) }} />
+            {p.suggestion !== null && (
+              <div className="replies" onClick={(e) => e.stopPropagation()}>
+                <button type="button" className="btn is-small is-on" onClick={() => desk.mend(p)}>
+                  {t('修正')}
+                </button>
+              </div>
+            )}
+          </article>
+        ))}
+    </section>
+  )
+}

@@ -1,0 +1,14 @@
+project:
+  type: book
+book:
+  title: 時間と合意
+  subtitle: 分散システムの基礎
+  chapters:
+    - index.qmd
+    - part: 基礎
+      chapters:
+        - chapters/time.qmd
+        - chapters/consensus.qmd
+        - chapters/replication.qmd
+bibliography: bib/references.bib
+lang: ja

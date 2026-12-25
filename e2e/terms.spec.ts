@@ -1,0 +1,68 @@
+import { expect, test, TIME } from './app'
+
+test('表記ルールと違う書き方を見つけ、1か所でも本全体でも直せる', async ({ app, page }) => {
+  await app.caretAfter('少しずつ離れていく．')
+  await page.keyboard.type('ベクトル時計とサーバとサーバの話．')
+  await app.bar('校正').click()
+  const pane = app.pane('校正')
+  await expect(pane.getByText('表記の問題 3件')).toBeVisible()
+  // 波線の言葉を押すと、直し方が出る
+  await app.caretAfter('ベクトル時')
+  const hint = page.getByRole('dialog', { name: '表記の修正' })
+  await hint.getByRole('button', { name: '「ベクタークロック」に修正' }).click()
+  await expect(hint).toBeHidden()
+  await expect(app.manuscript).toContainText('ベクタークロックとサーバと')
+  await expect(pane.getByText('表記の問題 2件')).toBeVisible()
+  await pane.getByRole('button', { name: 'すべて修正' }).click()
+  await expect(app.manuscript).toContainText('ベクタークロックとサーバーとサーバーの話')
+  await page.locator('.toast').getByRole('button', { name: '取り消す' }).click()
+  await expect(app.manuscript).toContainText('ベクタークロックとサーバとサーバの話')
+  await app.within('校正')
+})
+
+test('選んだ言葉をルールに登録すると、その場で効く', async ({ app, page }) => {
+  await app.select('個体差')
+  await app.more('表記ルールに追加…')
+  const dialog = page.getByRole('dialog', { name: '表記ルールを追加' })
+  await expect(dialog.getByRole('textbox', { name: '統一する表記' })).toBeFocused()
+  await expect(dialog.getByRole('textbox', { name: '使わない表記' })).toHaveValue('個体差')
+  await page.keyboard.type('個体の差')
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeHidden()
+  expect(await app.read('prh.yml')).toContain('  - expected: 個体の差\n    pattern: 個体差\n')
+  await app.bar('校正').click()
+  await expect(app.pane('校正').getByRole('region', { name: '表記の問題' })).toContainText('個体の差')
+})
+
+test('打った句読点を、本のルールに合わせる', async ({ app, page }) => {
+  await app.caretAfter('少しずつ離れていく．')
+  await page.keyboard.type('甲、乙。')
+  await expect(app.manuscript).toContainText('甲，乙．')
+  // 変換で確定した分も
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.imeSetComposition', { text: '丙、丁。', selectionStart: 4, selectionEnd: 4 })
+  await cdp.send('Input.insertText', { text: '丙、丁。' })
+  await expect(app.manuscript).toContainText('丙，丁．')
+  await page.keyboard.type('続き')
+  await expect(app.manuscript).toContainText('甲，乙．丙，丁．続き')
+  await app.save()
+  expect(await app.read(TIME)).toContain('甲，乙．\n丙，丁．\n続き')
+})
+
+test('登録したルールの内訳を見て、消し、戻せる', async ({ app, page }) => {
+  await app.bar('校正').click()
+  const pane = app.pane('校正')
+  const before = (await app.read('prh.yml'))!
+  await pane.getByRole('button', { name: /表記ルール \d+件/ }).click()
+  const rules = pane.locator('.rules li')
+  await expect(rules.filter({ hasText: 'コンセンサス' })).toContainText('合意')
+  await expect(rules.filter({ hasText: 'サーバー' })).toContainText('サーバ')
+  const count = await rules.count()
+  await pane.getByRole('button', { name: 'ルール「合意」を削除' }).click()
+  await expect(rules).toHaveCount(count - 1)
+  expect(await app.read('prh.yml')).not.toContain('コンセンサス')
+  await page.locator('.toast').getByRole('button', { name: '元に戻す' }).click()
+  await expect(rules).toHaveCount(count)
+  expect(await app.read('prh.yml')).toBe(before)
+  await app.within('校正')
+})

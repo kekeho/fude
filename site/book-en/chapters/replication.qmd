@@ -1,0 +1,11 @@
+# Replication {#sec-replication}
+
+If data is kept on a single computer, no one can read or write it while that computer is down. If the disk fails, the data itself is gone. We therefore keep the same data on several computers. This is called **replication**\index{replication}.
+
+What makes replication hard is updating the data. We cannot change every copy at the same instant, so in the middle of an update, the value you read depends on which computer you ask. This chapter looks at two ways of performing updates and compares how each one deals with the inconsistency.
+
+## Sending every write to one computer {#sec-primary}
+
+## Reading and writing a majority {#sec-quorum}
+
+## How much inconsistency can we allow? {#sec-consistency}

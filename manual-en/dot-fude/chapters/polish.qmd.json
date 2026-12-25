@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "anchors": {
+    "u5cfq95nab9z": {
+      "type": "heading",
+      "text": "Ask AI to read it",
+      "label": "sec-ai",
+      "at": 0.55
+    }
+  },
+  "notes": [
+    {
+      "id": "kv6uc4ern80d",
+      "kind": "todo",
+      "block": "u5cfq95nab9z",
+      "quote": null,
+      "body": "Decide whether to add a screenshot of the Review panel here",
+      "created": "2026-12-25T06:01:01.387Z"
+    }
+  ],
+  "evidence": [],
+  "findings": []
+}

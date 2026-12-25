@@ -1,0 +1,45 @@
+# Keeping the Reasons {#sec-reason}
+
+This chapter shows how to record an answer to each of the four questions in [@sec-questions]. All of them can be done in the middle of writing, the moment the thought occurs to you.
+
+To read everything you have kept about a paragraph, put the cursor in it and press Option+⌘R. The four questions appear in one window, with whatever answers there are so far.
+
+## Leave a note {#sec-note}
+
+Select some text and press ⇧⌘M. A note opens in the margin. With nothing selected, the note belongs to the paragraph you are in.
+
+Notes are for whatever shouldn’t be in the book: an option you decided against, something to check later, a message for your editor. They never appear in the finished book. To share them with a co-author or an editor, use the export window to save notes and evidence as a separate document.
+
+If you aren’t sure about cutting a passage, move it to a note instead. Select it, click …, and choose Move to a Note. If you decide you want it after all, Insert into Text puts it back.
+
+When you’re done with a note, mark it resolved. It is hidden, not deleted, and you can look at it again later.
+
+::: {.callout-tip}
+Go to [@sec-forget]. A note from when this book was written is still there in the margin.
+:::
+
+## Attach evidence {#sec-evidence}
+
+Add PDFs and images to the Sources panel (⌘1). A photo of a calculation in your notebook counts as a source too, and on an iPad or iPhone you can take it on the spot.
+
+You can also draw a source in fude. Click Draw a Figure in the Sources panel to open the same drawing window you use for figures in the text. The drawing joins your sources and never appears in the book.
+
+Select a sentence, press ⇧⌘E, and then select the passage in the source that supports it. For a picture or handwriting, choose Select Area and draw a box around it, or click Use the Whole Image. Both ends are now marked, and you can go from the sentence to the source or back.
+
+In the manuscript, the mark is a thin gray line. It stays out of your way while you write, and it is there when you stop and wonder why you wrote something.
+
+The figure of “about six milliseconds” in [@sec-flow] has the record of the actual measurement attached to it.
+
+## Follow the logic {#sec-logic}
+
+Often one paragraph relies on what another has established. In the later paragraph, press ⇧⌘L and choose the one it depends on.
+
+The Logic panel (⌘2) draws these links as a diagram. When you rewrite a premise, the paragraphs that rely on it are listed in the Review panel, so you can check whether they still hold. fude won’t let the links form a circle, so if you try to close one, you have found a circular argument.
+
+In this book, the paragraphs behind the promises in [@sec-principles] are linked in this way.
+
+## Look at earlier wordings {#sec-past}
+
+Put the cursor in a paragraph and press ⇧⌘H to see how it used to read, newest first, with the differences marked. You can bring back the whole paragraph or just one part.
+
+Earlier wordings come from the version history ([@sec-git]). fude also takes snapshots while you work, so you can find wordings from times when you forgot to commit.

@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "anchors": {
+    "4xv64dewdunr": {
+      "type": "paragraph",
+      "text": "Adjusting the look of a page letter by letter. You shouldn’t have to think about where characters land while you are writing. Page design happens all at once, on export.",
+      "label": null,
+      "at": 0.9375
+    },
+    "ack3cmy48071": {
+      "type": "paragraph",
+      "text": "That means letters have to appear before you notice waiting for them. With a novel of 600,000 characters open, fude takes about six milliseconds to process a keystroke, less than half the time the screen needs to refresh once.",
+      "label": null,
+      "at": 0.46875
+    },
+    "duv692djv29j": {
+      "type": "paragraph",
+      "text": "While a sentence is on its way from your head to the page, you should be able to forget the tool.",
+      "label": null,
+      "at": 0.4375
+    },
+    "esxsg77gk84x": {
+      "type": "paragraph",
+      "text": "If a tool edits your manuscript to be helpful, you stop trusting the manuscript. fude changes your text only when you ask it to.",
+      "label": null,
+      "at": 0.21875
+    },
+    "kwpyvdm0hta0": {
+      "type": "paragraph",
+      "text": "Today the drawing screen starts with what everyone needs: shapes, arrows, and text. Symbols for particular fields are sorted into a palette. The menu that opens when you type / lists headings, lists, and quotations first, with theorems and pseudocode further down. Specialized features weren’t removed. They were moved to where the people who need them will look.",
+      "label": null,
+      "at": 0.75
+    },
+    "q36py4rjgd2i": {
+      "type": "paragraph",
+      "text": "What you write in fude is an ordinary text file. It uses the .qmd format of Quarto, a free publishing system, and opens in any text editor. If you stop using fude, you keep the book and carry on.",
+      "label": null,
+      "at": 0.09375
+    },
+    "q6s8mp2a92sy": {
+      "type": "paragraph",
+      "text": "To honor that, fude never changes a paragraph you haven’t touched. Some editors rearrange line breaks or rewrite your formatting the moment you save. An editor like that can’t share a manuscript with other tools.",
+      "label": null,
+      "at": 0.125
+    },
+    "wi8pti5ys9c5": {
+      "type": "paragraph",
+      "text": "Having AI write the text. AI is welcome as a reader who points things out. It can also draft a translation, but only of sentences you have written yourself. Either way, the final wording is up to you.",
+      "label": null,
+      "at": 1
+    }
+  },
+  "notes": [
+    {
+      "id": "5yzjv9hmbz27",
+      "block": "q6s8mp2a92sy",
+      "quote": {
+        "exact": "never changes a paragraph you haven’t touched",
+        "prefix": "To honor that, fude ",
+        "suffix": ". Some editors rearrange"
+      },
+      "body": "To be exact, not a single byte. fude remembers the original text of each paragraph and writes it back as is unless it has changed",
+      "created": "2026-12-25T06:00:57.359Z"
+    },
+    {
+      "id": "6p6da8uib7kw",
+      "block": "kwpyvdm0hta0",
+      "quote": {
+        "exact": "Today the drawing screen starts with",
+        "prefix": "",
+        "suffix": " what everyone needs: sh"
+      },
+      "body": "The buttons were rearranged after a user asked whether the screen was built for one particular field. December 25, 2026",
+      "created": "2026-12-25T06:00:59.581Z"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "8rnbvidtd7nb",
+      "block": "ack3cmy48071",
+      "quote": {
+        "exact": "about six milliseconds to process a keystroke",
+        "prefix": "acters open, fude takes ",
+        "suffix": ", less than half the tim"
+      },
+      "source": "sources/speed.pdf",
+      "target": {
+        "kind": "text",
+        "page": 1,
+        "quote": {
+          "exact": "Time per character (median)",
+          "prefix": "en the book 0.2 to 0.3 s",
+          "suffix": " 6 to 7 msTime per chara"
+        },
+        "rects": [
+          [
+            0.18,
+            0.5884,
+            0.3319,
+            0.0221
+          ]
+        ]
+      },
+      "comment": "",
+      "created": "2026-12-25T06:00:58.788Z"
+    }
+  ],
+  "findings": []
+}

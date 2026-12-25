@@ -1,0 +1,48 @@
+# Book settings. The chapter order is also set here.
+project:
+  type: book
+  output-dir: _book
+lang: en
+book:
+  title: Keep the Reasons
+  subtitle: Using fude, and the thinking behind it
+  chapters:
+    - index.qmd
+    - part: Ideas
+      chapters:
+        - chapters/why.qmd
+        - chapters/principles.qmd
+    - part: How to use it
+      chapters:
+        - chapters/start.qmd
+        - chapters/write.qmd
+        - chapters/reason.qmd
+        - chapters/polish.qmd
+        - chapters/translate.qmd
+        - chapters/finish.qmd
+        - chapters/together.qmd
+  appendices:
+    - chapters/keys.qmd
+bibliography: bib/references.bib
+number-sections: true
+format:
+  pdf:
+    documentclass: scrbook
+    pdf-engine: lualatex
+    mainfont: TeX Gyre Pagella
+    mainfontfallback:
+      - "HaranoAjiMincho-Regular:mode=node;"
+    geometry:
+      - paperwidth=152.4mm
+      - paperheight=228.6mm
+      - margin=20mm
+    include-in-header:
+      - text: \IfFileExists{needspace.sty}{\usepackage{needspace}\AddToHook{env/longtable/before}{\Needspace{9\baselineskip}}}{}
+    toc-depth: 2
+    colorlinks: false
+  epub: default
+  html: default
+  docx: default
+
+metadata-files:
+  - cover/cover.yml

@@ -1,0 +1,57 @@
+# Six Promises {#sec-principles}
+
+Much of how fude behaves follows from the six promises in this chapter. They also decide which features get in and which don’t.
+
+## The manuscript belongs to the writer {#sec-yours}
+
+What you write in fude is an ordinary text file. It uses the `.qmd` format of [Quarto](https://quarto.org), a free publishing system, and opens in any text editor. If you stop using fude, you keep the book and carry on.
+
+To honor that, fude **never changes a paragraph you haven’t touched**. Some editors rearrange line breaks or rewrite your formatting the moment you save. An editor like that can’t share a manuscript with other tools.
+
+When fude meets notation it doesn’t understand, it leaves it alone, shows it as it is, and saves it exactly as it was.
+
+## Nothing changes or disappears in silence {#sec-silent}
+
+If a tool edits your manuscript to be helpful, you stop trusting the manuscript. fude changes your text only when you ask it to.
+
+- AI review lists problems and suggested wordings. Only the ones you apply go into the text. The same goes for draft translations.
+- If another app has changed the same file, fude tells you instead of overwriting it.
+- If you rewrite a paragraph so heavily that fude can’t tell where a note belongs, the note is kept and listed as having lost its place.
+
+The promise also matters in places you would never see. While the feature for importing Word files was being built, it turned out that the converter silently dropped any Japanese text that carried a pronunciation guide. There was no error message, just words missing from the page. Losing text without knowing is worse than failing to import it. fude now rewrites those passages before converting them, so that every character arrives.
+
+## Writing comes first {#sec-flow}
+
+While a sentence is on its way from your head to the page, you should be able to forget the tool.
+
+That means letters have to appear before you notice waiting for them. With a novel of 600,000 characters open, fude takes about six milliseconds to process a keystroke, less than half the time the screen needs to refresh once.
+
+Other details serve the same purpose.
+
+- Opening or closing a panel never changes the width of the text, so you don’t lose the line you were reading.
+- When a formula is briefly incomplete as you type, the last version that worked stays on screen.
+- Saving is automatic. Whether you saved is one less thing to remember.
+
+## No kind of book is favored {#sec-everyone}
+
+Novels, textbooks, handbooks, and essay collections are written differently, and each needs a few tools the others don’t.
+
+fude began as an editor for a computer science textbook, and it showed. The first version of its drawing screen gave the best spots to buttons for diagramming network protocols. That was handy for some writers. To someone writing a cookbook, it said that this was a tool for somebody else.
+
+Today the drawing screen starts with what everyone needs: shapes, arrows, and text. Symbols for particular fields are sorted into a palette. The menu that opens when you type `/` lists headings, lists, and quotations first, with theorems and pseudocode further down. Specialized features weren’t removed. They were **moved to where the people who need them will look**.
+
+## Plain words {#sec-words}
+
+New tools like to invent new terms, and every new term makes the tool look more special than it is.
+
+fude’s menus use words you already know from other Mac apps, such as Add, Edit, Delete, and Cancel. The history panel says commit and sync, because those are the usual words in Git, and you can look them up in any book or search engine.
+
+## Knowing what to leave out {#sec-not}
+
+Each added feature makes a tool a little heavier and gives you one more thing to decide. There are jobs fude does not take on.
+
+**Adjusting the look of a page letter by letter.** You shouldn’t have to think about where characters land while you are writing. Page design happens all at once, on export.
+
+**Several people editing one paragraph at the same moment.** fude is made for the hours you spend thinking and writing alone. Co-authors combine their changes through the version history ([@sec-git]).
+
+**Having AI write the text.** AI is welcome as a reader who points things out. It can also draft a translation, but only of sentences you have written yourself. Either way, the final wording is up to you.

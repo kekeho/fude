@@ -1,0 +1,128 @@
+# main にプッシュするたびに全部の OS 用のアプリを作り、リリース「latest」に載せる。
+name: Build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: build
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  CARGO_PROFILE_RELEASE_DEBUG: "0"
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos, os: macos-15, args: "--target universal-apple-darwin --bundles app,dmg", targets: "aarch64-apple-darwin,x86_64-apple-darwin" }
+          - { name: windows, os: windows-2025, args: "--bundles nsis,msi", targets: "" }
+          - { name: linux, os: ubuntu-22.04, args: "--bundles deb,rpm,appimage", targets: "" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "${{ matrix.targets }}" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - if: matrix.name == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libdbus-1-dev rpm
+      - run: npm ci
+      - run: npx tauri build ${{ matrix.args }}
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir out
+          B=src-tauri/target
+          case ${{ matrix.name }} in
+            macos) cp $B/universal-apple-darwin/release/bundle/dmg/*.dmg out/fude-macos-universal.dmg ;;
+            windows)
+              cp $B/release/bundle/nsis/*.exe out/fude-windows-x64-setup.exe
+              cp $B/release/bundle/msi/*.msi out/fude-windows-x64.msi ;;
+            linux)
+              cp $B/release/bundle/deb/*.deb out/fude-linux-x64.deb
+              cp $B/release/bundle/rpm/*.rpm out/fude-linux-x64.rpm
+              cp $B/release/bundle/appimage/*.AppImage out/fude-linux-x64.AppImage ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with: { name: "fude-${{ matrix.name }}", path: out/, if-no-files-found: error }
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-apple-ios }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - run: npm ci
+      - run: sh scripts/ios-ipa.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: fude-ios, path: src-tauri/gen/apple/build/fude-ios-unsigned.ipa, if-no-files-found: error }
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-linux-android }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      # 上書きで更新できるように、同じ鍵で署名し続ける。
+      - uses: actions/cache@v4
+        with: { path: ~/fude.keystore, key: android-keystore-v1 }
+      - run: npm ci
+      - name: Build
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npx tauri android init --ci
+          npx tauri icon src-tauri/icons/icon.png -o icons-android
+          cp -R icons-android/android/. src-tauri/gen/android/app/src/main/res/
+          npx tauri android build --apk --target aarch64 --ci
+      - name: Sign
+        run: |
+          TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)
+          [ -f ~/fude.keystore ] || keytool -genkeypair -keystore ~/fude.keystore -storepass android -keypass android -alias fude -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=fude"
+          "$TOOLS/zipalign" -f -P 16 4 "$APK" aligned.apk
+          "$TOOLS/apksigner" sign --ks ~/fude.keystore --ks-pass pass:android --out fude-android-arm64.apk aligned.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: fude-android, path: fude-android-arm64.apk, if-no-files-found: error }
+  release:
+    needs: [desktop, ios, android]
+    # 1つの OS で失敗しても、できたものは載せる。
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, pattern: "fude-*", merge-multiple: true }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -la out
+          printf '%s\n' "main ブランチの最新版です。\`${GITHUB_SHA:0:7}\` から作りました。" "" \
+            "| OS | ファイル |" "|---|---|" \
+            "| macOS 15 以降 | fude-macos-universal.dmg |" \
+            "| Windows 10 以降（x64） | fude-windows-x64-setup.exe、fude-windows-x64.msi |" \
+            "| Linux（x64） | fude-linux-x64.AppImage、.deb、.rpm |" \
+            "| iOS 18 以降 | fude-ios-unsigned.ipa（署名なし。自分の Apple ID で署名して入れる） |" \
+            "| Android（arm64） | fude-android-arm64.apk |" > notes.md
+          gh release view latest >/dev/null 2>&1 || gh release create latest --prerelease --title "最新版" --notes-file notes.md --target "$GITHUB_SHA"
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          gh release edit latest --notes-file notes.md --title "最新版（${GITHUB_SHA:0:7}）" --prerelease
+          gh release upload latest out/* --clobber

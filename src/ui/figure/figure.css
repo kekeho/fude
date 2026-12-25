@@ -1,0 +1,64 @@
+/* 図を描く画面。骨組みは表紙と同じものを使う。 */
+.drawing .tools button { white-space: nowrap; }
+[data-touch] .drawing .tools button { font-size: 11.5px; letter-spacing: -0.02em; }
+.board { overflow: hidden; background: var(--figure); touch-action: none; outline: none; }
+.board > svg { position: absolute; inset: 0; display: block; }
+.board:is(.tool-process, .tool-event, .tool-interval, .tool-link, .tool-box) { cursor: crosshair; }
+.board.tool-text { cursor: text; }
+.board.tool-pick [data-id] { cursor: move; }
+.board .halo { fill: none; stroke: var(--accent); stroke-opacity: 0.9; pointer-events: none; }
+.board .halo.is-line { stroke-width: 7px; stroke-opacity: 0.28; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.board .band { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); }
+.board .guide { fill: none; stroke: #ff3b6b; pointer-events: none; }
+.board .guide.is-gap { stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.board .draft { fill: none; stroke: var(--accent); }
+.board .aim { fill: color-mix(in srgb, var(--accent) 25%, transparent); stroke: var(--accent); pointer-events: none; }
+.board .knob { fill: #fff; stroke: var(--accent); }
+.board .knob .wide { fill: transparent; stroke: none; }
+.board .knob:is(.is-n, .is-s) { cursor: ns-resize; }
+.board .knob:is(.is-e, .is-w) { cursor: ew-resize; }
+.board .knob:is(.is-nw, .is-se) { cursor: nwse-resize; }
+.board .knob:is(.is-ne, .is-sw) { cursor: nesw-resize; }
+.board .knob:is(.is-from, .is-to, .is-bend) { cursor: grab; }
+.board .knob.is-bend { fill: var(--accent); stroke: #fff; }
+.board .hint { color: var(--ink-2); max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
+.label-field { position: absolute; padding: 3px 5px; border: 0; border-radius: 5px; box-shadow: 0 0 0 2px var(--accent), var(--shadow); background: #fff; color: #1a1e21; font-family: 'Hiragino Mincho ProN', 'Noto Serif CJK JP', 'Yu Mincho', serif; line-height: 1.35; resize: none; overflow: hidden; outline: none; white-space: pre; }
+.drawing .file-name { display: flex; align-items: center; gap: 2px; color: var(--ink-3); }
+.drawing .file-name input { width: 180px; height: 26px; }
+.drawing .props section { padding-bottom: 14px; }
+.drawing .props section + section { padding-top: 12px; border-top: 1px solid var(--line); }
+.labelled { display: grid; gap: 4px; color: var(--ink-2); }
+.swatches { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; color: var(--ink-2); }
+.swatches > span { min-width: 34px; }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; flex-direction: row !important; }
+.figure-starts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 20px; margin-top: 24px; }
+.figure-starts button { display: grid; gap: 8px; text-align: center; color: var(--ink-2); }
+.figure-starts .thumb { display: grid; place-items: center; height: 130px; padding: 14px; border-radius: 9px; background: var(--figure); box-shadow: 0 0 0 1px var(--line); color: #7a818a; }
+.figure-starts img { max-width: 100%; max-height: 102px; }
+@media (hover: hover) { .figure-starts button:hover .thumb { box-shadow: 0 0 0 2px var(--accent); } }
+[data-touch] .label-field { font-size: 16px; }
+@media (max-width: 699px) {
+  [data-touch] .drawing .file-name { display: none; }
+  [data-touch] .figure-starts { grid-template-columns: 1fr 1fr; gap: 14px; }
+  [data-touch] .figure-starts .thumb { height: 96px; padding: 8px; }
+}
+
+.drawing .studio { position: relative; }
+.with-symbols { display: contents; }
+.symbols { position: absolute; left: 68px; top: 8px; z-index: 12; width: 400px; max-height: min(720px, calc(100% - 16px)); overflow: auto; padding: 6px 10px 12px; }
+.symbols h4 { margin: 8px 2px 4px; font: 500 calc(12px * var(--ui))/1.5 var(--sans); color: var(--ink-3); }
+.symbols section > div { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+.drawing .symbols button { display: flex; flex-direction: column; align-items: center; border-radius: 7px; text-align: center; font-size: calc(11px * var(--ui)); color: var(--ink-2); width: auto; padding: 5px 2px; gap: 4px; white-space: normal; line-height: 1.3; }
+.symbols section svg { display: block; width: 58px; height: 38px; border-radius: 5px; background: var(--figure); }
+[data-touch] .symbols { left: 72px; }
+@media (max-width: 699px) { [data-touch] .symbols { left: 8px; right: 8px; width: auto; } }
+.drawing .symbols button.is-on { background: var(--fill-2); color: var(--ink); }
+@media (hover: hover) { .drawing .symbols button:hover { background: var(--fill); } }
+.symbols .seek { position: sticky; top: -6px; z-index: 1; margin: -6px -10px 0; padding: 10px; background: inherit; border-radius: inherit; }
+.symbols .seek > span { display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 7px; background: var(--fill); color: var(--ink-3); }
+.symbols .seek > span:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+.symbols .seek input { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; box-shadow: none; background: none; font: inherit; font-size: calc(13px * var(--ui)); color: var(--ink); outline: none; }
+.symbols > p { margin: 16px 4px; color: var(--ink-3); }
+.shape-button { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.drawing .shape-button .symbols { position: relative; left: auto; right: auto; top: auto; width: 100%; max-height: 380px; box-shadow: none; border: 1px solid var(--line); }
+.shape-button .symbols section > div { grid-template-columns: repeat(3, 1fr); }

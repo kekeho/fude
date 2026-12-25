@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "edges": [
+    {
+      "id": "8ixxxb8j8xjf",
+      "from": {
+        "file": "chapters/why.qmd",
+        "block": "088x2psgsr7u"
+      },
+      "to": {
+        "file": "chapters/why.qmd",
+        "block": "shbe2ycjy6w9"
+      },
+      "note": "",
+      "seen": "The manuscript records what you decided, but not what you based the decision on. When an editor asks where a number came from, you look it up all over again. When you suspect that an earlier version read better, you can’t remember how it went."
+    },
+    {
+      "id": "h51p9d11zezg",
+      "from": {
+        "file": "chapters/why.qmd",
+        "block": "shbe2ycjy6w9"
+      },
+      "to": {
+        "file": "chapters/why.qmd",
+        "block": "8rb4dyq06yyx"
+      },
+      "note": "",
+      "seen": "When you reread your own work, you tend to ask a sentence the same few questions. fude settles on four of them, and gives each answer a place to live ([@fig-sentence])."
+    },
+    {
+      "id": "hthi0itr9ykp",
+      "from": {
+        "file": "chapters/principles.qmd",
+        "block": "q36py4rjgd2i"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "q6s8mp2a92sy"
+      },
+      "note": "",
+      "seen": "What you write in fude is an ordinary text file. It uses the .qmd format of Quarto, a free publishing system, and opens in any text editor. If you stop using fude, you keep the book and carry on."
+    },
+    {
+      "id": "7nq3hft9vvgf",
+      "from": {
+        "file": "chapters/principles.qmd",
+        "block": "q6s8mp2a92sy"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "esxsg77gk84x"
+      },
+      "note": "",
+      "seen": "To honor that, fude never changes a paragraph you haven’t touched. Some editors rearrange line breaks or rewrite your formatting the moment you save. An editor like that can’t share a manuscript with other tools."
+    },
+    {
+      "id": "x93fb76pckwj",
+      "from": {
+        "file": "chapters/principles.qmd",
+        "block": "esxsg77gk84x"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "wi8pti5ys9c5"
+      },
+      "note": "",
+      "seen": "If a tool edits your manuscript to be helpful, you stop trusting the manuscript. fude changes your text only when you ask it to."
+    },
+    {
+      "id": "6yqebvm5wdub",
+      "from": {
+        "file": "chapters/why.qmd",
+        "block": "8rb4dyq06yyx"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "duv692djv29j"
+      },
+      "note": "",
+      "seen": "Once a reason is stored with its sentence, you no longer have to carry it in your head. That leaves more room for the next sentence."
+    },
+    {
+      "id": "z1ui9mv2rsvp",
+      "from": {
+        "file": "chapters/principles.qmd",
+        "block": "duv692djv29j"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "4xv64dewdunr"
+      },
+      "note": "",
+      "seen": "While a sentence is on its way from your head to the page, you should be able to forget the tool."
+    }
+  ]
+}

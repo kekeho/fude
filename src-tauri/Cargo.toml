@@ -1,0 +1,69 @@
+[package]
+name = "fude"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "fude_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+percent-encoding = "2"
+# 表紙：文字を図形にし、PDF と PNG を作る
+svg2pdf = { version = "0.13", default-features = false, features = ["image", "text"] }
+resvg = "0.45"
+rustybuzz = "0.20"
+ttf-parser = "0.25"
+# Word ファイルの中身を読み書きする
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+# iCloud Drive のファイルを、ほかの端末と順番を守って読み書きする
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSData", "NSDate", "NSError", "NSFileCoordinator", "NSFileManager", "NSFilePresenter", "NSFileVersion", "NSString", "NSURL", "NSURLRequest", "NSURLResponse", "NSURLSession", "NSOperation"] }
+# 送り先のトークンと、AI の API キーをキーチェーンにしまう
+security-framework = "3"
+# 索引の読みを、システムの辞書から引く
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "bitflags", "CFArray", "CFLocale", "CFString", "CFStringTokenizer", "CFURL"] }
+
+# 記録のやりとり（合流と、iCloud Drive での受け渡し）
+[dependencies.git2]
+version = "0.20"
+default-features = false
+features = ["vendored-libgit2"]
+
+# Windows と Linux では、鍵を端末の資格情報の置き場所にしまう
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
+keyring = { version = "3", features = ["windows-native", "sync-secret-service", "crypto-rust", "vendored"] }
+
+[target.'cfg(not(target_vendor = "apple"))'.dependencies]
+ureq = "3"
+
+[target.'cfg(target_os = "android")'.dependencies]
+git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2", "https", "vendored-openssl"] }
+
+# iPhone と iPad には git コマンドがないので、通信も組み込みの git で行う
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIColor", "UIResponder", "UIView", "UIViewController", "UIWindow", "UIDocumentPickerViewController", "objc2-uniform-type-identifiers", "block2"] }
+objc2-core-text = { version = "0.3", default-features = false, features = ["std", "CTFontCollection", "CTFontDescriptor"] }
+objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType", "UTCoreTypes"] }
+# 通信には iOS の仕組みを使う。openssl は、使わないのに組み立てには要る。
+git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2", "https", "vendored-openssl"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+# 開発ビルドの大きさを抑える（既定だと数GBになる）
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

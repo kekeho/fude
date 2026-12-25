@@ -1,0 +1,1146 @@
+import { isWired, wire } from './cover/wiring'
+import { FILTER, ownGloss, RUBY_FILES, RUBY_YML, usesGloss } from './qmd/ruby'
+import type { Node } from '@tiptap/pm/model'
+import { parse as parseYaml } from 'yaml'
+import { appendChapter, canArrange, insertChapter, listedChapters as chapterFiles } from './chapters'
+import { backPageIn, dropRefTitle, INDEX_FILES, INDEX_FILTER, INDEX_YML, PAGE_FILES, pageText, usesExtension, type BackPage } from './qmd/backmatter'
+import { langOf, numbers, plainHead, type Part } from './book'
+import { editionFrom, inFolder, isLanguage, wordsFor, type Edition } from './editions/edition'
+import { digests, markOf, markText } from './editions/marks'
+import { anchorOf, keptAnchor, pair, unitFor, unitsOf, type Pairing } from './editions/pairs'
+import { schema } from './editor/schema'
+import { mathRuns } from './figure/label'
+import { eachBlock, newId } from './editor/ids'
+import { findBlock } from './editor/flatten'
+import type { Backend, ProjectInfo } from './platform/backend'
+import { LOGIC_FILE, readLogic, refuse, writeLogic, type Edge, type Logic, type Ref } from './logic/graph'
+import { divLabel, REF_KINDS } from './qmd/attrs'
+import { parseBib, type BibEntry } from './qmd/bib'
+import { formatEntry, insertEntry, keyFor, mannerOf, readEntries, removeEntry, replaceEntry, type Found, type RawEntry } from './qmd/bibfile'
+import { countDrafts, liftDrafts, lowerDrafts } from './qmd/drafts'
+import { readMacros, texFiles } from './qmd/macros'
+import { readNotes } from './qmd/texWords'
+import { openQmd, type Opened } from './qmd/open'
+import type { Json } from './qmd/parse'
+import { blockQmd, faithful, serialize } from './qmd/serialize'
+import type { Trace } from './history/track'
+import { labelOf, placeAt, plain, reattach } from './sidecar/match'
+import { mergeLogic, mergeSidecar } from './sidecar/merge'
+import { isEmpty, readSidecar, writeSidecar, type Anchor, type DraftKind, type Evidence, type Finding, type Note, type Place, type Proposal, type Sidecar, type Topic } from './sidecar/types'
+import { inBook, setBookLang, t, withBookLang } from './i18n'
+import { addTerm, dropTerm, loadTerms, TERMS_FILE, type Term } from './review/terms'
+
+export interface Chapter {
+  path: string
+  /** 最後に読んだか書いた中身。ほかの道具による変更を見つけるのに使う。 */
+  disk: string
+  sidecarDisk: string | null
+  opened: Opened
+  /** いまの文書。編集のたびに差し替わる。 */
+  doc: Node
+  sidecar: Sidecar
+  dirty: boolean
+}
+
+export interface Label {
+  label: string
+  path: string
+  block: string
+  kind: string
+  title: string
+  /** 章そのものを指すとき、「第3章」。 */
+  chapter?: string
+}
+
+/** 書き換えた設定ファイルの、前と後。 */
+export interface Arranged {
+  path: string
+  before: string
+  after: string
+}
+
+export type SaveResult = 'saved' | 'clean' | 'conflict'
+
+/** 執筆メモをメタデータに移した記録。元に戻すのに使う。 */
+export interface Lifted {
+  backup: string
+  count: number
+  files: { path: string; before: Node; after: Node; notes: string[] }[]
+}
+
+const BOOK_FILE = '_quarto.yml'
+const sidecarPath = (path: string) => `.fude/${path}.json`
+const NONE: never[] = []
+
+/** 開いているフォルダ全体。画面はこれを見て描く。 */
+export class Project {
+  readonly chapters = new Map<string, Chapter>()
+  /** 開いているすべての原稿。元の本の章が先で、載っていない原稿、言語版の順。 */
+  order: string[] = []
+  /** 元の本と、言語版。 */
+  editions: Edition[] = [editionFrom('', 'ja', [], null)]
+  /** 左の列に出している版。アウトライン、進捗、検索などは、この版のものを出す。 */
+  front = ''
+  /** カーソルのある版。参照の候補や「定理」の言葉は、この版に合わせる。並べて書いているときは `front` と違うことがある。 */
+  private writing = ''
+  private edition = (folder: string) => this.editions.find((e) => e.folder === folder) ?? this.editions[0]
+  editionOf = (path: string): Edition => this.editions.find((e) => e.folder && path.startsWith(`${e.folder}/`)) ?? this.editions[0]
+  /** 本の章。`_quarto.yml` に章の並びがなければ、すべての原稿。 */
+  get book() {
+    return this.edition(this.front).book
+  }
+  /** 部ごとの章。最後に、本に載っていない原稿。 */
+  get parts(): Part[] {
+    return this.edition(this.front).parts
+  }
+  /** いまの版の、すべての原稿。 */
+  get shelf() {
+    return this.edition(this.front).shelf
+  }
+  get here() {
+    return this.edition(this.front)
+  }
+  get labels() {
+    return this.edition(this.writing).labels
+  }
+  /** 書いている章と、左の列の章を知らせる。 */
+  attend(path: string, front = path) {
+    this.front = this.editionOf(front).folder
+    this.writing = this.editionOf(path).folder
+    setBookLang(wordsFor(this.editionOf(path).lang))
+  }
+  /** その章の版の言葉で描く。 */
+  speaking = <T>(path: string, f: () => T): T => withBookLang(wordsFor(this.editionOf(path).lang), f)
+  bib: BibEntry[] = []
+  /** 本が定めた数式の命令。 */
+  macros: Record<string, string> = {}
+  /** 命令の、引数の数と説明。 */
+  notation: Record<string, { args: number; note: string }> = {}
+  /** 本が決めた表記のルール（`prh.yml`）。元の本の言語のものなので、言語版では使わない。 */
+  get terms(): Term[] {
+    return this.front || this.writing ? NONE : this.rules
+  }
+  private rules: Term[] = []
+  logic: Logic = { version: 1, edges: [] }
+  private logicDisk: string | null = null
+  private logicDirty = false
+  private listeners = new Set<() => void>()
+  version = 0
+
+  private constructor(
+    readonly backend: Backend,
+    public info: ProjectInfo,
+  ) {}
+
+  static async open(backend: Backend, info: ProjectInfo): Promise<Project> {
+    const p = new Project(backend, info)
+    await p.lineUp()
+    p.attend('')
+    p.logicDisk = await backend.readText(LOGIC_FILE)
+    p.logic = readLogic(p.logicDisk)
+    await Promise.all(p.order.map((path) => p.read(path)))
+    await p.readBib()
+    await p.readTerms()
+    p.reindex()
+    return p
+  }
+
+  /** 目次の並びを、本の設定から組み立てる。言語版も同じ。 */
+  private async lineUp() {
+    const { files, quarto, editions = [] } = this.info
+    const read = (path: string) => this.backend.readText(path).catch(() => null)
+    const old = new Map(this.editions.map((e) => [e.folder, e]))
+    const main = editionFrom('', (await langOf(quarto, read)) ?? 'ja', files, quarto)
+    const others = await Promise.all(
+      editions
+        .filter((e) => isLanguage(e.folder))
+        .map(async ({ folder, files }) => {
+          const own = await read(`${folder}/${BOOK_FILE}`)
+          return editionFrom(folder, (await langOf(own, (path) => read(`${folder}/${path}`))) ?? folder, files, own)
+        }),
+    )
+    this.editions = [main, ...others]
+    for (const e of this.editions) e.labels = old.get(e.folder)?.labels ?? e.labels
+    this.order = this.editions.flatMap((e) => e.shelf)
+  }
+
+  /**
+   * 目次（`_quarto.yml`）を書き換える。`fresh` があれば、先にその原稿をつくる。
+   * 開いている原稿や取り消しの履歴は、そのまま残す。書き換える前の設定を返す。`folder` は、書き換える版。
+   */
+  arrange(edit: (quarto: string) => string, fresh?: { path: string; text: string }, folder = this.front): Promise<string> {
+    return this.enqueue(async () => {
+      const file = inFolder(BOOK_FILE, '', folder)
+      const before = await this.backend.readText(file)
+      if (before === null) throw new Error(t('本のフォルダに _quarto.yml がありません。'))
+      const after = edit(before)
+      if (fresh && !(await this.backend.writeText(fresh.path, fresh.text, null))) throw new Error(t('{path} は、すでにあります。別のファイル名にしてください。', { path: fresh.path }))
+      if (after !== before && !(await this.backend.writeText(file, after, before))) throw new Error(t('_quarto.yml が別のアプリで変更されました。もう一度お試しください。'))
+      await this.relist()
+      return before
+    })
+  }
+  /** 原稿の一覧を作り直し、増えた原稿を読む。 */
+  private async relist() {
+    this.info = (await this.backend.currentProject()) ?? this.info
+    await this.lineUp()
+    await Promise.all(this.order.filter((path) => !this.chapters.has(path)).map((path) => this.read(path)))
+    this.reindex()
+    this.changed()
+  }
+
+  /**
+   * 並びが同じほかの版にも、同じ変更をする。`before` は、変える前のこちらの設定。
+   * 並びが違うもの、書き方が違って動かせないものには触らない。変えたものを返す。
+   * まだない章は、題だけの原稿をつくる。ないまま載せると、その版が組めなくなる。
+   */
+  arrangeTwins(edit: (quarto: string) => string, before: string, folder = this.front): Promise<Arranged[]> {
+    return this.enqueue(async () => {
+      const done: Arranged[] = []
+      const mine = JSON.stringify(chapterFiles(before))
+      for (const twin of this.editions) {
+        if (twin.folder === folder) continue
+        const path = inFolder(BOOK_FILE, '', twin.folder)
+        const text = await this.backend.readText(path).catch(() => null)
+        if (text === null || JSON.stringify(chapterFiles(text)) !== mine) continue
+        try {
+          const after = edit(text)
+          if (after === text) continue
+          for (const x of chapterFiles(after)) {
+            const own = inFolder(x, '', twin.folder)
+            const model = this.chapters.get(inFolder(x, '', folder))
+            if (chapterFiles(text).includes(x) || !model || (await this.backend.readText(own)) !== null) continue
+            await this.backend.writeText(own, this.stub(model.path, twin.folder), null)
+          }
+          if (await this.backend.writeText(path, after, text)) done.push({ path, before: text, after })
+        } catch {
+          // 動かせない書き方。本人が直す。
+        }
+      }
+      if (done.length) await this.relist()
+      return done
+    })
+  }
+  /** `arrangeTwins` を戻す。そのあとで書き換えられていたら、そのままにする。 */
+  async restoreTwins(done: Arranged[]) {
+    for (const x of done) await this.backend.writeText(x.path, x.before, x.after)
+    if (done.length) await this.enqueue(() => this.relist())
+  }
+
+  subscribe = (f: () => void) => {
+    this.listeners.add(f)
+    return () => void this.listeners.delete(f)
+  }
+  changed() {
+    this.version++
+    this.listeners.forEach((f) => f())
+  }
+
+  // ───── 読む ─────
+
+  private async read(path: string) {
+    const [text, meta] = await Promise.all([this.backend.readText(path), this.backend.readText(sidecarPath(path))])
+    this.chapters.set(path, this.build(path, text ?? '', meta, readSidecar(meta)))
+  }
+
+  private build(path: string, disk: string, sidecarDisk: string | null, sidecar: Sidecar): Chapter {
+    const opened = openQmd(schema, disk, (parsed) => void reattach(parsed.doc, sidecar.anchors))
+    return { path, disk, sidecarDisk, opened, doc: opened.doc, sidecar, dirty: false }
+  }
+
+  /** 文献ファイル。1つ目に書き足す。 */
+  private bibFiles: { path: string; text: string }[] = []
+  private async readBib() {
+    const paths = new Set<string>()
+    const add = (x: unknown) => [x].flat().forEach((v) => typeof v === 'string' && paths.add(v))
+    try {
+      add((parseYaml(this.info.quarto ?? '') as { bibliography?: unknown } | null)?.bibliography)
+    } catch {
+      // 書きかけの設定ファイル
+    }
+    const texts = await Promise.all([...paths].map(async (path) => ({ path, text: await this.backend.readText(path).catch(() => null) })))
+    this.bibFiles = texts.map((f) => ({ path: f.path, text: f.text ?? '' }))
+    this.bib = this.bibFiles.flatMap((f) => parseBib(f.text))
+    const macros = await Promise.all(texFiles(this.info.quarto).map((p) => this.backend.readText(p).catch(() => null)))
+    this.macros = Object.assign({}, ...macros.map((t) => (t ? readMacros(t) : {})))
+    this.notation = Object.assign({}, ...macros.map((t) => (t ? readNotes(t) : {})))
+  }
+  /** ほかの道具が文献ファイルを直していたら読み直す。 */
+  refreshBib(): Promise<void> {
+    return this.enqueue(async () => {
+      const was = this.bibFiles
+      const now = await Promise.all(was.map((f) => this.backend.readText(f.path).catch(() => null)))
+      if (now.every((text, i) => text === null || text === was[i].text)) return
+      await this.readBib()
+      this.changed()
+    })
+  }
+
+  /** 原稿のほかに、本をつくるのに要るもの。fude が書き換えることがあるので、原稿と一緒にコミットする。 */
+  isPart = (path: string): boolean => path.startsWith('figures/') || /^sources\/(?:[^/]+\.svg|\.gitignore)$/.test(path) || /^(?:[\w-]+\/)?_filters\/fude-(?:ruby|index)\.(?:lua|yml)$/.test(path) || path === BOOK_FILE || path === TERMS_FILE || this.editions.some((e) => e.folder && (path === `${e.folder}/${BOOK_FILE}` || path.startsWith(`${e.folder}/figures/`) || path.startsWith(`.fude/${e.folder}/`))) || this.bibFiles.some((f) => f.path === path)
+
+  /**
+   * ルビと圏点を使っている本に、書き出し用のフィルターを置き、本の設定に1行足す。足したときだけ true。
+   * 自分でルビのフィルターを組み込んでいる本には、触らない。
+   */
+  readyGloss(): Promise<boolean> {
+    return (async () => {
+      let added = false
+      for (const { folder, shelf } of this.editions) {
+        if (this.glossed.has(folder) || !shelf.some((path) => usesGloss(this.chapter(path).disk))) continue
+        // 書き換えられない設定なら、知らせるのは1回だけにする。
+        this.glossed.add(folder)
+        const quarto = await this.backend.readText(inFolder(BOOK_FILE, '', folder))
+        if (quarto === null || ownGloss(quarto) || isWired(quarto, RUBY_FILES.yml)) continue
+        await this.addFilter(folder, RUBY_FILES, FILTER, RUBY_YML)
+        added = true
+      }
+      return added
+    })()
+  }
+  private glossed = new Set<string>()
+
+  // ───── 文献 ─────
+
+  get references(): (RawEntry & { file: string })[] {
+    return this.bibFiles.flatMap((f) => readEntries(f.text).map((e) => ({ ...e, file: f.path })))
+  }
+  /** ファイルに書いてあるとおりの1項目。 */
+  referenceText(file: string, key: string): string {
+    const text = this.bibFiles.find((f) => f.path === file)?.text ?? ''
+    const e = readEntries(text).find((x) => x.key === key)
+    return e ? text.slice(e.start, e.end) : ''
+  }
+  /** この本の書き方で、キーを決めて1項目にする。 */
+  reference(found: Found & { key?: string }): { key: string; text: string } {
+    const manner = this.bibManner
+    const taken = new Set(this.bib.map((b) => b.key))
+    const key = found.key && !taken.has(found.key) ? found.key : keyFor(found, manner, taken)
+    return { key, text: formatEntry({ ...found, key }, manner) }
+  }
+  get bibManner() {
+    return mannerOf(this.bibFiles[0]?.text ?? '')
+  }
+  private editBib(file: string, edit: (text: string) => string | null): Promise<void> {
+    return this.enqueue(async () => {
+      const before = await this.backend.readText(file)
+      const after = edit(before ?? '')
+      if (after === null) throw new Error(t('文献が {path} に見つかりません。', { path: file }))
+      if (!(await this.backend.writeText(file, after, before))) throw new Error(t('{path} が別のアプリで変更されています', { path: file }))
+      await this.readBib()
+      this.changed()
+    })
+  }
+  /** 文献ファイルに足す。まだなければつくり、本の設定に1行足す。 */
+  async addReference(entry: string): Promise<void> {
+    const first = !this.bibFiles.length
+    const file = this.bibFiles[0]?.path ?? (await this.startBib())
+    await this.editBib(file, (text) => insertEntry(text, entry, mannerOf(text)))
+    // 索引だけがある本では、文献の一覧が索引のあとに続かないように、ページを分ける。
+    if (first && this.backPage('index') && this.canAddBackPage('references')) await this.addBackPage('references').catch(() => {})
+  }
+  async changeReference(file: string, key: string, entry: string) {
+    await this.editBib(file, (text) => replaceEntry(text, key, entry))
+  }
+  async dropReference(file: string, key: string) {
+    await this.editBib(file, (text) => removeEntry(text, key))
+  }
+  private async startBib(): Promise<string> {
+    const file = 'references.bib'
+    await this.arrange((quarto) => {
+      const after = `${quarto.replace(/\n*$/, '')}\n\nbibliography: ${file}\n`
+      if ((parseYaml(after) as { bibliography?: string }).bibliography !== file) throw new Error(t('{path} に文献ファイルを登録できませんでした。bibliography の行を追加してください。', { path: BOOK_FILE }))
+      return after
+    }, undefined, '')
+    // 言語版も、同じ文献を使う。自分で文献を決めている版や、足せない版には触らない。
+    for (const { folder, quarto } of this.editions) if (folder && !/^bibliography:/m.test(quarto ?? '')) await this.arrange((q) => `${q.replace(/\n*$/, '')}\n\nbibliography: ../${file}\n`, undefined, folder).catch(() => {})
+    return file
+  }
+
+  private termsKey = ''
+  /** 表記のルールを読む。変わっていなければ、前のものをそのまま使う。 */
+  async readTerms() {
+    const terms = await loadTerms((path) => this.backend.readText(path))
+    const key = JSON.stringify(terms.map((x) => [x.expected, String(x.pattern), x.note, x.file, x.at]))
+    if (key === this.termsKey) return
+    this.termsKey = key
+    this.rules = terms
+    this.changed()
+  }
+  /** 表記のルールを1つ消す。戻すための関数を返す。 */
+  async dropTerm({ file, at }: Term): Promise<() => Promise<void>> {
+    const put = (text: string, now: string) =>
+      this.enqueue(async () => {
+        if (!(await this.backend.writeText(file!, text, now))) throw new Error(t('{path} が別のアプリで変更されています', { path: file! }))
+        await this.readTerms()
+      })
+    const before = (await this.backend.readText(file!)) ?? ''
+    const after = dropTerm(before, at!)
+    if (after === null) throw new Error(t('{path} の書き方が特殊なため、ここでは削除できません。', { path: file! }))
+    await put(after, before)
+    return () => put(before, after)
+  }
+  /** 表記のルールを1つ足す。textlint も同じファイルを読む。 */
+  addTerm(expected: string, from: string): Promise<void> {
+    return this.enqueue(async () => {
+      const before = await this.backend.readText(TERMS_FILE)
+      const after = addTerm(before, expected, from)
+      if (!after) throw new Error(t('{path} の書き方が特殊なため、ルールを追加できません。', { path: TERMS_FILE }))
+      if (!(await this.backend.writeText(TERMS_FILE, after, before))) throw new Error(t('{path} が別のアプリで変更されています', { path: TERMS_FILE }))
+      await this.readTerms()
+    })
+  }
+
+  /** ほかの道具が原稿やメモのファイルを書き換えたか。保存の途中を見誤らないように、保存の列に並ぶ。 */
+  diskChanged(path: string): Promise<boolean> {
+    return this.enqueue(async () => {
+      const chapter = this.chapters.get(path)
+      if (!chapter) return false
+      const [text, meta] = await Promise.all([this.backend.readText(path), this.backend.readText(sidecarPath(path))])
+      return (text !== null && text !== chapter.disk) || (meta !== null && meta !== chapter.sidecarDisk)
+    })
+  }
+
+  /** つながりのファイルだけが変わっていたら読み直す。 */
+  async refreshLogic() {
+    await this.enqueue(async () => {
+      if (this.logicDirty) return
+      const text = await this.backend.readText(LOGIC_FILE)
+      if (text === null || text === this.logicDisk || this.logicDirty) return
+      this.logic = readLogic(text)
+      this.logicDisk = text
+      this.changed()
+    })
+  }
+
+  /** ディスクの中身を読み直す。メモなどは、いまの段落から付け直す。 */
+  async reload(path: string): Promise<Chapter> {
+    const old = this.chapters.get(path)!
+    this.settlePairs(path)
+    const [text, meta] = await Promise.all([this.backend.readText(path), this.backend.readText(sidecarPath(path))])
+    const replaced = meta !== null && meta !== old.sidecarDisk
+    const sidecar = replaced ? readSidecar(meta) : { ...old.sidecar, anchors: this.anchorsFor(old) }
+    const fresh = this.build(path, text ?? '', replaced ? meta : old.sidecarDisk, sidecar)
+    fresh.dirty = old.dirty && !replaced // まだ書いていないメモがあれば、次の保存で書く
+    this.chapters.set(path, fresh)
+    this.reindex()
+    this.changed()
+    return fresh
+  }
+
+  // ───── 引く ─────
+
+  chapter = (path: string) => this.chapters.get(path)!
+
+  title(path: string): string {
+    const chapter = this.chapters.get(path)
+    let title = ''
+    chapter?.doc.forEach((n) => {
+      if (!title && n.type.name === 'heading') title = readable(n)
+    })
+    if (!title && chapter?.doc.firstChild?.type.name === 'frontmatter') title = /^title:\s*["']?(.*?)["']?\s*$/m.exec(chapter.doc.firstChild.attrs.text)?.[1] ?? ''
+    return title || path
+  }
+
+  /** 章の番号。付録は A, B, C。どの版の章も入る。 */
+  numbers = () => new Map(this.editions.flatMap((e) => (e.numbered ? [...numbers(e.parts, (p) => plainHead(this.chapter(p).doc))] : [])))
+
+  reindex() {
+    const number = this.numbers()
+    for (const e of this.editions) withBookLang(wordsFor(e.lang), () => this.label(e, number))
+  }
+  /** 参照先は、版ごとに持つ。同じラベルが、どの版にもあるため。 */
+  private label({ labels, shelf }: Edition, number: Map<string, string>) {
+    labels.clear()
+    for (const path of shelf) {
+      let first = true
+      this.chapters.get(path)?.doc.descendants((node) => {
+        if (node.isTextblock && !['heading', 'figure', 'codeBlock'].includes(node.type.name)) return false
+        if (!node.attrs.bid) return true
+        const label = labelOf(node.toJSON() as Json)
+        // 章の題は、1つ目の見出し。
+        const head = first && node.type.name === 'heading'
+        if (head) first = false
+        const chapter = head ? number.get(path) : undefined
+        if (label && !labels.has(label))
+          labels.set(label, {
+            label,
+            path,
+            block: node.attrs.bid,
+            kind: inBook(REF_KINDS[/^([a-z]+)-/.exec(label)?.[1] ?? ''] ?? ''),
+            title: labelTitle(node),
+            ...(chapter && { chapter: /^\d/.test(chapter) ? inBook('第{n}章', { n: chapter }) : inBook('付録{n}', { n: chapter }) }),
+          })
+        return node.type.name === 'div'
+      })
+    }
+  }
+
+  block(ref: Ref): Node | null {
+    const chapter = this.chapters.get(ref.file)
+    return chapter ? (findBlock(chapter.doc, ref.block)?.node ?? null) : null
+  }
+
+  /** 見つからない段落でも、最後に分かっていた文章を出す。 */
+  lastText(ref: Ref): string {
+    return this.chapters.get(ref.file)?.sidecar.anchors[ref.block]?.text ?? ''
+  }
+
+  // ───── 変える ─────
+
+  touch(path: string) {
+    this.chapter(path).dirty = true
+    this.changed()
+  }
+
+  addEdge(from: Ref, to: Ref, note = ''): string | null {
+    const reason = refuse(this.logic.edges, from, to)
+    if (reason) return reason
+    this.logic = { ...this.logic, edges: [...this.logic.edges, { id: newId(), from, to, note, ...this.sight(from) }] }
+    this.logicTouched(from.file, to.file)
+    return null
+  }
+  private sight(from: Ref): { seen?: string } {
+    const node = this.block(from)
+    return node ? { seen: plain(node.toJSON() as Json) } : {}
+  }
+  /** 前提の文が、結んだあとで書き換わったもの。句読点や空白だけの違いは数えない。 */
+  get stale(): { edge: Edge; now: string }[] {
+    const bare = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '')
+    return this.logic.edges.flatMap((edge) => {
+      const now = edge.seen === undefined ? undefined : this.sight(edge.from).seen
+      return now !== undefined && bare(now) !== bare(edge.seen!) ? [{ edge, now }] : []
+    })
+  }
+  /** 前提の変わったことを確かめた。いまの文を覚え直す。 */
+  confirmEdge(id: string) {
+    this.logic = { ...this.logic, edges: this.logic.edges.map((e) => (e.id === id ? { ...e, ...this.sight(e.from) } : e)) }
+    this.logicTouched()
+  }
+  setEdge(id: string, note: string) {
+    this.logic = { ...this.logic, edges: this.logic.edges.map((e) => (e.id === id ? { ...e, note } : e)) }
+    this.logicTouched()
+  }
+  removeEdge(id: string) {
+    const edge = this.logic.edges.find((e) => e.id === id)
+    this.logic = { ...this.logic, edges: this.logic.edges.filter((e) => e.id !== id) }
+    if (edge) this.logicTouched(edge.from.file, edge.to.file)
+  }
+  private logicTouched(...files: string[]) {
+    this.logicDirty = true
+    for (const f of files) if (this.chapters.has(f)) this.chapter(f).dirty = true
+    this.changed()
+  }
+  /** 論理関係の指す先を、まとめて付け替える。`whole` があれば、それに戻す。 */
+  relink(change: (e: Edge) => Edge | null, whole?: Logic) {
+    const next = whole ?? { ...this.logic, edges: this.logic.edges.flatMap((e) => change(e) ?? []) }
+    if (JSON.stringify(next) === JSON.stringify(this.logic)) return
+    this.logic = next
+    this.logicTouched(...new Set(next.edges.flatMap((e) => [e.from.file, e.to.file])))
+  }
+  edgesOf(ref: Ref): { premises: Edge[]; consequences: Edge[] } {
+    const at = (r: Ref) => r.file === ref.file && r.block === ref.block
+    return { premises: this.logic.edges.filter((e) => at(e.to)), consequences: this.logic.edges.filter((e) => at(e.from)) }
+  }
+
+  addNote(path: string, place: Place, body = '', kind?: DraftKind): Note {
+    const note: Note = { id: newId(), ...(kind && { kind }), ...place, body, created: new Date().toISOString() }
+    this.chapter(path).sidecar.notes.push(note)
+    this.touch(path)
+    return note
+  }
+  addEvidence(path: string, place: Place, e: Pick<Evidence, 'source' | 'target'>): Evidence {
+    const evidence: Evidence = { id: newId(), ...place, ...e, comment: '', created: new Date().toISOString() }
+    this.chapter(path).sidecar.evidence.push(evidence)
+    this.touch(path)
+    return evidence
+  }
+  /** 根拠にしているのに、`sources/` に見つからない資料と、それを使っている根拠。 */
+  missingSources(there: string[]): { source: string; used: { path: string; evidence: Evidence }[] }[] {
+    // 日本語のファイル名は、同じ名前でも文字の組み立て方が違うことがある。
+    const have = new Set(there.map((f) => f.normalize('NFC')))
+    const all = this.order.flatMap((path) => this.chapter(path).sidecar.evidence.map((evidence) => ({ path, evidence })))
+    return [...Map.groupBy(all.filter((x) => !have.has(x.evidence.source.normalize('NFC'))), (x) => x.evidence.source)].map(([source, used]) => ({ source, used }))
+  }
+  /** 資料の名前や置き場所が変わったとき、根拠のつなぎ先をまとめて替える。 */
+  moveSource(from: string, to: string): () => void {
+    const moved = this.order.flatMap((path) => this.chapter(path).sidecar.evidence.filter((e) => e.source === from).map((e) => ({ path, id: e.id })))
+    const set = (source: string) => {
+      for (const { path, id } of moved) {
+        const e = this.chapter(path).sidecar.evidence.find((x) => x.id === id)
+        if (e) e.source = source
+        this.touch(path)
+      }
+    }
+    set(to)
+    return () => set(from)
+  }
+  setFindings(path: string, findings: Finding[]) {
+    this.chapter(path).sidecar.findings = findings
+    this.touch(path)
+  }
+  remove(path: string, id: string) {
+    const s = this.chapter(path).sidecar
+    s.notes = s.notes.filter((x) => x.id !== id)
+    s.evidence = s.evidence.filter((x) => x.id !== id)
+    s.findings = s.findings.filter((x) => x.id !== id)
+    this.touch(path)
+  }
+
+  /** ほかの端末で同時に書かれたメモなどを、こちらの分に足す。 */
+  absorb(file: string, text: string): boolean {
+    try {
+      if (file === LOGIC_FILE) {
+        this.logic = mergeLogic(this.logic, readLogic(text))
+        this.logicTouched()
+        return true
+      }
+      const c = this.chapters.get(file.slice('.fude/'.length, -'.json'.length))
+      if (!c) return false
+      c.sidecar = mergeSidecar(c.sidecar, readSidecar(text))
+      this.touch(c.path)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** 使わなかった版を `.fude/backup/` に残し、そのフォルダを返す。 */
+  async stash(path: string, text: string, now = new Date()): Promise<string> {
+    const folder = `.fude/backup/${now.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}`
+    if (!(await this.backend.writeText(`${folder}/${path}`, text, null))) throw new Error(t('バックアップを作成できません'))
+    return folder
+  }
+
+  // ───── 対訳 ─────
+
+  /** 同じ章の、別の版。まだなければ null。元の本からは言語版へ、言語版からは元の本へ。 */
+  counterpart(path: string, folder: string): string | null {
+    const to = inFolder(path, this.editionOf(path).folder, folder)
+    return to !== path && this.chapters.has(to) ? to : null
+  }
+  /** 訳の側の章。原文とどちらを渡しても同じ。対応は、いつも元の本と言語版のあいだで持つ。 */
+  private sides(a: string, b: string): { source: string; target: string } {
+    return this.editionOf(a).folder ? { source: b, target: a } : { source: a, target: b }
+  }
+  private pairings = new Map<string, { source: Node; target: Node; records: unknown; skipped: unknown; pairing: Pairing }>()
+  /** 2つの版の、段落の対応。どちらの順で渡してもよい。 */
+  pairing(a: string, b: string): Pairing & { source: string; target: string } {
+    const { source, target } = this.sides(a, b)
+    const [s, u] = [this.chapter(source), this.chapter(target)]
+    const kept = this.pairings.get(target)
+    const { pairs: records, skipped } = u.sidecar
+    if (kept && kept.source === s.doc && kept.target === u.doc && kept.records === records && kept.skipped === skipped) return { ...kept.pairing, source, target }
+    const pairing = pair(s.doc, u.doc, u.sidecar, (x) => digests(blockQmd(x.node, s.opened.source)))
+    this.pairings.set(target, { source: s.doc, target: u.doc, records, skipped, pairing })
+    return { ...pairing, source, target }
+  }
+  /** この章と対になる、もうある章。 */
+  peers(path: string): string[] {
+    const own = this.editionOf(path).folder
+    const folders = own ? [''] : this.editions.slice(1).map((e) => e.folder)
+    return folders.flatMap((f) => this.counterpart(path, f) ?? [])
+  }
+  /**
+   * 並びから組にした対応を、記録に残す。書き換える前に呼び、あとで原文が変わったことに気付けるようにする。
+   * 訳しかけの所は残さない。
+   */
+  settlePairs(path: string) {
+    for (const peer of this.peers(path)) {
+      const p = this.pairing(path, peer)
+      const fresh = [...p.guessed].filter((bid) => !p.copied.has(bid) && !p.stale.has(bid))
+      if (fresh.length) this.record(p.target, Object.fromEntries(fresh.map((bid) => [bid, this.anchors(p, p.back.get(bid)!)])))
+    }
+  }
+  private anchors = (p: Pairing, bids: string[]) => bids.flatMap((b) => p.sources.filter((u) => u.bid === b).map(anchorOf))
+  private record(target: string, records: Record<string, Anchor[]>) {
+    const { sidecar } = this.chapter(target)
+    sidecar.pairs = { ...sidecar.pairs, ...records }
+    this.chapter(target).dirty = true
+  }
+  /** 訳の段落 `bid` が、いまの原文どおりになっていると記す。`sources` を渡せば、対応も替える。 */
+  confirmPair(target: string, bid: string, sources?: string[]) {
+    const p = this.pairing(this.peers(target)[0], target)
+    this.record(target, { [bid]: this.anchors(p, sources ?? p.back.get(bid) ?? []) })
+    this.changed()
+  }
+  /**
+   * `path` に入れた段落と、相手の章の段落を組にする。`anchor` は訳したときの相手の文、`unit` は相手の段落のID。
+   * 元の本に入れたとき（言語版から訳し戻したとき）は、言語版の側の記録に、入れた段落を足す。
+   */
+  link(path: string, from: string, made: { bid: string; anchor?: Anchor; unit?: string }[]) {
+    const p = this.pairing(path, from)
+    const theirs = path === p.target ? p.sources : p.targets
+    const records: Record<string, Anchor[]> = {}
+    for (const { bid, anchor, unit } of made) {
+      const u = anchor ? unitFor(anchor, theirs) : theirs.find((x) => x.bid === unit)
+      if (!u) continue
+      if (path === p.target) records[bid] = [anchor ?? anchorOf(u)]
+      else records[u.bid] = [...(records[u.bid] ?? []), ...this.anchors(p, [bid])]
+    }
+    this.record(p.target, records)
+    this.changed()
+  }
+  /** 設計表に書く。空にしたものは、記録ごと消す。 */
+  setTopics(path: string, change: Record<string, Topic | undefined>) {
+    const { sidecar } = this.chapter(path)
+    const topics = { ...sidecar.topics, ...change }
+    sidecar.topics = Object.fromEntries(Object.entries(topics).flatMap(([bid, x]) => (x && Object.keys(x).some((k) => k !== 'by' && k !== 'seen') ? [[bid, x]] : [])))
+    this.touch(path)
+  }
+  /** 訳さないと決めた段落を、すべて未訳に戻す。 */
+  unskip(target: string) {
+    this.chapter(target).sidecar.skipped = []
+    this.touch(target)
+  }
+  /** 原文の段落を、訳さないことにする。 */
+  skip(target: string, bid: string) {
+    const p = this.pairing(this.peers(target)[0], target)
+    const { sidecar } = this.chapter(target)
+    const [a] = this.anchors(p, [bid])
+    if (!a) return
+    sidecar.skipped = [...(sidecar.skipped ?? []).filter((x) => x.type !== a.type || x.text !== a.text), a]
+    this.touch(target)
+  }
+  propose(path: string, list: Proposal[]) {
+    const { sidecar } = this.chapter(path)
+    const same = (a: Proposal, b: Proposal) => a.from === b.from && (a.block ? a.block === b.block : !b.block && a.source.type === b.source.type && a.source.text === b.source.text)
+    sidecar.proposals = [...(sidecar.proposals ?? []).filter((x) => !list.some((y) => same(x, y))), ...list]
+    this.touch(path)
+  }
+  dropProposals(path: string, ids: readonly string[]) {
+    const { sidecar } = this.chapter(path)
+    sidecar.proposals = (sidecar.proposals ?? []).filter((x) => !ids.includes(x.id))
+    this.touch(path)
+  }
+  /** 訳の原稿に、翻訳の道具の目印（`<!-- src:… -->`）が入っているか。 */
+  isMarked = (target: string) => this.chapter(target).doc.children.some((n) => n.type.name === 'rawBlock' && markOf(n.attrs.text))
+  /** 原文の段落の、いまの目印。 */
+  markFor(source: string, bid: string): string | null {
+    const node = this.block({ file: source, block: bid })
+    return node && markText(digests(blockQmd(node, this.chapter(source).opened.source)).at(-1) ?? '')
+  }
+  /** 段落の原文。 */
+  qmdOf(path: string, bid: string): string {
+    const node = this.block({ file: path, block: bid })
+    return node ? blockQmd(node, this.chapter(path).opened.source) : ''
+  }
+  /** まだない章の、題だけの原稿。 */
+  private stub(model: string, folder: string): string {
+    const { doc } = this.chapter(model)
+    const own = this.editionOf(model)
+    const lang = this.editions.find((e) => e.folder === folder)?.lang ?? (folder || own.lang)
+    const kind = backPageIn(doc)
+    if (kind) return pageText(kind, lang)
+    const head = doc.children.find((n) => n.type.name === 'heading')
+    return `${head ? blockQmd(head, this.chapter(model).opened.source) : `# ${this.title(model)}`}\n`
+  }
+  // ───── 巻末のページ ─────
+
+  /** いまの版にある、参考文献の一覧か索引のページ。 */
+  backPage(kind: BackPage): string | null {
+    return this.shelf.find((path) => backPageIn(this.chapter(path).doc) === kind) ?? null
+  }
+  /** ページを足せる本か。専用の拡張で組む本では、その拡張に任せる。 */
+  canAddBackPage(kind: BackPage): boolean {
+    const { quarto } = this.here
+    return canArrange(quarto) && !usesExtension(quarto) && !this.backPage(kind)
+  }
+  /** 本の終わりにページを足す。索引は、いつもいちばん後ろ。並びが同じほかの版にも足す。 */
+  async addBackPage(kind: BackPage): Promise<string> {
+    const { folder, lang } = this.here
+    const path = inFolder(PAGE_FILES[kind], '', folder)
+    if (kind === 'index') for (const e of this.editions) if (e.folder === folder || JSON.stringify(chapterFiles(e.quarto ?? '')) === JSON.stringify(chapterFiles(this.here.quarto ?? ''))) await this.addFilter(e.folder, INDEX_FILES, INDEX_FILTER, INDEX_YML)
+    const edit = (quarto: string) => {
+      if (kind === 'index') return appendChapter(quarto, PAGE_FILES.index)
+      return dropRefTitle(chapterFiles(quarto).includes(PAGE_FILES.index) ? insertChapter(quarto, PAGE_FILES.references, PAGE_FILES.index, 'before') : appendChapter(quarto, PAGE_FILES.references))
+    }
+    await this.arrangeTwins(edit, await this.arrange(edit, { path, text: pageText(kind, lang) }, folder), folder)
+    return path
+  }
+  private async addFilter(folder: string, files: { lua: string; yml: string }, lua: string, yml: string) {
+    await this.enqueue(async () => {
+      for (const [path, text] of [[files.lua, lua], [files.yml, yml]] as const) {
+        const own = inFolder(path, '', folder)
+        const now = await this.backend.readText(own)
+        // 前の版の fude が置いたものは、新しくする。本人が書き換えたものには触らない。
+        if (now === null || (now !== text && now.includes('fude が作ったファイル'))) await this.backend.writeText(own, text, now)
+      }
+      const file = inFolder(BOOK_FILE, '', folder)
+      const quarto = await this.backend.readText(file)
+      if (quarto === null) return
+      const after = wire(quarto, files.yml)
+      if (after !== quarto && !(await this.backend.writeText(file, after, quarto))) throw new Error(t('_quarto.yml が別のアプリで変更されました。もう一度お試しください。'))
+      await this.relist()
+    })
+  }
+
+  /** `after` の後ろに章を足す。並びが同じほかの版にも、題だけの原稿をつくって載せる。 */
+  async addChapter(path: string, after: string, text: string) {
+    const { folder } = this.editionOf(after)
+    const edit = (quarto: string) => insertChapter(quarto, inFolder(path, folder, ''), inFolder(after, folder, ''), 'after')
+    await this.arrangeTwins(edit, await this.arrange(edit, { path, text }, folder), folder)
+  }
+  /** 言語版をつくる。設定ファイルは最後に書く。途中で止まっても、半端な版が開かれない。 */
+  found(folder: string, files: Record<string, string>, quarto: string): Promise<void> {
+    return this.enqueue(async () => {
+      if ((await this.backend.readText(`${folder}/${BOOK_FILE}`)) !== null) throw new Error(t('この言語版は、すでにあります。'))
+      const [main] = this.editions
+      const chapters = main.book.map((path) => [`${folder}/${path}`, this.stub(path, folder)] as const)
+      for (const [path, text] of [...Object.entries(files), ...chapters]) if ((await this.backend.readText(path)) === null) await this.backend.writeText(path, text, null)
+      if (!(await this.backend.writeText(`${folder}/${BOOK_FILE}`, quarto, null))) throw new Error(t('この言語版は、すでにあります。'))
+      await this.relist()
+    })
+  }
+  /** 章の、別の版の原稿をつくる。並びの同じ位置に載せる。 */
+  addCounterpart(path: string, folder: string): Promise<string> {
+    return this.enqueue(async () => {
+      const own = this.editionOf(path)
+      const to = inFolder(path, own.folder, folder)
+      if ((await this.backend.readText(to)) === null) await this.backend.writeText(to, this.stub(path, folder), null)
+      const file = inFolder(BOOK_FILE, '', folder)
+      const quarto = await this.backend.readText(file)
+      const name = (x: string) => inFolder(x, own.folder, '')
+      if (quarto !== null && own.book.includes(path) && !chapterFiles(quarto).includes(name(path))) {
+        // すぐ前の章から順に、もう載っているものを探して、その後ろに入れる。
+        const before = own.book.slice(0, own.book.indexOf(path)).map(name).findLast((x) => chapterFiles(quarto).includes(x))
+        const first = chapterFiles(quarto)[0]
+        try {
+          if (before || first) await this.backend.writeText(file, before ? insertChapter(quarto, name(path), before, 'after') : insertChapter(quarto, name(path), first, 'before'), quarto)
+        } catch {
+          // 書き足せない書き方。目次には、本人が載せる。
+        }
+      }
+      await this.relist()
+      return to
+    })
+  }
+  /** 消えた段落の対応は書かない。取り消しで戻るかもしれないので、開いているあいだは持っておく。 */
+  private tidy({ path, doc, sidecar }: Chapter): Sidecar {
+    const { pairs, skipped, proposals, topics } = sidecar
+    if (!pairs && !skipped && !proposals && !topics) return sidecar
+    const now = new Set(doc.children.map((n) => n.attrs.bid as string))
+    const units = (from: string | undefined) => new Map(from && this.chapters.has(from) ? unitsOf(this.chapter(from).doc).map((u) => [u.bid, u] as const) : [])
+    const own = units(this.editionOf(path).folder ? this.peers(path)[0] : undefined)
+    return {
+      ...sidecar,
+      ...(pairs && { pairs: Object.fromEntries(Object.entries(pairs).flatMap(([bid, list]) => (now.has(bid) ? [[bid, list.map((a) => keptAnchor(a, own))]] : []))) }),
+      ...(skipped && { skipped: skipped.map((a) => keptAnchor(a, own)) }),
+      ...(topics && { topics: Object.fromEntries(Object.entries(topics).filter(([bid]) => now.has(bid))) }),
+      ...(proposals && { proposals: proposals.map((p) => ({ ...p, source: keptAnchor(p.source, units(p.from)) })) }),
+    }
+  }
+
+  // ───── 過去の版から戻す ─────
+
+  /** 段落の、いまの原文と手がかり。過去の版の中で同じ段落を探すのに使う。 */
+  trace(ref: Ref): Trace | null {
+    const chapter = this.chapters.get(ref.file)
+    if (!chapter) return null
+    const all: Json[] = []
+    eachBlock(chapter.doc.toJSON() as Json, (json) => all.push(json))
+    const at = all.findIndex((json) => json.attrs!.bid === ref.block)
+    const node = this.block(ref)
+    if (!node || at < 0) return null
+    return { src: blockQmd(node, chapter.opened.source), type: node.type.name, text: plain(all[at]), label: labelOf(all[at]), at: placeAt(at, all.length) }
+  }
+
+  /** 原文が `src` と同じ段落。 */
+  blockWith(path: string, src: string, type: string): string | null {
+    const { doc, opened } = this.chapter(path)
+    let hit: string | null = null
+    doc.descendants((n) => {
+      if (!hit && n.type.name === type && n.attrs.bid && blockQmd(n, opened.source) === src) hit = n.attrs.bid
+      return !hit && n.type.name === 'div'
+    })
+    return hit
+  }
+
+  /**
+   * 過去の原文を読み、いまの段落のIDを付け直す。メモや根拠は、そのまま付いてくる。
+   * 原文も覚えておくので、手を入れなければ、過去の版と1文字も違わずに書き出せる。
+   */
+  revive(path: string, qmd: string, now: Node[]): Node[] {
+    const { source } = this.chapter(path).opened
+    const anchors: Record<string, Anchor> = {}
+    const old: Json[] = []
+    now.forEach((n) => eachBlock(n.toJSON() as Json, (json) => old.push(json)))
+    old.forEach((json, i) => (anchors[json.attrs!.bid as string] = { type: json.type, text: plain(json), label: labelOf(json), at: placeAt(i, old.length) }))
+    const { doc, source: past } = openQmd(schema, qmd, (parsed) => {
+      reattach(parsed.doc, anchors)
+      // 1つの段落を戻すときは、文が大きく違っていても同じ段落とみなす。
+      const [only] = parsed.doc.content ?? []
+      if (now.length === 1 && parsed.doc.content?.length === 1) {
+        eachBlock(parsed.doc, (json) => json !== only && json.attrs!.bid === now[0].attrs.bid && (json.attrs!.bid = null))
+        only.attrs!.bid = now[0].attrs.bid
+      }
+    })
+    for (const [id, known] of past.blocks) source.revived.set(id, [...(source.revived.get(id) ?? []), known])
+    for (const [key, lines] of past.gaps) if (!source.gaps.has(key)) source.gaps.set(key, lines)
+    return Array.from({ length: doc.childCount }, (_, i) => doc.child(i))
+  }
+
+  // ───── 書く ─────
+
+  /** 何かが結ばれている段落の手がかり。文書にない段落は、前の手がかりを残す。 */
+  private anchorsFor(chapter: Chapter): Record<string, Anchor> {
+    const { notes, evidence, findings, anchors, pairs = {}, proposals = [], topics = {} } = chapter.sidecar
+    const used = new Set([...notes, ...evidence, ...findings].map((x) => x.block))
+    // 訳の段落は、消えたら手がかりも要らない。
+    const now = new Set(chapter.doc.children.map((n) => n.attrs.bid as string))
+    for (const id of [...Object.keys(pairs), ...Object.keys(topics), ...proposals.flatMap((p) => p.block ?? [])]) if (now.has(id)) used.add(id)
+    for (const e of this.logic.edges) for (const r of [e.from, e.to]) if (r.file === chapter.path) used.add(r.block)
+    const out: Record<string, Anchor> = {}
+    if (used.size) {
+      const blocks: Json[] = []
+      eachBlock(chapter.doc.toJSON() as Json, (json) => blocks.push(json))
+      blocks.forEach((json, i) => {
+        const id = json.attrs!.bid as string
+        if (used.has(id)) out[id] = { type: json.type, text: plain(json), label: labelOf(json), at: placeAt(i, blocks.length) }
+      })
+    }
+    for (const id of used) if (!out[id] && anchors[id]) out[id] = anchors[id]
+    return out
+  }
+
+  /** 保存の直前に、編集画面が持つメモなどの場所をメタデータへ写す。 */
+  beforeSave: (path: string) => void = () => {}
+  private queue: Promise<unknown> = Promise.resolve()
+
+  /** 原稿、メタデータの順に書く。`force` は、ほかの道具の変更を承知で上書きする。 */
+  save(path: string, force = false): Promise<SaveResult> {
+    return this.enqueue(() => this.write(path, force))
+  }
+
+  /** 本の章に書かれている執筆メモの数。本に載っていない原稿（書き方の見本など）は数えず、移しもしない。 */
+  get draftCount() {
+    return this.book.reduce((n, path) => n + countDrafts(this.chapter(path).doc), 0)
+  }
+
+  /**
+   * 原稿の執筆メモ（plan、memo、todo）をメタデータへ移す。
+   * 元の原稿の控えを残し、メモを書いてから原稿を書く。途中で止まっても、メモはどちらかにある。
+   */
+  liftDrafts(now = new Date()): Promise<Lifted> {
+    return this.enqueue(async () => {
+      if (this.dirty) throw new Error(t('未保存の変更があります'))
+      const plans = this.book.flatMap((path) => {
+        const chapter = this.chapter(path)
+        const { doc, drafts } = liftDrafts(chapter.doc, chapter.opened.source)
+        return drafts.length ? [{ chapter, doc, drafts }] : []
+      })
+      const lifted: Lifted = { backup: await this.backUp(plans.map((p) => p.chapter), now), count: 0, files: [] }
+      const undo: (() => Promise<unknown>)[] = []
+      try {
+        for (const { chapter: c, doc, drafts } of plans) {
+          const before = { doc: c.doc, notes: c.sidecar.notes }
+          const notes = drafts.map((d): Note => ({ id: newId(), kind: d.kind, block: d.block, quote: null, body: d.body, created: now.toISOString() }))
+          undo.push(() => {
+            c.doc = before.doc
+            c.sidecar.notes = before.notes
+            c.dirty = true
+            return this.write(c.path, false)
+          })
+          c.doc = doc
+          c.sidecar.notes = [...before.notes, ...notes]
+          c.dirty = true
+          if ((await this.write(c.path, false, true)) !== 'saved') throw new Error(t('{path} が別のアプリで変更されています', { path: c.path }))
+          lifted.count += notes.length
+          lifted.files.push({ path: c.path, before: before.doc, after: doc, notes: notes.map((n) => n.id) })
+        }
+      } catch (e) {
+        // 一部の章だけ移った状態にしない。
+        for (const back of undo.reverse()) await back().catch(() => {})
+        throw e
+      }
+      return lifted
+    })
+  }
+
+  /** 変える前の原稿を `.fude/backup/` に残し、その場所を返す。ほかの道具が書き換えていたら、何もせずに止まる。 */
+  private async backUp(chapters: Chapter[], now: Date): Promise<string> {
+    for (const c of chapters) if ((await this.backend.readText(c.path)) !== c.disk) throw new Error(t('{path} が別のアプリで変更されています', { path: c.path }))
+    const stamp = `.fude/backup/${now.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}`
+    let backup = stamp
+    for (let i = 2; (await Promise.all(chapters.map((c) => this.backend.readText(`${backup}/${c.path}`)))).some((t) => t !== null); i++) backup = `${stamp}-${i}`
+    for (const c of chapters) if (!(await this.backend.writeText(`${backup}/${c.path}`, c.disk, null))) throw new Error(t('バックアップを作成できません'))
+    // 控えは手元だけのもの。本の履歴に、同じ原稿を二重に入れない。
+    await this.backend.writeText('.fude/.gitignore', 'backup/\nhistory/\n', null)
+    return backup
+  }
+
+  /** メモにした執筆メモのうち、原稿に戻せるものの数。 */
+  get noteCount() {
+    return this.order.reduce((n, path) => n + this.chapter(path).sidecar.notes.filter((x) => x.kind && !x.done).length, 0)
+  }
+
+  /** 執筆メモを `::: memo` などの形で原稿へ戻す。いつでもできる。原稿を書いてからメモを消す。 */
+  lowerDrafts(now = new Date()): Promise<number> {
+    return this.enqueue(async () => {
+      if (this.dirty) throw new Error(t('未保存の変更があります'))
+      const plans = this.order.flatMap((path) => {
+        const chapter = this.chapter(path)
+        const { doc, lowered } = lowerDrafts(chapter.doc, chapter.opened.source, chapter.sidecar.notes)
+        return lowered.length ? [{ chapter, doc, lowered }] : []
+      })
+      await this.backUp(plans.map((p) => p.chapter), now)
+      let count = 0
+      for (const { chapter: c, doc, lowered } of plans) {
+        c.doc = doc
+        c.sidecar.notes = c.sidecar.notes.filter((n) => !lowered.includes(n.id))
+        c.dirty = true
+        if ((await this.write(c.path, false)) !== 'saved') throw new Error(t('{path} が別のアプリで変更されています', { path: c.path }))
+        count += lowered.length
+      }
+      return count
+    })
+  }
+
+  /** 移したばかりの執筆メモを原稿に戻す。そのあとで書き換えた章は、そのままにして名前を返す。 */
+  async restoreDrafts(lifted: Lifted): Promise<string[]> {
+    const left: string[] = []
+    for (const { path, before, after, notes } of lifted.files) {
+      const c = this.chapter(path)
+      if (!c.doc.eq(after)) {
+        left.push(path)
+        continue
+      }
+      c.doc = before
+      c.sidecar.notes = c.sidecar.notes.filter((n) => !notes.includes(n.id))
+      this.touch(path)
+    }
+    await this.saveAll()
+    return left
+  }
+
+  /** 保存が重なると、自分の書き込みをほかの道具の変更と見誤る。1つずつ行う。 */
+  private enqueue<T>(job: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(job)
+    this.queue = run.catch(() => {})
+    return run
+  }
+
+  private async write(path: string, force: boolean, metaFirst = false): Promise<SaveResult> {
+    const c = this.chapter(path)
+    if (!c.dirty && !this.logicDirty) return 'clean'
+    // 書いている間の編集は、次の保存に回す。
+    const touched = { chapter: c.dirty, logic: this.logicDirty }
+    c.dirty = false
+    this.logicDirty = false
+    const put = async (file: string, text: string, disk: string | null) => {
+      if (text !== disk && !(await this.backend.writeText(file, text, disk))) throw new Error(t('{path} が別のアプリで変更されています', { path: file }))
+      return text
+    }
+    try {
+      this.beforeSave(path)
+      const text = serialize(c.doc, c.opened.source)
+      c.sidecar.anchors = this.anchorsFor(c)
+      const meta = c.sidecarDisk !== null || !isEmpty(c.sidecar) ? writeSidecar(this.tidy(c)) : null
+      const logic = writeLogic(this.logic)
+      if (force) {
+        c.disk = (await this.backend.readText(path)) ?? c.disk
+        c.sidecarDisk = await this.backend.readText(sidecarPath(path))
+        this.logicDisk = await this.backend.readText(LOGIC_FILE)
+      }
+      if (metaFirst && meta !== null) c.sidecarDisk = await put(sidecarPath(path), meta, c.sidecarDisk)
+      if (text !== c.disk) {
+        if (!(await this.backend.writeText(path, text, c.disk))) {
+          c.dirty = touched.chapter
+          this.logicDirty ||= touched.logic
+          return 'conflict'
+        }
+        c.disk = text
+        // 訳の側のメタデータには、いまの原文も手がかりとして残す。
+        for (const peer of this.peers(path)) if (this.editionOf(peer).folder && this.chapter(peer).sidecar.pairs) this.chapter(peer).dirty = true
+      }
+      if (meta !== null) c.sidecarDisk = await put(sidecarPath(path), meta, c.sidecarDisk)
+      if (touched.logic) this.logicDisk = await put(LOGIC_FILE, logic, this.logicDisk)
+    } catch (e) {
+      c.dirty = true
+      this.logicDirty ||= touched.logic
+      throw e
+    } finally {
+      this.reindex()
+      this.changed()
+    }
+    return 'saved'
+  }
+
+  /** 変わったものを全部書く。ぶつかった原稿のパスを返す。 */
+  async saveAll(): Promise<string[]> {
+    const conflicts: string[] = []
+    for (const [path, c] of this.chapters) {
+      // 節を移したときは、受け取った章を先に書く。途中で止まっても、文がどちらかには残る。
+      const into = this.after.get(path)
+      if (into && this.chapters.get(into)?.dirty && (await this.save(into)) === 'conflict') {
+        conflicts.push(into)
+        continue
+      }
+      this.after.delete(path)
+      if (c.dirty && (await this.save(path)) === 'conflict') conflicts.push(path)
+    }
+    // 原文を書くと、訳のメタデータにも書き足すことが出る。
+    for (const [path, c] of this.chapters) if (c.dirty && !this.after.has(path) && !conflicts.includes(path) && (await this.save(path)) === 'conflict') conflicts.push(path)
+    if (this.logicDirty && this.order[0]) await this.save(this.order[0])
+    return conflicts
+  }
+
+  /** 文を渡した章と、受け取った章。渡した章は、相手を書いたあとに書く。 */
+  private after = new Map<string, string>()
+  gave(from: string, to: string) {
+    this.after.delete(to)
+    this.after.set(from, to)
+  }
+
+  /** 本の中身にあたるファイル。原稿と、それに結んだメモなど。 */
+  get kept(): string[] {
+    const metas = this.order.filter((p) => this.chapter(p).sidecarDisk !== null).map(sidecarPath)
+    return [...this.order, ...metas, ...(this.logicDisk === null ? [] : [LOGIC_FILE])]
+  }
+
+  get dirty() {
+    return this.logicDirty || [...this.chapters.values()].some((c) => c.dirty)
+  }
+
+  /** 書き出しが編集中の文書と同じ意味になるか。 */
+  faithful(path: string) {
+    const c = this.chapter(path)
+    return c.opened.lossless && faithful(c.doc, serialize(c.doc, c.opened.source))
+  }
+}
+
+/** 題の文字。中の数式は、読める文字にする。 */
+const readable = (node: Node) => node.textBetween(0, node.content.size, '', (n) => (n.type.name === 'mathInline' ? plainMath(n.attrs.tex) : ''))
+const plainMath = (tex: string) => mathRuns(tex).map((r) => r.text).join('')
+
+function labelTitle(node: Node): string {
+  if (node.type.name === 'heading' || node.type.name === 'figure') return readable(node)
+  if (node.type.name === 'div' && node.firstChild?.type.name === 'heading') return readable(node.firstChild)
+  if (node.type.name === 'rawBlock') return (/^:\s+(.*?)\s*\{#tbl-[^{}]*\}\s*$/m.exec(node.attrs.text)?.[1] ?? '').replace(/\$([^$]+)\$/g, (_, tex: string) => plainMath(tex))
+  if (node.type.name === 'pseudocode') return /\\caption\{([^}]*)\}/.exec(node.attrs.text)?.[1] ?? ''
+  if (node.type.name === 'codeBlock') return /^#\|\s*lst-cap:\s*["']?(.*?)["']?\s*$/m.exec(node.textContent)?.[1] ?? ''
+  return ''
+}
+
+/** 言い回しをさかのぼる単位。囲みの中でも、段落ごとにする。 */
+export function wordingAt(doc: Node, pos: number): Node | null {
+  const $pos = doc.resolve(Math.max(0, Math.min(pos, doc.content.size)))
+  for (let d = 1; d <= $pos.depth; d++) if ($pos.node(d).type.name !== 'div') return $pos.node(d).attrs.bid ? $pos.node(d) : null
+  const next = $pos.nodeAfter
+  return next?.attrs.bid && next.type.name !== 'div' ? next : null
+}
+
+/** 論理の点になる単位。定理や証明などの囲みは全体で1つ、それ以外は段落ごと。 */
+export function unitAt(doc: Node, pos: number): { node: Node; pos: number } | null {
+  const $pos = doc.resolve(Math.max(0, Math.min(pos, doc.content.size)))
+  let fallback: { node: Node; pos: number } | null = null
+  for (let d = 1; d <= $pos.depth; d++) {
+    const node = $pos.node(d)
+    if (!node.attrs.bid) continue
+    fallback = { node, pos: $pos.before(d) }
+    if (node.type.name !== 'div' || divLabel(node.attrs.attrs).kind !== 'other') return fallback
+  }
+  if ($pos.nodeAfter?.attrs.bid) return { node: $pos.nodeAfter, pos: $pos.pos }
+  return fallback
+}
+

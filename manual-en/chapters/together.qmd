@@ -1,0 +1,39 @@
+# For the Long Run {#sec-together}
+
+A book takes long enough that you may change computers along the way, or want to work on it while traveling. This chapter is about using several devices and keeping versions.
+
+## Several devices with iCloud Drive {#sec-icloud}
+
+Keep the book’s folder in iCloud Drive and you can open the same book on your Mac, iPad, and iPhone ([@fig-sync]). Notes, evidence, and history travel with the text.
+
+![Put the book’s folder in iCloud Drive and open it from any device](../figures/sync.svg){#fig-sync}
+
+If you edit the same chapter on two devices at once, fude shows both versions and lets you choose. The one you don’t choose is kept in the book’s folder.
+
+On an iPhone, a book opens for reading. The idea is that you read on the train, press and hold a sentence that bothers you, and leave a note. To edit, tap the pencil in the lower right.
+
+## Keep versions {#sec-git}
+
+In the History panel (⌘4), look over the paragraphs you changed, write a short message, and commit. That version of the book is now on record. Commit whenever you reach a good stopping point, and you’ll have landmarks to return to.
+
+The history is kept in Git, which is widely used in software development. If you use a service such as GitHub, add a remote and click Sync to back up the manuscript or combine changes with a co-author.
+
+## Inside the folder {#sec-folder}
+
+A book is a single folder ([@fig-folder]).
+
+![The manuscript and the files that support it. Quarto turns the manuscript into a book](../figures/folder.svg){#fig-folder}
+
+| Location | What’s in it |
+|:--|:--|
+| `index.qmd`, `chapters/` | The manuscript |
+| `figures/` | Figures and photos |
+| `sources/` | PDFs and photos used as evidence |
+| `bib/` | The list of references |
+| `cover/` | The cover design |
+| `_quarto.yml` | Title, chapter order, trim size, and other settings |
+| `.fude/` | Notes, links to evidence, and logic |
+
+: What’s in a book’s folder {#tbl-folder tbl-colwidths="[40,60]"}
+
+Notes and links are kept in `.fude/`, apart from the text. fude writes no marks of its own in the manuscript, so you can hand it to someone else without cleaning it up first.

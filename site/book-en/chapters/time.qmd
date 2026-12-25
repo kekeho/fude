@@ -1,0 +1,98 @@
+---
+title: Time and Order
+lang: en
+---
+
+# Time and Order {#sec-time}
+
+Some databases keep copies of their data on several computers, and when two writes conflict, they keep the one with the later timestamp. The rule is only as good as the clocks behind it. If one computer's clock is five milliseconds slow, a new write accepted there can look older than the one it replaces, and it is lost without so much as an error message.
+
+This chapter explains how to order events without relying on clocks. We first show that some error remains even after clocks are synchronized, and estimate how large it is. We then define an order that depends only on the messages sent and received, and give an algorithm that represents this order with numbers.
+
+## Clock drift {#sec-drift}
+
+Left alone, a computer's clock drifts away from the correct time. It advances by counting the oscillations of a quartz crystal, whose frequency varies slightly with manufacturing tolerances and temperature. If the frequency is off by at most $\rho$, two clocks set at the same moment are at most $2\rho\tau$ seconds apart after $\tau$ seconds. With $\rho$ at 50 ppm, the gap can reach 8.6 seconds in a day.
+
+Computers therefore set their clocks by asking a time server, using NTP (the Network Time Protocol). By the time the server's answer arrives, it is out of date by the network delay. NTP can measure only the round trip, so it assumes that the outbound and return delays are equal and corrects for half of the total. When the assumption fails, half the difference between the two delays remains as error [@mills1991internet].
+
+Even a synchronized clock cannot simply be trusted. A program that works with timestamps should be ready for three situations.
+
+- **Time goes backward.** When a fast clock is corrected, the next reading can be smaller than the last. Measure elapsed time with a monotonic clock, which never goes back, not by subtracting timestamps.
+- **Leap seconds are handled differently.** Some computers insert the extra second, while others absorb it over several hours or a day. Where the two kinds are mixed, their clocks disagree until it is over.
+- **The gap is smaller than the error.** When two timestamps differ by less than the clock error, they cannot tell us which event came first.
+
+## The happened-before relation {#sec-hb}
+
+The order of two events matters only when one could have affected the other. Lamport built on this observation to define an order that needs no clock [@lamport1978time]. An effect can travel in two ways. Within a process, an earlier event can affect a later one. Between processes, effects are carried by messages. The order we get by following these two paths is called the **happened-before relation**\index{happened-before relation}.
+
+::: {#def-hb}
+## Happened-before
+
+For events $e$ and $e'$, we say that $e$ **happened before** $e'$, written $e \to e'$, if any of the following holds.
+
+1. $e$ and $e'$ occurred in the same process, and $e$ occurred first.
+2. $e$ is the sending of a message, and $e'$ is the receipt of the same message.
+3. There is an event $e''$ such that $e \to e''$ and $e'' \to e'$.
+:::
+
+Two events are **concurrent** if neither happened before the other. Concurrent does not mean simultaneous. It means that neither event could have affected the other. We may therefore treat either one as the first, and no process will see a difference.
+
+![A space-time diagram. Horizontal lines are processes, arrows are messages, and the numbers are the Lamport clock values of the events.](../figures/spacetime.svg){#fig-spacetime width=80%}
+
+In [@fig-spacetime], the sending of $m_1$ happened before the receipt of $m_2$. Process $p_2$ sends $m_2$ only after it has received $m_1$, so the lines and arrows lead from the sending of $m_1$ to the receipt of $m_2$. No such path joins the first event in $p_3$ and the sending of $m_1$, in either direction. Those two events are concurrent.
+
+## Lamport clocks {#sec-lamport}
+
+To use the happened-before relation in a program, we can number the events so that an earlier event always has a smaller number. These numbers are called **Lamport clocks**. [@alg-lamport] shows how to assign them. Each process keeps a single counter $l$ and increases it at every event.
+
+```pseudocode
+#| label: alg-lamport
+#| html-line-number: true
+
+\begin{algorithm}
+\caption{Lamport clock}
+\begin{algorithmic}
+\Procedure{Send}{$q, m$}
+  \State $l \gets l + 1$
+  \State send $[m, l]$ to $q$
+\EndProcedure
+\Procedure{Receive}{$p, [m, t]$}
+  \State $l \gets \max(l, t) + 1$
+  \State deliver $m$ from $p$
+\EndProcedure
+\end{algorithmic}
+\end{algorithm}
+```
+
+The heart of the algorithm is the update on receipt. The receiving process takes the larger of its own counter and the number in the message, and adds one. The receipt of a message therefore always has a larger number than its sending.
+
+::: {#thm-lamport}
+Let $L(e)$ be the number that [@alg-lamport] assigns to event $e$. If $e \to e'$, then
+
+$$
+L(e) < L(e').
+$$ {#eq-lamport}
+:::
+
+::: {.proof}
+By induction on the derivation of $e \to e'$. In case (1) of [@def-hb], the counter increases at every event, so $L(e) < L(e')$.
+In case (2), the receiver sets its counter to $\max(l, t) + 1$. Since $t = L(e)$, we have $L(e') \geq L(e) + 1$.
+In case (3), the induction hypothesis gives $L(e) < L(e'')$ and $L(e'') < L(e')$, and the result follows because $<$ is transitive.
+:::
+
+The converse of this theorem does not hold. Even when $L(e) < L(e')$, the two events may be concurrent. To detect concurrency from the numbers as well, we need **vector clocks**, which hold one counter for each process [@mattern1989virtual]. The price, as [@tbl-clocks] shows, is that every message carries as many numbers as there are processes.
+
+| Clock         | Numbers in each message | Detects concurrency |
+|---------------|-------------------------|---------------------|
+| Lamport clock | $1$                     | No                  |
+| Vector clock  | $n$                     | Yes                 |
+
+: Lamport clocks and vector clocks, for $n$ processes. {#tbl-clocks}
+
+A process that receives a vector clock compares it with its own, keeps the larger value of each entry, and then adds one to its own entry. In Python, the entry-by-entry comparison can be written as follows.
+
+```{python}
+#| label: lst-merge
+def merge(a: dict[str, int], b: dict[str, int]) -> dict[str, int]:
+    return {k: max(a.get(k, 0), b.get(k, 0)) for k in a.keys() | b.keys()}
+```

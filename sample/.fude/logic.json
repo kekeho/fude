@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "edges": [
+    {
+      "id": "8skhj12tr67m",
+      "from": {
+        "file": "chapters/time.qmd",
+        "block": "fq43i2bgn0h5"
+      },
+      "to": {
+        "file": "chapters/time.qmd",
+        "block": "1f4bc3fpqzg1"
+      },
+      "note": ""
+    },
+    {
+      "id": "da6nu09fzh7b",
+      "from": {
+        "file": "chapters/time.qmd",
+        "block": "fq43i2bgn0h5"
+      },
+      "to": {
+        "file": "chapters/time.qmd",
+        "block": "41hhpvhadtvt"
+      },
+      "note": ""
+    },
+    {
+      "id": "sgex4hydbiva",
+      "from": {
+        "file": "chapters/time.qmd",
+        "block": "1f4bc3fpqzg1"
+      },
+      "to": {
+        "file": "chapters/time.qmd",
+        "block": "41hhpvhadtvt"
+      },
+      "note": ""
+    },
+    {
+      "id": "wuunsejn3t50",
+      "from": {
+        "file": "chapters/time.qmd",
+        "block": "41hhpvhadtvt"
+      },
+      "to": {
+        "file": "chapters/time.qmd",
+        "block": "ejmin821whwh"
+      },
+      "note": ""
+    },
+    {
+      "id": "tzqbsshc9baq",
+      "from": {
+        "file": "chapters/time.qmd",
+        "block": "ejmin821whwh"
+      },
+      "to": {
+        "file": "chapters/consensus.qmd",
+        "block": "q1mus180f3ye"
+      },
+      "note": ""
+    },
+    {
+      "id": "hxna30d29f5f",
+      "from": {
+        "file": "chapters/time.qmd",
+        "block": "ejmin821whwh"
+      },
+      "to": {
+        "file": "chapters/time.qmd",
+        "block": "zgjx86mcdf1x"
+      },
+      "note": ""
+    }
+  ]
+}

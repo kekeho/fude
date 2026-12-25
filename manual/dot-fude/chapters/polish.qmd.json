@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "anchors": {
+    "y62qan06kwwy": {
+      "type": "heading",
+      "text": "AIに読んでもらう",
+      "label": "sec-ai",
+      "at": 0.55
+    }
+  },
+  "notes": [
+    {
+      "id": "6fgddu5ni4qa",
+      "kind": "todo",
+      "block": "y62qan06kwwy",
+      "quote": null,
+      "body": "校正のパネルの画面写真を、この節に載せるかどうか",
+      "created": "2026-12-25T06:00:48.928Z"
+    }
+  ],
+  "evidence": [],
+  "findings": []
+}

@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "edges": [
+    {
+      "id": "62if10h49h8n",
+      "from": {
+        "file": "chapters/why.qmd",
+        "block": "f0iv3dpiywwm"
+      },
+      "to": {
+        "file": "chapters/why.qmd",
+        "block": "2r3mpr70uqnn"
+      },
+      "note": "",
+      "seen": "判断の結果は原稿に残りますが、判断の材料は残りません。校正の段階で「この数字の出典は？」と聞かれたとき、もう一度調べ直すことになります。前の表現のほうがよかった気がしても、どう書いていたかを思い出せません。"
+    },
+    {
+      "id": "bqtnjn5a54p6",
+      "from": {
+        "file": "chapters/why.qmd",
+        "block": "2r3mpr70uqnn"
+      },
+      "to": {
+        "file": "chapters/why.qmd",
+        "block": "4z4sh0cnin5v"
+      },
+      "note": "",
+      "seen": "そこでfudeは、読み返したときに文へ投げかけたくなる問いを、四つに絞りました。それぞれに、答えを残しておく場所を用意しています（[@fig-sentence]）。"
+    },
+    {
+      "id": "9hjaqudmc4tk",
+      "from": {
+        "file": "chapters/principles.qmd",
+        "block": "each8rjyfdvw"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "taz5w3e7rm1r"
+      },
+      "note": "",
+      "seen": "fudeで書いた原稿は、普通のテキストファイルです。.qmdという形式で、Quartoという無料の組版ソフトや、ほかのテキストエディタでもそのまま開けます。fudeを使うのをやめても、本は手元に残り、書き続けられます。"
+    },
+    {
+      "id": "1zqfzb1db6m4",
+      "from": {
+        "file": "chapters/principles.qmd",
+        "block": "taz5w3e7rm1r"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "3jmp5q706t92"
+      },
+      "note": "",
+      "seen": "この約束を守るために、fudeは触っていない段落を1文字も変えません。開いて保存しただけなのに、改行の位置や記号の書き方が変わってしまう。そういうエディタでは、ほかの道具と一緒に使えないからです。"
+    },
+    {
+      "id": "b1b5vmzy1azm",
+      "from": {
+        "file": "chapters/principles.qmd",
+        "block": "3jmp5q706t92"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "pnyuvqic2iyt"
+      },
+      "note": "",
+      "seen": "道具が気を利かせたつもりで原稿を変えると、書き手は自分の原稿を信用できなくなります。fudeが原稿に手を入れるのは、書き手が頼んだときだけです。"
+    },
+    {
+      "id": "6gir5dwfdfc7",
+      "from": {
+        "file": "chapters/why.qmd",
+        "block": "4z4sh0cnin5v"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "7z0qv1b81t1a"
+      },
+      "note": "",
+      "seen": "理由を文に預けておけば、書き手は安心して忘れられます。頭の中で覚えておく必要がなくなった分だけ、次の一文に集中できます。"
+    },
+    {
+      "id": "h32jd8jv4mz2",
+      "from": {
+        "file": "chapters/principles.qmd",
+        "block": "7z0qv1b81t1a"
+      },
+      "to": {
+        "file": "chapters/principles.qmd",
+        "block": "y6969ff86zrk"
+      },
+      "note": "",
+      "seen": "思い付いた文を打っている間は、道具のことを忘れていられるのが理想です。"
+    }
+  ]
+}

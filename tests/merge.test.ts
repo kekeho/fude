@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest'
+import type { Logic } from '../src/logic/graph'
+import { mergeLogic, mergeSidecar } from '../src/sidecar/merge'
+import { emptySidecar, type Note, type Sidecar } from '../src/sidecar/types'
+
+const note = (id: string, body: string): Note => ({ id, block: `b-${id}`, quote: null, body, created: '2026-12-24T00:00:00Z' })
+const with_ = (...notes: Note[]): Sidecar => ({ ...emptySidecar(), notes })
+const bodies = (s: Sidecar) => s.notes.map((n) => n.body)
+
+describe('2つの端末のメタデータを合わせる', () => {
+  it('分かれる前が分からなければ、どちらのメモも残す', () => {
+    expect(bodies(mergeSidecar(with_(note('a', '共通'), note('b', 'Mac')), with_(note('a', '共通'), note('c', 'iPad'))))).toEqual(['共通', 'Mac', 'iPad'])
+  })
+
+  it('片方で消したものは消し、片方で直したものは直す', () => {
+    const base = with_(note('a', '削除'), note('b', '編集'), note('c', '両方で直す'))
+    const mine = with_(note('b', '編集'), note('c', 'こちら'), note('d', '追加|変更'))
+    const theirs = with_(note('a', '削除'), note('b', '直した'), note('c', 'あちら'))
+    // 両方で違うように直したものは、2つとも残す。
+    expect(bodies(mergeSidecar(mine, theirs, base))).toEqual(['直した', 'あちら', 'こちら', '追加|変更'])
+    // 向こうで消したが、こちらでは直していたものは残す。
+    expect(bodies(mergeSidecar(with_(note('a', '直した')), with_(), with_(note('a', '前'))))).toEqual(['直した'])
+  })
+
+  it('段落の手がかりは、両方の分を持つ', () => {
+    const anchor = (text: string) => ({ type: 'paragraph', text, label: null, at: 0 })
+    const merged = mergeSidecar({ ...emptySidecar(), anchors: { x: anchor('こちら') } }, { ...emptySidecar(), anchors: { x: anchor('あちら'), y: anchor('あちらだけ') } })
+    expect(merged.anchors).toEqual({ x: anchor('こちら'), y: anchor('あちらだけ') })
+  })
+
+  it('書き足しただけなら長いほう、片方で解決したなら解決済みにする', () => {
+    const got = mergeSidecar(with_(note('a', '出典は'), { ...note('b', '確認'), done: '2026-12-25' }), with_(note('a', '出典は？ 図書館で見る'), note('b', '確認')))
+    expect(got.notes.map((n) => [n.body, !!n.done])).toEqual([['出典は？ 図書館で見る', false], ['確認', true]])
+  })
+
+  it('つながりの説明が食い違ったら、並べて残す', () => {
+    const edge = (text: string): Logic => ({ version: 1, edges: [{ id: 'e', from: { file: 'a', block: '1' }, to: { file: 'a', block: '2' }, note: text }] })
+    expect(mergeLogic(edge('理由'), edge('仮定')).edges.map((e) => e.note)).toEqual(['仮定\n理由'])
+  })
+
+  it('どんな順で書いても、最後に書いた言葉はどちらの端末のものも残り、どちらで合わせても同じになる', () => {
+    let seed = 41
+    const rnd = (n: number) => ((seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) >> 8) % n
+    let serial = 0
+    const write = (s: Sidecar, who: string): Sidecar => {
+      const notes = s.notes.map((n) => ({ ...n }))
+      for (let k = rnd(4); k > 0; k--) {
+        const at = rnd(notes.length + 1)
+        const how = rnd(4)
+        if (at === notes.length || how === 0) notes.push(note(`n${++serial}`, `${who}${serial}`))
+        else if (how === 1) notes.splice(at, 1)
+        else if (how === 2) notes[at].body = `${who}${++serial}`
+        else notes[at].body += `＋${++serial}`
+      }
+      return { ...s, notes }
+    }
+    const key = (s: Sidecar) => s.notes.map((n) => `${n.id}:${n.body}`).sort()
+    for (let round = 0; round < 400; round++) {
+      let base = with_(note('x', '初め'), note('y', '次'), note('z', '最後'))
+      for (let turn = 0; turn < 4; turn++) {
+        const [mac, pad] = [write(base, 'Mac'), write(base, 'iPad')]
+        for (const from of [base, null]) {
+          const merged = mergeSidecar(mac, pad, from)
+          const all = bodies(merged).join('\n')
+          for (const [side, other] of [[mac, pad], [pad, mac]])
+            for (const n of side.notes) {
+              // 手を入れていないものは、もう片方の編集や削除に従ってよい。
+              const old = base.notes.find((b) => b.id === n.id)
+              if (from && old?.body === n.body) continue
+              expect(all, JSON.stringify([key(base), key(side), key(other), key(merged)])).toContain(n.body)
+            }
+          expect(key(mergeSidecar(pad, mac, from))).toEqual(key(merged))
+          expect(new Set(merged.notes.map((n) => n.id)).size).toBe(merged.notes.length)
+          // もう一度届いても、増えない
+          expect(key(mergeSidecar(merged, pad))).toEqual(key(mergeSidecar(mergeSidecar(merged, pad), pad)))
+        }
+        base = mergeSidecar(mac, pad, base)
+      }
+    }
+  })
+
+  it('合わせると循環するつながりは足さない', () => {
+    const r = (block: string) => ({ file: 'a.qmd', block })
+    const logic = (...pairs: [string, string][]): Logic => ({ version: 1, edges: pairs.map(([a, b]) => ({ id: a + b, from: r(a), to: r(b), note: '' })) })
+    expect(mergeLogic(logic(['1', '2']), logic(['2', '3'], ['2', '1'])).edges.map((e) => e.id)).toEqual(['12', '23'])
+  })
+})

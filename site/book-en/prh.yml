@@ -1,0 +1,9 @@
+# Spellings used throughout the book. textlint (prh) reads this file too.
+version: 1
+rules:
+  - expected: timestamp
+    pattern: /time stamp|time-stamp/
+  - expected: vector clock
+    pattern: vector-clock
+  - expected: logical clock
+    pattern: logical-clock

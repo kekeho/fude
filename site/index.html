@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fude 製品ページ</title>
+<meta name="claude:search" content="長い本を書くためのエディタ fude の製品ページ（日本語と英語）。原稿の一文に手書きのメモ、根拠、前提、過去の表現を結び付けられることを、実際の画面で紹介する。日本語版と英語版などを並べて書く対訳、図と表の編集、縦書き、表紙と書き出し、機能の索引もあり、ページの中で試用版に触れる。Product page of fude, an editor for writing long books, in Japanese and English.">
+<meta name="description" content="長い本を書くためのエディタ。An editor for writing long books, where every sentence remembers why you wrote it.">
+<script>{ const h = location.hash.slice(1), l = h === 'ja' || h === 'en' ? h : /^ja/i.test(navigator.language) ? 'ja' : 'en'; document.documentElement.lang = l; document.documentElement.dataset.lang = l }</script>
+<link rel="icon" href="img/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=Newsreader:wght@500;600&family=Figtree:wght@400;700&family=Shippori+Mincho:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Boku&text=fude%20&display=block">
+<!-- 和文は、このページで使う字だけをまとめて読む。文章を直して字が増えたら、足りない字だけが上の一覧から読まれる。 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500&text=NPTceiklmortw%E3%80%81%E3%80%82%E3%81%82%E3%81%84%E3%81%8A%E3%81%8B%E3%81%8C%E3%81%8D%E3%81%8F%E3%81%91%E3%81%93%E3%81%94%E3%81%95%E3%81%97%E3%81%98%E3%81%99%E3%81%9A%E3%81%9B%E3%81%9D%E3%81%9F%E3%81%A0%E3%81%A6%E3%81%A7%E3%81%A8%E3%81%AA%E3%81%AB%E3%81%AE%E3%81%AF%E3%81%B3%E3%81%BE%E3%82%81%E3%82%82%E3%82%84%E3%82%89%E3%82%8A%E3%82%8B%E3%82%8C%E3%82%8F%E3%82%92%E3%82%A3%E3%82%A8%E3%82%B5%E3%82%BF%E3%83%87%E3%83%90%E3%83%A1%E3%83%A2%E3%83%BC%E4%B8%80%E4%B8%A1%E4%BB%98%E4%BB%A5%E4%BB%AE%E4%BD%BF%E5%88%86%E5%88%BB%E5%89%8D%E5%8D%8A%E5%8E%9F%E5%90%88%E5%95%8F%E5%A4%9A%E5%AE%9A%E5%AE%9F%E5%B7%AE%E5%B8%B0%E5%BB%B6%E6%89%8B%E6%8B%A0%E6%8E%A8%E6%96%87%E6%96%99%E6%99%82%E6%9B%B8%E6%9C%AC%E6%A0%B9%E6%A9%9F%E7%8F%BE%E7%94%9F%E7%95%B0%E7%A8%BF%E7%AD%89%E7%AE%97%E7%B5%90%E8%80%85%E8%A1%8C%E8%A1%A8%E8%A8%88%E8%AA%A4%E8%B3%87%E9%81%85%E9%95%B7%E9%9A%9B%EF%BC%88%EF%BC%89%EF%BC%8C%EF%BC%8E&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@700&text=1AIMPQZacdefinortu%E3%80%81%E3%80%8C%E3%80%8D%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8B%E3%81%8C%E3%81%8D%E3%81%8F%E3%81%91%E3%81%92%E3%81%93%E3%81%97%E3%81%99%E3%81%9C%E3%81%9D%E3%81%9F%E3%81%A0%E3%81%A3%E3%81%A4%E3%81%A6%E3%81%A7%E3%81%A8%E3%81%A9%E3%81%AA%E3%81%AB%E3%81%AE%E3%81%AF%E3%81%B9%E3%81%BB%E3%81%BE%E3%81%BF%E3%82%81%E3%82%82%E3%82%84%E3%82%89%E3%82%8A%E3%82%8B%E3%82%8C%E3%82%92%E3%82%A1%E3%82%A2%E3%82%A4%E3%82%AF%E3%82%B9%E3%83%83%E3%83%89%E3%83%8B%E3%83%95%E3%83%9E%E3%83%A2%E3%83%A5%E3%83%AA%E3%83%AB%E3%83%BC%E4%B8%80%E4%B8%8A%E4%B8%A6%E4%B8%AD%E4%BD%95%E4%BD%9C%E5%83%8F%E5%85%A5%E5%88%86%E5%88%87%E5%89%8D%E5%8A%9B%E5%8B%95%E5%8D%8A%E5%8D%B0%E5%8E%9F%E5%8F%82%E5%8F%8D%E5%8F%96%E5%8F%97%E5%95%8F%E5%9B%B3%E5%A4%89%E5%AD%97%E5%B0%8F%E5%B1%A5%E5%B9%B4%E5%BC%8F%E5%BC%95%E5%BE%8C%E6%8A%80%E6%8A%BC%E6%8B%A0%E6%8F%90%E6%8F%9B%E6%95%B0%E6%96%87%E6%96%99%E6%97%A5%E6%98%A0%E6%99%AE%E6%9B%B8%E6%9C%AC%E6%9E%9A%E6%A0%B9%E6%A1%88%E6%A8%99%E6%A9%9F%E6%AD%B4%E6%AE%8B%E6%AE%B5%E6%B3%95%E6%B3%A8%E6%BA%96%E7%85%A7%E7%89%88%E7%8C%AE%E7%94%BB%E7%96%91%E7%9A%84%E7%9B%AE%E7%9F%A2%E7%A2%BA%E7%A7%BB%E7%A8%BF%E7%AB%A0%E7%AD%94%E7%B4%A2%E7%B5%84%E7%B5%B1%E7%B6%9A%E7%B7%A0%E7%B8%A6%E7%BD%AE%E8%80%83%E8%83%BD%E8%84%9A%E8%87%AA%E8%89%B2%E8%8B%B1%E8%90%BD%E8%A1%93%E8%A1%A8%E8%A6%8B%E8%A6%9A%E8%A7%A6%E8%A8%98%E8%AA%8D%E8%AA%9E%E8%AA%AC%E8%AA%AD%E8%B3%87%E8%B5%A4%E8%BE%BC%E8%BF%94%E9%80%9A%E9%85%8D%E9%9A%A3%E9%9B%A2%E9%AA%A8%EF%BC%9F&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400&text=%2F01568%3AABCDEFGHIJMNOPQSUVWXabcdefghiklmnoprtuvwxy%E3%80%81%E3%80%82%E3%80%8C%E3%80%8D%E3%80%8E%E3%80%8F%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A%E3%81%8B%E3%81%8C%E3%81%8D%E3%81%8F%E3%81%90%E3%81%91%E3%81%93%E3%81%94%E3%81%95%E3%81%97%E3%81%98%E3%81%99%E3%81%9A%E3%81%9B%E3%81%9D%E3%81%9F%E3%81%A0%E3%81%A1%E3%81%A3%E3%81%A4%E3%81%A6%E3%81%A7%E3%81%A8%E3%81%A9%E3%81%AA%E3%81%AB%E3%81%AE%E3%81%AF%E3%81%B0%E3%81%B2%E3%81%B3%E3%81%B6%E3%81%B8%E3%81%B9%E3%81%BB%E3%81%BE%E3%81%BF%E3%82%81%E3%82%82%E3%82%84%E3%82%88%E3%82%89%E3%82%8A%E3%82%8B%E3%82%8C%E3%82%8D%E3%82%8F%E3%82%92%E3%82%93%E3%82%A1%E3%82%A2%E3%82%A3%E3%82%A4%E3%82%A8%E3%82%A9%E3%82%AD%E3%82%AF%E3%82%B3%E3%82%B5%E3%82%B6%E3%82%B7%E3%82%B8%E3%82%B9%E3%82%BB%E3%82%BD%E3%82%BF%E3%83%80%E3%83%81%E3%83%83%E3%83%86%E3%83%87%E3%83%88%E3%83%89%E3%83%8D%E3%83%8E%E3%83%90%E3%83%91%E3%83%93%E3%83%94%E3%83%95%E3%83%97%E3%83%99%E3%83%9A%E3%83%9D%E3%83%9E%E3%83%9F%E3%83%A1%E3%83%A2%E3%83%A3%E3%83%A5%E3%83%A9%E3%83%AA%E3%83%AB%E3%83%AC%E3%83%AD%E3%83%B3%E3%83%BC%E4%B8%80%E4%B8%8A%E4%B8%8D%E4%B8%A6%E4%B8%AD%E4%BA%BA%E4%BB%98%E4%BB%A5%E4%BB%B6%E4%BD%93%E4%BD%99%E4%BD%9C%E4%BD%BF%E4%BF%9D%E5%85%A5%E5%85%A8%E5%86%85%E5%86%99%E5%87%BA%E5%88%86%E5%88%87%E5%88%A4%E5%88%A5%E5%88%A9%E5%89%8D%E5%8A%9B%E5%8A%A0%E5%8B%95%E5%8D%B0%E5%8E%9F%E5%8E%BB%E5%8F%8D%E5%8F%96%E5%8F%B3%E5%8F%B7%E5%90%88%E5%90%8C%E5%90%8D%E5%95%8F%E5%99%A8%E5%9B%9B%E5%9B%B3%E5%9C%8F%E5%9C%A8%E5%9E%8B%E5%A0%B4%E5%A4%89%E5%A7%8B%E5%AD%97%E5%AD%98%E5%AE%B9%E5%AF%BE%E5%B0%8F%E5%B1%A5%E5%B7%A6%E5%B8%83%E5%B9%B4%E5%BA%A6%E5%BB%BA%E5%BC%8F%E5%BC%95%E5%BD%93%E5%BD%A2%E5%BE%8C%E5%BF%85%E5%BF%98%E5%BF%9C%E6%84%8F%E6%88%90%E6%88%BB%E6%89%80%E6%89%8B%E6%8A%80%E6%8A%9C%E6%8A%BC%E6%8B%A0%E6%8C%87%E6%8F%83%E6%8F%8F%E6%8F%90%E6%8F%9B%E6%91%98%E6%92%AE%E6%94%B9%E6%95%B0%E6%95%B4%E6%96%87%E6%96%B0%E6%96%B9%E6%97%A5%E6%98%A0%E6%99%82%E6%9B%B4%E6%9B%B8%E6%9C%80%E6%9C%AC%E6%A0%A1%E6%A0%B9%E6%A1%88%E6%A4%9C%E6%A7%8B%E6%A8%AA%E6%A9%9F%E6%AD%A3%E6%AD%B4%E6%AE%8B%E6%AE%B5%E6%AF%94%E6%B0%97%E6%B1%BA%E6%B3%A8%E6%B5%AE%E6%B6%88%E7%82%B9%E7%84%B6%E7%89%88%E7%89%A9%E7%8C%AE%E7%8F%BE%E7%90%86%E7%94%A8%E7%94%B1%E7%94%BB%E7%95%AA%E7%96%91%E7%99%BA%E7%99%BB%E7%99%BD%E7%9B%AE%E7%9B%B4%E7%9C%9F%E7%9F%A2%E7%9F%A5%E7%A2%BA%E7%A4%BA%E7%A7%BB%E7%A8%AE%E7%A8%BF%E7%AB%A0%E7%AD%94%E7%AE%87%E7%AF%80%E7%B4%99%E7%B4%A2%E7%B5%90%E7%B7%A8%E7%B8%A6%E7%B9%B0%E7%BD%AE%E7%BF%BB%E8%80%83%E8%80%85%E8%80%B3%E8%81%9E%E8%83%BD%E8%84%9A%E8%87%AA%E8%8B%B1%E8%90%BD%E8%96%84%E8%A1%8C%E8%A1%93%E8%A1%A8%E8%A6%81%E8%A6%8B%E8%A6%9A%E8%A6%A7%E8%A8%80%E8%A8%88%E8%A8%98%E8%A8%AD%E8%A8%B3%E8%A9%A6%E8%A9%B1%E8%A9%B2%E8%AA%8D%E8%AA%9E%E8%AA%AC%E8%AA%AD%E8%BE%BC%E8%BF%94%E8%BF%B0%E8%BF%B7%E8%BF%BD%E9%80%94%E9%81%8E%E9%81%95%E9%81%B8%E9%85%8D%E9%87%8F%E9%8C%B2%E9%95%B7%E9%96%89%E9%96%8B%E9%96%93%E9%96%B2%E9%99%8D%E9%99%90%E9%9A%8E%E9%9A%A0%E9%9A%A3%E9%9B%86%E9%9D%A2%E9%A1%8C%E9%A1%9E%E9%A3%9B%E9%AB%98%EF%BC%88%EF%BC%89&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@700&text=BLacdgikmnoprstuy%E2%80%A6%E3%81%AB%E3%81%AE%E3%81%BF%E3%82%8B%E4%B8%AD%E5%8E%9F%E6%88%BB%E7%A8%BF%E7%B7%A8%E8%AA%AD%E8%BE%BC%E9%9B%86&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #10151f);
+  --ink: light-dark(#141c2e, #ebebe7);
+  --soft: light-dark(#4c5363, #aeb3be);
+  --rule: light-dark(#d5d7dc, #323a49);
+  --tint: light-dark(#eef0f4, #161d2a);
+  --deep: light-dark(#141c2e, #090d15);
+  /* 朱は、結ぶ線と、押すものにだけ使う */
+  --shu: light-dark(#b93a22, #b23c23);
+  --tie: #cc4527;
+  --memo: light-dark(#f9ebc3, #4d3f1d);
+  --mincho: 'Shippori Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+  --m: max(5.5vw, 20px);
+  --gap: clamp(84px, 9.4vw, 144px);
+}
+:root[data-theme=light] { color-scheme: light }
+:root[data-theme=dark] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 20px }
+body { overflow-wrap: break-word; margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.9 'Zen Kaku Gothic New', 'Hiragino Sans', sans-serif; overflow-x: clip; line-break: strict }
+h1, h2, h3, p, figure, blockquote, dl, dd { margin: 0 }
+h1, h2, h3, .big { font-family: var(--mincho); font-weight: 700; font-feature-settings: 'palt'; letter-spacing: .02em }
+h2 { font-size: clamp(29px, 3.7vw, 50px); line-height: 1.42 }
+h3 { font-size: clamp(21px, 1.9vw, 26px); line-height: 1.5 }
+h2 span, .big span { display: inline-block }
+.page[lang=ja] :is(h3, h2 span, .lead span, small, dd, .head p, .plan p, .answers p, figcaption p, figcaption, .own li span, .own li b), .facing > p[lang=ja] { word-break: auto-phrase }
+p { text-wrap: pretty }
+img { display: block; width: 100%; height: auto }
+small span { display: inline-block }
+small, figcaption { font-size: 14px; line-height: 1.75; color: var(--soft) }
+:focus-visible { outline: 3px solid var(--tie); outline-offset: 4px }
+[hidden] { display: none !important }
+.page { overflow-x: clip }
+.wrap { width: min(100% - 2 * var(--m), 1300px); margin-inline: auto }
+.band { padding-block: var(--gap) }
+.head { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px clamp(32px, 6vw, 96px); align-items: end }
+.head p { max-width: 30em; color: var(--soft) }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 54px; padding: 6px 30px; border: 0; border-radius: 4px; background: var(--shu); color: #fff; font: 700 17px/1.4 inherit; font-family: inherit; text-decoration: none; cursor: pointer }
+.btn:hover { background: #9d2e19 }
+.pane { border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px var(--rule), 0 18px 44px -26px rgb(10 16 30 / 45%) }
+
+/* 明るい画面と暗い画面。どちらも置き、いまの配色のほうだけを出す */
+.l { display: block }
+.k { display: none }
+:root[data-theme=dark] .l { display: none }
+:root[data-theme=dark] .k { display: block }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) .l { display: none }
+  :root:not([data-theme=light]) .k { display: block }
+}
+
+/* ───── 表紙 ───── */
+.logo { --s: 76px; display: flex; align-items: center; gap: calc(var(--s) * .13); font: 400 var(--s)/1 'Yuji Boku', var(--mincho); letter-spacing: -.045em }
+/* 文字の高さの中心を、アイコンの中心にそろえる */
+.logo span { translate: 0 -.095em }
+.logo img { width: calc(var(--s) * .84); flex: none; filter: drop-shadow(0 0 1px light-dark(rgb(20 28 46 / 34%), rgb(0 0 0 / 0%))) }
+.lang { position: absolute; top: 26px; right: var(--m); z-index: 3; padding: 8px 0; color: var(--ink); text-underline-offset: 5px; font: 500 16px/1.4 Figtree, 'Zen Kaku Gothic New', sans-serif }
+.hero { position: relative; max-width: calc(1300px + 11vw); margin-inline: auto; padding: 0 var(--m); display: grid }
+.hero .say { display: contents }
+.hero .logo { z-index: 2 }
+.hero .do { display: grid; gap: 14px; justify-items: start; align-content: start; z-index: 2 }
+.art { position: relative; aspect-ratio: 1000 / 751 }
+.art > * { position: absolute }
+.art .book { inset: 0 }
+.art .ms { box-shadow: 0 2px 4px rgb(10 16 30 / 14%), 0 22px 44px -10px rgb(10 16 30 / 30%); border-radius: 5px; overflow: hidden; transform-origin: 50% 0 }
+.art .note { transform-origin: 50% 0; box-shadow: 0 2px 3px rgb(10 16 30 / 18%), 0 26px 40px -12px rgb(10 16 30 / 42%) }
+.art .note::before { content: ''; position: absolute; left: 50%; top: -4%; width: 34%; height: 8%; transform: translateX(-50%) rotate(-4deg); background: linear-gradient(90deg, rgb(206 213 222 / 80%), rgb(232 236 241 / 74%)); box-shadow: 0 1px 2px rgb(10 16 30 / 18%) }
+.art .tie { animation: draw .9s .35s cubic-bezier(.5, 0, .2, 1) backwards }
+@keyframes draw { from { clip-path: inset(-10% 100% -10% -10%) } to { clip-path: inset(-10% -10% -10% -10%) } }
+@media (min-width: 761px) {
+  .art .ms { left: 2.4%; top: 27.3%; width: 38.8%; transform: rotate(3.2deg) }
+  .art .note { left: 61%; top: 27.3%; width: 29.2%; transform: rotate(5deg) }
+  .art .tall { display: none }
+  /* 日本語は縦に組み、右から読み始める */
+  .page[lang=ja] .hero { grid-template: 'art lead h1' 1fr 'art do h1' auto / minmax(0, 1fr) auto auto; column-gap: clamp(20px, 2.6vw, 40px); align-items: center; min-height: clamp(600px, 96svh, 900px); padding-block: 72px 40px }
+  .page[lang=ja] .hero .logo { position: absolute; left: var(--m); top: 30px }
+  .page[lang=ja] h1 { grid-area: h1; align-self: center; writing-mode: vertical-rl; font-size: clamp(42px, min(5.3vw, 7.6svh), 76px); line-height: 1.62; letter-spacing: .03em; white-space: nowrap }
+  .page[lang=ja] h1 span { display: block }
+  .page[lang=ja] h1 span + span { margin-block-start: 0; padding-inline-start: 2.9em }
+  .page[lang=ja] .hero .lead { grid-area: lead; align-self: start; writing-mode: vertical-rl; font: 500 clamp(15px, min(1.42vw, 2.3svh), 21px)/2.1 var(--mincho); margin-top: clamp(20px, 6svh, 64px); letter-spacing: .06em }
+  .page[lang=ja] .lead span { display: block }
+  .page[lang=ja] .hero .do { grid-area: do; width: 13em; padding-bottom: 6px }
+  .page[lang=ja] .art { grid-area: art; width: 113%; margin-left: -5% }
+  .page[lang=en] .hero { grid-template: 'logo logo' auto 'h1 h1' auto 'lead art' auto 'do art' 1fr / minmax(0, 21.5em) minmax(0, 1fr); column-gap: 24px; padding-block: 24px 40px }
+  .page[lang=en] .hero .logo { --s: 66px }
+  .page[lang=en] .hero .logo { grid-area: logo }
+  .page[lang=en] h1 { grid-area: h1; position: relative; z-index: 2; margin-top: clamp(14px, 2.6svh, 28px); font-size: clamp(50px, 7.4vw, 106px); line-height: 1; letter-spacing: -.028em }
+  .page[lang=en] h1 span { display: block; white-space: nowrap }
+  .page[lang=en] .hero .lead { grid-area: lead; margin: clamp(28px, 5svh, 56px) 0 28px; font-size: 18px; line-height: 1.6 }
+  .page[lang=en] .hero .do { grid-area: do }
+  .page[lang=en] .art { grid-area: art; width: 100%; max-width: 980px; margin-top: clamp(-150px, -9.4vw, -60px); justify-self: end }
+}
+
+/* ───── 一文と、四つの問い ───── */
+.ask .rows { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 500px); gap: 0 clamp(60px, 12vw, 200px); margin-top: clamp(56px, 7vw, 112px) }
+.quote { position: sticky; top: max(24px, calc(50svh - 220px)); align-self: start; margin-bottom: 120px }
+.quote p { font: 500 clamp(19px, 1.9vw, 27px)/2.1 var(--mincho); line-break: strict; transition: color .3s }
+.quote mark { color: inherit; background: none; transition: background-color .3s, color .3s; box-decoration-break: clone; -webkit-box-decoration-break: clone }
+.quote .a { background: var(--memo) }
+.quote .b { text-decoration: underline 2px light-dark(#a5abb8, #616a7c); text-underline-offset: 8px }
+.quote footer { margin-top: 18px }
+.quote[data-on=a] p, .quote[data-on=b] p { color: light-dark(#6a7080, #8a91a0) }
+.quote[data-on=a] .a, .quote[data-on=b] .b { color: var(--ink) }
+.quote[data-on=b] .b { text-decoration-color: var(--tie) }
+.quote[data-on=b] .a { background: transparent }
+.quote[data-on=a] .b { text-decoration-color: transparent }
+.quote[data-on=c] .a, .quote[data-on=d] .a { background: transparent }
+.quote[data-on=c] .b, .quote[data-on=d] .b { text-decoration-color: transparent }
+.tied { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 2 }
+.answers { display: grid; gap: clamp(80px, 8.4vw, 124px) }
+.answers p { margin: 10px 0 24px; max-width: 30em; color: var(--soft) }
+
+/* ───── 試用版 ───── */
+.live { background: var(--deep); color: #f4f4f0 }
+.live .head p { color: #b9c0cd }
+.stage { position: relative; margin-top: clamp(32px, 4.4vw, 64px); aspect-ratio: 1280 / 780; border-radius: 8px; overflow: hidden; background: light-dark(#fcfcfb, #1b1d20); box-shadow: 0 0 0 1px rgb(255 255 255 / 12%) }
+.stage a { position: absolute; inset: 0; display: block; color: inherit; text-decoration: none }
+.stage a:focus-visible { outline-offset: -4px }
+.stage img { width: 100%; height: 100%; object-fit: cover; object-position: top left }
+.stage picture { height: 100% }
+.stage a::after { content: ''; position: absolute; inset: auto 0 0; height: 34%; background: linear-gradient(transparent, light-dark(rgb(252 252 251 / 96%), rgb(27 29 32 / 96%)) 78%) }
+.stage .btn { z-index: 1; position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); min-height: 64px; padding-inline: 38px; font-size: 18px; white-space: nowrap; box-shadow: 0 14px 34px -8px rgb(10 16 30 / 55%) }
+.stage a:hover .btn { background: #9d2e19 }
+.stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0 }
+.after { min-height: 52px; padding-top: 12px }
+.after button { border: 0; background: none; padding: 8px 0; color: #d5dae3; font: inherit; font-size: 15px; text-decoration: underline; text-underline-offset: 5px; cursor: pointer }
+
+/* ───── 書く ───── */
+.make .set { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: clamp(48px, 5.4vw, 88px) clamp(28px, 4vw, 64px); margin-top: clamp(44px, 5.4vw, 84px); align-items: start }
+.make figcaption { margin-top: 22px; font-size: 16px; line-height: 1.85 }
+.make figcaption h3 { color: var(--ink); margin-bottom: 6px }
+.make figcaption p { max-width: 32em }
+.make .tall { grid-column: 2; grid-row: 1 / span 2 }
+.make .fig img { aspect-ratio: 1856 / 1230; object-fit: cover; object-position: 0 0 }
+.make .low { width: 86%; justify-self: end }
+
+/* ───── 対訳。左右のページに分け、同じ段落を隣り合わせる ───── */
+.twin { position: relative; background: linear-gradient(90deg, transparent calc(50% - 120px), light-dark(rgb(20 28 46 / 4%), rgb(0 0 0 / 10%)) calc(50% - 34px), light-dark(rgb(20 28 46 / 13%), rgb(0 0 0 / 34%)) 50%, light-dark(rgb(20 28 46 / 5%), rgb(0 0 0 / 12%)) calc(50% + 22px), transparent calc(50% + 110px)), var(--tint) }
+.facing { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(26px, 2.6vw, 40px) clamp(72px, 12vw, 200px) }
+.facing > [lang=en] { font-family: Figtree, system-ui, sans-serif; line-height: 1.65; font-size: 18px }
+.facing > [lang=ja] { font-family: 'Zen Kaku Gothic New', 'Hiragino Sans', sans-serif; line-height: 1.95; font-size: 17px }
+.facing > p { max-width: 27em; position: relative }
+.facing > .big { margin-bottom: 14px; max-width: none; font-size: clamp(27px, 3.1vw, 43px) }
+.facing > .big[lang=ja] { font-family: var(--mincho); font-weight: 700; line-height: 1.45; letter-spacing: .02em; font-feature-settings: 'palt'; font-size: clamp(26px, 2.9vw, 40px) }
+.page .facing > .big[lang=en] { font-size: clamp(27px, 3.1vw, 43px); font-family: Newsreader, Georgia, serif; font-weight: 600; line-height: 1.14; letter-spacing: -.015em; font-feature-settings: normal; text-wrap: balance }
+.facing u { text-decoration: none }
+.facing > :nth-child(5) u:first-of-type, .facing > :nth-child(6) u:last-of-type { text-decoration: underline 2px var(--tie); text-underline-offset: 6px }
+.twin figure { margin-top: clamp(44px, 5.4vw, 84px) }
+
+/* ───── 本になる ───── */
+.shelf { display: flex; align-items: flex-end; gap: clamp(28px, 4.6vw, 76px); margin-top: clamp(44px, 5.4vw, 84px) }
+.shelf figure { flex: 1 1 0 }
+.shelf .cover { flex-grow: 1.32 }
+.shelf .spread { flex-grow: 1.78 }
+.shelf .spread div { display: flex }
+.shelf .spread img + img { border-left: 1px solid rgb(0 0 0 / 12%) }
+.shelf .paper { background: #fff; box-shadow: 0 0 0 1px rgb(10 16 30 / 9%), 0 26px 50px -28px rgb(10 16 30 / 55%) }
+.shelf figcaption { margin-top: 16px; min-height: 3.5em }
+
+/* ───── 持ち歩く ───── */
+.plan .two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px clamp(40px, 7vw, 110px); align-items: center }
+.plan p { margin-top: 22px; max-width: 30em; color: var(--soft) }
+.plan h2 + p { margin-top: clamp(24px, 2.6vw, 36px) }
+.plan + .make { padding-top: 0 }
+.away { background: var(--tint); overflow: clip }
+.away > div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px clamp(32px, 7vw, 110px); align-items: center }
+.away .text { padding-block: clamp(64px, 8vw, 120px) }
+.away p { margin-top: 20px; max-width: 30em }
+.dev { position: relative; align-self: end; height: clamp(320px, 39vw, 540px) }
+.dev > div { position: absolute; left: 0; top: 0; width: 72%; border-radius: 26px; padding: 12px; background: #15181e; box-shadow: 0 0 0 1px light-dark(transparent, #3a4252), 0 30px 60px -24px rgb(10 16 30 / 55%) }
+.dev img { border-radius: 15px }
+.dev > div + div { left: auto; right: 0; top: 17%; width: 33%; border-radius: 32px; padding: 7px }
+.dev > div + div img { border-radius: 25px }
+
+/* ───── 手元に残る ───── */
+.own .two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px clamp(40px, 7vw, 110px); align-items: start }
+.own h2 { font-size: clamp(28px, 3.05vw, 42px) }
+.own ul { margin: clamp(28px, 3.4vw, 48px) 0 0; padding: 0; list-style: none }
+.own li { padding: 22px 0; border-top: 1px solid var(--rule) }
+.own li b { display: block; font: 700 clamp(18px, 1.5vw, 21px)/1.65 var(--mincho); font-feature-settings: 'palt'; letter-spacing: .02em }
+.own li span { display: block; margin-top: 4px; color: var(--soft) }
+.pair pre { margin: 0; padding: clamp(18px, 2.4vw, 32px); background: #141c2e; color: #e9ebf0; font: 14px/1.85 'IBM Plex Mono', ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere }
+.pair i { font-style: normal; color: #f39a80 }
+.pair picture { padding: clamp(10px, 1.6vw, 24px); background: light-dark(#fcfcfb, #1b1d20) }
+.own .apply { width: 74%; margin: 28px 0 0 auto; position: relative; z-index: 1 }
+
+/* ───── 索引と奥付 ───── */
+.index { border-top: 1px solid var(--rule) }
+.index .in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 36px clamp(32px, 5vw, 80px) }
+.index dl { columns: 3 230px; column-gap: clamp(28px, 3.4vw, 56px) }
+.index .g { display: grid; grid-template-columns: 1.9em minmax(0, 1fr); break-inside: avoid; padding-bottom: 20px }
+.index .g + .g[data-k] { padding-top: 10px }
+.index .g::before { content: attr(data-k); font: 500 19px/1.55 var(--mincho); color: var(--soft) }
+.index dt { font: 700 17px/1.7 var(--mincho); letter-spacing: .02em }
+.index dd { font-size: 14px; line-height: 1.75; color: var(--soft) }
+.colophon { background: var(--deep); color: #dfe2e8 }
+.colophon .in { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px clamp(40px, 7vw, 110px); padding-block: clamp(64px, 8vw, 128px); align-items: start }
+.colophon .logo { --s: clamp(88px, 8.4vw, 124px); color: #f4f4f0; margin-bottom: 40px }
+.colophon small { display: block; margin-top: 16px; color: #aab1bf }
+.colophon dl { border-top: 1px solid #3a4459 }
+.colophon dl > div { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 4px 20px; padding: 15px 0; border-bottom: 1px solid #3a4459; font-size: 15px; line-height: 1.8 }
+.colophon dt { color: #aab1bf }
+
+/* ───── 英語の組み ───── */
+:root[data-lang=en] .page[lang=ja], :root:not([data-lang=en]) .page[lang=en] { display: none }
+.page[lang=en] { font-family: Figtree, system-ui, sans-serif; line-height: 1.62; font-size: 17px; --mincho: Newsreader, Georgia, serif }
+.page[lang=en] :is(h1, h2, h3) { font-feature-settings: normal; font-weight: 600; letter-spacing: -.015em; text-wrap: balance; word-break: normal }
+.page[lang=en] h2 { font-size: clamp(33px, 4.2vw, 58px); line-height: 1.08; letter-spacing: -.022em }
+.page[lang=en] h3 { font-size: clamp(23px, 2vw, 28px); line-height: 1.24 }
+.page[lang=en] .quote p { line-height: 1.86; text-align: start; font-size: clamp(20px, 1.95vw, 28px) }
+.page[lang=en] .quote .b { text-underline-offset: 6px }
+.page[lang=en] .make figcaption { font-size: 17px; line-height: 1.62 }
+.page[lang=en] .own li b { font-size: clamp(20px, 1.6vw, 23px); font-weight: 600; line-height: 1.35; letter-spacing: -.01em; font-feature-settings: normal }
+.page[lang=en] .index dt { font-size: 18.5px; font-weight: 600; line-height: 1.5; letter-spacing: 0 }
+.page[lang=en] .index dd { font-size: 14.5px; line-height: 1.55 }
+.page[lang=en] .index .g::before { line-height: 1.45 }
+.page[lang=en] .own h2 { font-size: clamp(32px, 3.5vw, 48px) }
+.page[lang=en] .shelf .cover { flex-grow: 1.3 }
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  .page[lang=ja] .hero { grid-template: 'art h1' auto 'lead h1' auto 'do h1' 1fr / minmax(0, 1fr) auto; min-height: 0; padding-block: 84px 40px; align-items: start }
+  .page[lang=ja] .hero .lead { writing-mode: horizontal-tb; margin: 26px 0 22px; line-height: 1.95; letter-spacing: .03em; font-size: 17px }
+  .page[lang=ja] .hero .lead span { display: inline-block }
+  .page[lang=ja] .hero .do { width: auto; grid-template-columns: auto auto; justify-content: start; gap: 20px; align-items: center }
+  .page[lang=ja] h1 { font-size: clamp(42px, 5.9vw, 62px); align-self: start }
+  .page[lang=ja] .art { width: 100%; margin-left: 0 }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  .page[lang=en] .hero { grid-template: 'logo logo' auto 'h1 h1' auto 'lead do' auto 'art art' auto / minmax(0, 1fr) auto; column-gap: 40px }
+  .page[lang=en] h1 { font-size: 7.5vw }
+  .page[lang=en] .hero .do { margin-top: clamp(28px, 5svh, 56px) }
+  .page[lang=en] .art { margin-top: 0; max-width: 780px; justify-self: center }
+}
+@media (max-width: 1040px) {
+  .ask .rows { gap: 0 64px }
+  .own .two, .plan .two { grid-template-columns: minmax(0, 1fr) }
+  .own .apply { width: 62% }
+  .index .in { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 860px) {
+  .head, .ask .rows, .make .set, .away > div, .colophon .in { grid-template-columns: minmax(0, 1fr) }
+  .head { align-items: start }
+  /* 線は、段落から4つの問いへ縦に下りる */
+  .tied { display: none }
+  .quote { position: static; margin-bottom: 0; padding-bottom: 44px }
+  .ask .answers { gap: 64px; padding-left: 26px; position: relative }
+  .answers > div { position: relative }
+  .answers > div::before { content: ''; position: absolute; left: -31px; top: 10px; width: 13px; height: 12px; border-radius: 50%; background: var(--tie) }
+  .answers > div:not(:last-child)::after, .answers::before { content: ''; position: absolute; left: -26px; top: 16px; bottom: -80px; width: 3px; border-radius: 2px; background: var(--tie) }
+  .answers::before { left: 0; top: -28px; bottom: auto; height: 44px }
+  .make .tall { grid-column: auto; grid-row: auto; max-width: 440px }
+  .make .low { width: 100% }
+  .make .tall img { aspect-ratio: 9 / 10; object-fit: cover; object-position: 100% 0 }
+  .page[lang=en] .make .tall img { object-position: 0 0 }
+  .away .text { padding-bottom: 0 }
+  .dev { height: min(70vw, 560px); max-width: 640px; width: 100% }
+  .own .apply { width: 78% }
+  .answers figure { max-width: 460px }
+}
+@media (max-width: 760px) {
+  .band { padding-block: 84px }
+  .hero { padding-block: 14px 56px; column-gap: 18px }
+  .page[lang=ja] .hero { grid-template: 'logo h1' auto 'lead h1' 1fr 'do do' auto 'art art' auto / minmax(0, 1fr) auto }
+  .page[lang=en] .hero { grid-template: 'logo' auto 'h1' auto 'lead' auto 'do' auto 'art' auto / minmax(0, 1fr) }
+  .hero .logo { grid-area: logo; --s: 58px; align-self: start }
+  .hero h1 { grid-area: h1 } .hero .lead { grid-area: lead } .hero .do { grid-area: do } .hero .art { grid-area: art }
+  .lang { top: 12px }
+  .page[lang=ja] h1 { writing-mode: vertical-rl; margin-top: 48px; font-size: clamp(38px, 12.2vw, 62px); line-height: 1.5; letter-spacing: .02em; white-space: nowrap }
+  .page[lang=ja] h1 span { display: block }
+  .page[lang=ja] h1 span + span { padding-inline-start: 2.9em }
+  .page[lang=ja] .hero .lead { writing-mode: vertical-rl; justify-self: end; margin-top: 26px; max-height: 22em; font: 500 15px/2 var(--mincho); letter-spacing: .05em }
+  .page[lang=en] h1 { margin-top: 22px; font-size: clamp(44px, 13.4vw, 80px); line-height: 1; letter-spacing: -.03em }
+  .page[lang=en] .hero .lead { margin-top: 20px; font-size: 18px }
+  .hero .do { margin-top: 26px }
+  .art { aspect-ratio: 400 / 640; margin: 34px 0 0; max-width: 460px; width: 100%; justify-self: center }
+  .art .wide { display: none }
+  .art .book { inset: auto; left: -34%; top: 32%; width: 158% }
+  .art .ms { left: 1%; top: 0; width: 93%; transform: rotate(-1.2deg) }
+  .art .note { left: 26%; top: 44.4%; width: 65.5%; transform: rotate(3deg) }
+  .art .tie.tall { animation-name: fall }
+  .stage { aspect-ratio: auto; height: min(680px, 80svh) }
+  .stage a::after { content: ''; position: absolute; inset: auto 0 0; height: 34%; background: linear-gradient(transparent, light-dark(rgb(252 252 251 / 96%), rgb(27 29 32 / 96%)) 78%) }
+.stage .btn { z-index: 1; bottom: 7%; padding-inline: 26px; font-size: 17px }
+  .twin { background: var(--tint) }
+  .facing { grid-template-columns: minmax(0, 1fr); gap: 8px }
+  .facing > :nth-child(even) { padding-bottom: 22px; border-bottom: 1px solid var(--rule); margin-bottom: 16px; color: var(--soft) }
+  .page .facing > .big:nth-child(even) { font-size: 22px }
+  .facing u { text-decoration: none }
+  .dev { height: 92vw }
+  .own .apply { width: 92% }
+  .shelf { flex-wrap: wrap; gap: 44px 6% }
+  .shelf figure { flex: 0 0 47% } .shelf .tech { order: 2 } .shelf .spread { flex-basis: 100%; order: 3 } .page[lang=en] .shelf .cover { flex-basis: 64% }
+  .shelf figcaption { min-height: 0 }
+  .index dl { columns: 2; column-gap: 24px }
+  .index .g { display: block; padding-bottom: 18px } .index .g[data-k]::before { display: block; border-bottom: 1px solid var(--rule); margin-bottom: 8px }
+  .index dd, .page[lang=en] .index dd { font-size: 13px; line-height: 1.65 }
+  .colophon dl > div { grid-template-columns: minmax(0, 1fr) }
+}
+@keyframes fall { from { clip-path: inset(-10% -10% 100% -10%) } to { clip-path: inset(-10% -10% -10% -10%) } }
+@media (prefers-reduced-motion: reduce) { .art .tie { animation: none } .quote p, .quote mark { transition: none } }
+</style>
+<!-- JavaScript がないときは、日本語版の下に英語版も続けて出す -->
+<noscript><style>:root .page.page.page { display: block !important } .lang, .after { display: none }</style></noscript>
+</head>
+<body>
+
+<div class="page" lang="ja">
+<header class="hero">
+  <div class="logo"><img src="img/logo-icon.webp" width="240" height="240" alt="" loading="lazy"><span>fude</span></div>
+  <a class="lang" href="#en" lang="en">English</a>
+  <div class="say">
+    <h1><span>なぜこう書いたかを、</span><span>文が覚えている</span></h1>
+    <p class="lead"><span>長い本を書くためのエディタです。</span><span>手書きのメモ、根拠にした資料、以前の表現を、</span><span>原稿の一文ごとに結び付けておけます。</span></p>
+    <div class="do"><a class="btn go" href="demo/index.html">試してみる</a><small>Mac、iPad、iPhone<br><span>開発中のため、</span><span>まだ配布していません。</span></small></div>
+  </div>
+  <div class="art" role="img" aria-label="筆で描いた本の左のページに原稿の段落、右のページに方眼紙の手書きメモがあり、原稿の一文とメモの式が朱色の線で結ばれている"><picture class="l book"><source media="(max-width: 760px)" srcset="img/art-book-s-light.webp" width="960" height="721"><img src="img/art-book-light.webp" width="1480" height="1112" alt="" loading="lazy"></picture><picture class="k book"><source media="(max-width: 760px)" srcset="img/art-book-s-dark.webp" width="960" height="721"><img src="img/art-book-dark.webp" width="1480" height="1112" alt="" loading="lazy"></picture><div class="ms"><picture class="l"><img src="img/art-ms-light.webp" width="1000" height="664" alt="" loading="lazy"></picture><picture class="k"><img src="img/art-ms-dark.webp" width="1000" height="664" alt="" loading="lazy"></picture></div><div class="note"><img src="img/art-note.webp" width="760" height="946" alt="" loading="lazy"></div><img class="tie wide" src="img/art-line-wide.webp" width="497" height="229" alt="" loading="lazy" style="left:37.9%;top:53.795%;width:24.85%"><img class="tie tall" src="img/art-line-tall.webp" width="224" height="1155" alt="" loading="lazy" style="left:77.25%;top:28.125%;width:18.667%"></div>
+</header>
+
+<main>
+<section class="ask band"><div class="wrap">
+  <div class="head"><h2><span>半年後の</span><span>自分の疑問に、</span><br><span>その文が答える</span></h2><p>長い本では、書いた本人が、書いた理由を忘れてしまいます。fude では、読み返したときに浮かぶ四つの疑問の答えを、原稿の文に結び付けておけます。</p></div>
+  <div class="rows">
+    <blockquote class="quote"><p>そこで，計算機はNTP（Network Time Protocol）を使い，時刻サーバーに問い合わせて時計を合わせる．NTPは，<mark class="a">行きと帰りの遅延が等しいと仮定して</mark>，時計のずれを推定する．実際には両者が異なることも多く，そのときは<mark class="b">行きと帰りの遅延の差の半分だけ誤差が生じる</mark>．</p><footer><small>サンプルの本『時間と合意』の一段落</small></footer></blockquote>
+    <div class="answers">
+      <div data-of="a" data-at=".3"><h3>なぜ、こう書いた？</h3><p>迷ったことや、あとで確かめることを、余白のメモに残します。書き出した本には出ません。</p><figure class="pane"><picture class="l"><img src="img/why-memo-light.webp" width="1100" height="399" alt="原稿の仮定の部分に印が付き、右の余白に「この仮定が崩れる具体例を加える。行きと帰りで経路が異なる場合など」というメモが並んでいる" loading="lazy"></picture><picture class="k"><img src="img/why-memo-dark.webp" width="1100" height="399" alt="原稿の仮定の部分に印が付き、右の余白に「この仮定が崩れる具体例を加える。行きと帰りで経路が異なる場合など」というメモが並んでいる" loading="lazy"></picture></figure></div>
+      <div data-of="b" data-at=".82"><h3>何を根拠にしている？</h3><p>写真に撮った手書きのノートや、PDF の該当箇所が、その文から開きます。</p><figure class="pane"><picture class="l"><img src="img/why-source-light.webp" width="1040" height="1311" alt="資料のパネルに手書きのノートの写真が開き、「誤差 = (d1 − d2) ÷ 2」の式が囲まれている" loading="lazy"></picture><picture class="k"><img src="img/why-source-dark.webp" width="1040" height="1311" alt="資料のパネルに手書きのノートの写真が開き、「誤差 = (d1 − d2) ÷ 2」の式が囲まれている" loading="lazy"></picture></figure></div>
+      <div data-of="c" data-at=".3"><h3>何を前提にしている？</h3><p>前提となる段落まで、矢印でたどれます。前提を書き換えると、見直す段落が一覧に出ます。</p><figure class="pane"><picture class="l"><img src="img/why-logic-light.webp" width="1040" height="903" alt="段落どうしの前提と帰結が、上から下への矢印の図になっている" loading="lazy"></picture><picture class="k"><img src="img/why-logic-dark.webp" width="1040" height="903" alt="段落どうしの前提と帰結が、上から下への矢印の図になっている" loading="lazy"></picture></figure></div>
+      <div data-of="d" data-at=".42"><h3>前は、どう書いていた？</h3><p>同じ段落の過去の表現を、いまと見比べられます。違う箇所だけを戻すこともできます。</p><figure class="pane"><picture class="l"><img src="img/why-past-light.webp" width="1040" height="881" alt="同じ段落の過去の表現に、いまと違う箇所の印が付いている。下に「この表現に戻す」のボタンがある" loading="lazy"></picture><picture class="k"><img src="img/why-past-dark.webp" width="1040" height="881" alt="同じ段落の過去の表現に、いまと違う箇所の印が付いている。下に「この表現に戻す」のボタンがある" loading="lazy"></picture></figure></div>
+    </div>
+    <svg class="tied" aria-hidden="true"></svg>
+  </div>
+</div></section>
+
+<section class="live band"><div class="wrap">
+  <div class="head"><h2><span>この原稿を、</span><span>ここで書き換えてみる</span></h2><p>本物の fude が、このページの中で動きます。編集した内容は、ページを閉じると消えます。AI の機能、書き出し、表紙のデザインは、アプリ版でのみ利用できます。</p></div>
+  <div class="stage"><a href="demo/index.html" data-wait="読み込み中…" data-back="編集中の原稿に戻る" data-title="fude の試用版"><picture class="l"><source media="(max-width: 760px)" srcset="img/try-s-light.webp" width="700" height="1360"><img src="img/try-light.webp" width="2000" height="1219" alt="fude の画面。左に本のアウトライン、中央に原稿、右の余白にメモと根拠が並んでいる" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/try-s-dark.webp" width="700" height="1360"><img src="img/try-dark.webp" width="2000" height="1219" alt="fude の画面。左に本のアウトライン、中央に原稿、右の余白にメモと根拠が並んでいる" loading="lazy"></picture><span class="btn">この原稿を編集する</span></a></div>
+  <div class="after"><button type="button" hidden>試用版を閉じる</button></div>
+</div></section>
+
+<section class="plan band"><div class="wrap two">
+  <div><h2><span>章の骨組みを、</span><span>1枚の表で見る</span></h2><p>段落ごとに、言いたいことを述べた一文（トピックセンテンス）を抜き出して並べます。上から読んでいくと、話が飛んでいる所や、同じことの繰り返しに気付けます。</p><p>書く前の設計にも使えます。言いたいことを1文ずつ並べると、それがそのまま段落の書き出しになります。</p></div>
+  <figure class="pane"><picture class="l"><img src="img/plan-light.webp" width="1440" height="1321" alt="章の段落が1行ずつ並んだ表。トピックセンテンス、役割、支持文の数、根拠の数の欄がある" loading="lazy"></picture><picture class="k"><img src="img/plan-dark.webp" width="1440" height="1321" alt="章の段落が1行ずつ並んだ表。トピックセンテンス、役割、支持文の数、根拠の数の欄がある" loading="lazy"></picture></figure>
+</div></section>
+
+<section class="make band"><div class="wrap">
+  <div class="head"><h2><span>図も表も、</span><span>原稿の中でつくる</span></h2><p>数式、引用、脚注、ルビは、入力したその場で本の形に整います。図や表のために、別のソフトを開く必要はありません。</p></div>
+  <div class="set">
+    <figure class="fig"><div class="pane"><picture class="l"><img src="img/draw-light.webp" width="1856" height="1440" alt="図の編集画面。執筆から刊行までの流れを、記号と矢印で描いている" loading="lazy"></picture><picture class="k"><img src="img/draw-dark.webp" width="1856" height="1440" alt="図の編集画面。執筆から刊行までの流れを、記号と矢印で描いている" loading="lazy"></picture></div><figcaption><h3>つないだ矢印は、動かしても離れない</h3><p>フローチャート、構成図、年表などのテンプレートから描き始められます。人、建物、機器、自然など、100種以上の記号も使えます。</p></figcaption></figure>
+    <figure class="tall"><div class="pane"><picture class="l"><source media="(max-width: 760px)" srcset="img/tate-s-light.webp" width="720" height="799"><img src="img/tate-light.webp" width="860" height="1759" alt="書いている章が、縦書きで映っているパネル" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/tate-s-dark.webp" width="720" height="799"><img src="img/tate-dark.webp" width="860" height="1759" alt="書いている章が、縦書きで映っているパネル" loading="lazy"></picture></div><figcaption><h3>縦書きを、隣で確かめながら書く</h3><p>書いている章が、隣のパネルに縦書きで映ります。原稿を書き換えると、すぐに反映されます。</p></figcaption></figure>
+    <figure class="low"><div class="pane"><picture class="l"><img src="img/table-light.webp" width="1400" height="811" alt="表のマス目を直接編集しているところ。表の上に、行と列を操作するボタンが出ている" loading="lazy"></picture><picture class="k"><img src="img/table-dark.webp" width="1400" height="811" alt="表のマス目を直接編集しているところ。表の上に、行と列を操作するボタンが出ている" loading="lazy"></picture></div><figcaption><h3>表は、マス目をクリックして入力する</h3><p>Excel などの表も、ペーストできます。Markdown の記号を揃える必要はありません。</p></figcaption></figure>
+  </div>
+</div></section>
+
+<section class="twin band"><div class="wrap">
+  <div class="facing">
+    <h2 class="big" lang="ja"><span>日本語版と英語版を、</span><span>並べて書く</span></h2><p class="big" lang="en"><span>Write in two languages,</span> <span>side by side</span></p>
+    <p lang="ja">左右の同じ段落が、同じ高さにそろいます。まだ訳のない所には原文が薄く出て、そこを押すと訳を書き始められます。</p><p lang="en">Matching paragraphs line up across the page. Where there is no translation yet, the original shows faintly. Click it and start writing.</p>
+    <p lang="ja"><u>原文を書き換えると</u>、訳の<u>更新が必要な段落</u>に印が付きます。</p><p lang="en"><u>Rewrite the original</u>, and the paragraphs whose <u>translation is now outdated</u> are marked.</p>
+    <p lang="ja">AI に訳案を作らせることもできます。訳案は、「反映」を押すまで原稿に入りません。</p><p lang="en">AI can draft the translation. Drafts stay out of the manuscript until you accept them.</p>
+    <p lang="ja">英語に限らず、必要な言語の版を加えられます。</p><p lang="en">Add an edition in any language you need.</p>
+    <svg class="tied" aria-hidden="true"></svg>
+  </div>
+  <figure class="pane"><picture class="l"><source media="(max-width: 760px)" srcset="img/twin-s-light.webp" width="960" height="1280"><img src="img/twin-light.webp" width="2300" height="1420" alt="同じ章の日本語版と英語版が、段落の位置をそろえて左右に並んでいる" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/twin-s-dark.webp" width="960" height="1280"><img src="img/twin-dark.webp" width="2300" height="1420" alt="同じ章の日本語版と英語版が、段落の位置をそろえて左右に並んでいる" loading="lazy"></picture></figure>
+</div></section>
+
+<section class="press band"><div class="wrap">
+  <div class="head"><h2><span>縦書きの小説も、</span><span>数式のある技術書も</span></h2><p>書名、本の種類、判型を選ぶと、すぐに書き始められ、そのまま書き出せる本ができます。書き出せる形式は、PDF、EPUB、Web、Word です。</p></div>
+  <div class="shelf">
+    <figure class="cover"><div class="pane"><picture class="l"><img src="img/cover-c-light.webp" width="968" height="1360" alt="表紙の編集画面。紺の地に線の模様があり、題の「時間と合意」が選択されている" loading="lazy"></picture><picture class="k"><img src="img/cover-c-dark.webp" width="968" height="1360" alt="表紙の編集画面。紺の地に線の模様があり、題の「時間と合意」が選択されている" loading="lazy"></picture></div><figcaption>表紙も fude でデザインできます。PDF、Web、EPUB に使えます。</figcaption></figure>
+    <figure class="spread"><div class="paper"><img src="img/story-2.webp" width="840" height="1244" alt="" loading="lazy"><img src="img/story-1.webp" width="840" height="1244" alt="縦書きの小説の見開き。章題「閉館の鐘」に続く本文に、ルビと圏点が付いている" loading="lazy"></div><figcaption>縦書きの小説。ルビ、圏点、縦中横にも対応しています。</figcaption></figure>
+    <figure class="tech"><div class="paper"><img src="img/tech.webp" width="840" height="1191" alt="横書きの技術書のページ。節の番号、数式、図が並んでいる" loading="lazy"></div><figcaption>横書きの技術書。どちらも、fude のひな形の本を PDF に書き出したページです。</figcaption></figure>
+  </div>
+</div></section>
+
+<section class="away"><div class="wrap">
+  <div class="text"><h2><span>Mac で書いて、</span><span>iPad で読み返す</span></h2><p>本のフォルダを iCloud Drive に置けば、どのデバイスでも同じ本を開けます。GitHub などのリポジトリからクローンすることもできます。</p><p>iPhone では、まず閲覧用の画面で開きます。移動中に読み返して、気になった文にメモだけを残せます。</p></div>
+  <div class="dev"><div><picture class="l"><source media="(max-width: 760px)" srcset="img/pad-s-light.webp" width="660" height="894"><img src="img/pad-light.webp" width="980" height="1328" alt="iPad で開いた原稿" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/pad-s-dark.webp" width="660" height="894"><img src="img/pad-dark.webp" width="980" height="1328" alt="iPad で開いた原稿" loading="lazy"></picture></div><div><picture class="l"><img src="img/phone-light.webp" width="560" height="1142" alt="iPhone で開いた原稿" loading="lazy"></picture><picture class="k"><img src="img/phone-dark.webp" width="560" height="1142" alt="iPhone で開いた原稿" loading="lazy"></picture></div></div>
+</div></section>
+
+<section class="own band"><div class="wrap two">
+  <div><h2><span>原稿は、</span><span>普通のファイルのまま</span></h2>
+    <ul><li><b>ファイルに残るのは、Quarto の標準的な記法だけ</b><span>メモや根拠は別のファイルに、履歴は Git に保存されます。</span></li><li><b>触っていない段落は、1文字も変えない</b><span>開いて保存しただけで、改行や記号の書き方が変わることはありません。</span></li><li><b>AI の提案は、「反映」を押したものだけが入る</b><span>使う AI は、Claude Code、Codex、Antigravity のコマンドか、Anthropic、OpenAI、Google の API から選べます。</span></li><li><b>いつ fude をやめても、続きを書ける</b><span>同じファイルを、ほかのテキストエディタや Quarto でそのまま開けます。</span></li></ul>
+  </div>
+  <div>
+    <div class="pair pane"><pre><i>::: {#def-hb}</i>
+<i>##</i> 先行関係
+
+イベント<i>$e$</i>と<i>$e'$</i>について，次のいずれかが成り立つとき，<i>$e$</i>は<i>$e'$</i>に<i>**</i>先行する<i>**</i>といい，<i>$e \to e'$</i>と書く．
+…
+<i>:::</i></pre><picture class="l"><img src="img/def-light.webp" width="1304" height="514" alt="上の記法が、fude の画面では定義の枠と数式に整って見える" loading="lazy"></picture><picture class="k"><img src="img/def-dark.webp" width="1304" height="514" alt="上の記法が、fude の画面では定義の枠と数式に整って見える" loading="lazy"></picture></div>
+    <figure class="apply pane"><picture class="l"><img src="img/apply-light.webp" width="1100" height="468" alt="AI の指摘が並び、元の文の取り消し線に、直した案が続いている。それぞれに「反映」と「無視」のボタンがある" loading="lazy"></picture><picture class="k"><img src="img/apply-dark.webp" width="1100" height="468" alt="AI の指摘が並び、元の文の取り消し線に、直した案が続いている。それぞれに「反映」と「無視」のボタンがある" loading="lazy"></picture></figure>
+  </div>
+</div></section>
+
+<section class="index band"><div class="wrap in">
+  <h2><span>そのほかの</span><span>機能の索引</span></h2>
+  <dl>
+      <div class="g" data-k="あ"><div><dt>赤入れの受け取り</dt><dd>編集者が Word に入れた変更とコメントを取り込み、1件ずつ反映する</dd></div></div>
+      <div class="g"><div><dt>移動</dt><dd>節を別の章へ、メモや根拠ごと移す</dd></div></div>
+      <div class="g" data-k="か"><div><dt>画像</dt><dd>SVG、PNG、JPEG などを、ドロップかペーストで入れる</dd></div></div>
+      <div class="g"><div><dt>脚注</dt><dd>文の切れ目で / を入力して入れる</dd></div></div>
+      <div class="g"><div><dt>原稿の取り込み</dt><dd>Word やテキストの原稿を、章に分けて追加する</dd></div></div>
+      <div class="g" data-k="さ"><div><dt>索引</dt><dd>語を選んで登録すると、ページ番号の付いた索引が本の最後に入る</dd></div></div>
+      <div class="g"><div><dt>参考文献</dt><dd>引用した文献の一覧を、本の最後に自動で付ける</dd></div></div>
+      <div class="g"><div><dt>参照の確認</dt><dd>存在しないラベル、見つからない図、内容のない脚注を知らせる</dd></div></div>
+      <div class="g"><div><dt>資料の作図</dt><dd>考えを整理する図を fude で描き、根拠として結び付ける</dd></div></div>
+      <div class="g"><div><dt>Zen モード</dt><dd>原稿のほかを隠し、いまの段落に集中する</dd></div></div>
+      <div class="g" data-k="た"><div><dt>置換</dt><dd>本全体をまとめて置換し、まとめて取り消せる</dd></div></div>
+      <div class="g" data-k="は"><div><dt>配色</dt><dd>ライトモードとダークモードを合わせて6種類</dd></div></div>
+      <div class="g"><div><dt>表記の統一</dt><dd>決めた訳語や書き方と違う所を見つけ、一度に直す</dd></div></div>
+      <div class="g"><div><dt>文献</dt><dd>題名、DOI、arXiv の番号で検索し、引用まで入れる</dd></div></div>
+      <div class="g" data-k="ま"><div><dt>マニュアル</dt><dd>fude で書かれた手引きを開き、書き換えながら覚える</dd></div></div>
+      <div class="g"><div><dt>目標と締め切り</dt><dd>残りの字数から、1日に書く量が分かる</dd></div></div>
+      <div class="g" data-k="や"><div><dt>読み上げ</dt><dd>耳で聞いて、不自然な文を見つける</dd></div></div>
+      <div class="g" data-k="ら"><div><dt>履歴</dt><dd>途中の原稿を自動で残す。Git のコミットとして記録もできる</dd></div></div>
+  </dl>
+</div></section>
+</main>
+
+<footer class="colophon"><div class="wrap in">
+  <div><div class="logo"><img src="img/logo-icon.webp" width="240" height="240" alt="" loading="lazy"><span>fude</span></div><a class="btn go" href="demo/index.html">試してみる</a><small>Mac、iPad、iPhone<br><span>開発中のため、</span><span>まだ配布していません。</span></small></div>
+  <dl><div><dt>対応する機種</dt><dd>Mac: macOS 15 以降、Apple シリコン<br>iPad、iPhone: iOS 18 以降（現在はシミュレータで確認した段階）</dd></div><div><dt>表示言語</dt><dd>日本語、英語</dd></div><div><dt>Mac 版のみの機能</dt><dd>プレビュー、書き出し</dd></div><div><dt>別に必要なもの</dt><dd>プレビューと書き出し: Quarto<br>AI による校正と翻訳: Claude Code、Codex、Antigravity のコマンド（Mac 版のみ）か、Anthropic、OpenAI、Google の API</dd></div><div><dt>このページの画面</dt><dd>本、メモ、指摘はサンプルです。</dd></div></dl>
+</div></footer>
+</div>
+
+<div class="page" lang="en">
+<header class="hero">
+  <div class="logo"><img src="img/logo-icon.webp" width="240" height="240" alt="" loading="lazy"><span>fude</span></div>
+  <a class="lang" href="#ja" lang="ja">日本語</a>
+  <div class="say">
+    <h1><span>Every sentence remembers</span> <span>why you wrote it</span></h1>
+    <p class="lead">fude is an editor for writing long books. Attach your handwritten notes, the source behind a claim, and your earlier wordings to the exact sentence they belong to.</p>
+    <div class="do"><a class="btn go" href="demo/en.html">Try it here</a><small>Mac, iPad, and iPhone<br><span>In development,</span> <span>not yet available to download.</span></small></div>
+  </div>
+  <div class="art" role="img" aria-label="A book drawn in brush strokes. On the left page is a paragraph of the manuscript, on the right a handwritten note on graph paper, and a red line joins one sentence to the formula in the note"><picture class="l book"><source media="(max-width: 760px)" srcset="img/art-book-s-light.webp" width="960" height="721"><img src="img/art-book-light.webp" width="1480" height="1112" alt="" loading="lazy"></picture><picture class="k book"><source media="(max-width: 760px)" srcset="img/art-book-s-dark.webp" width="960" height="721"><img src="img/art-book-dark.webp" width="1480" height="1112" alt="" loading="lazy"></picture><div class="ms"><picture class="l"><img src="img/en-art-ms-light.webp" width="1000" height="664" alt="" loading="lazy"></picture><picture class="k"><img src="img/en-art-ms-dark.webp" width="1000" height="664" alt="" loading="lazy"></picture></div><div class="note"><img src="img/en-art-note.webp" width="760" height="946" alt="" loading="lazy"></div><img class="tie wide" src="img/en-art-line-wide.webp" width="879" height="187" alt="" loading="lazy" style="left:18.8%;top:57.124%;width:43.95%"><img class="tie tall" src="img/en-art-line-tall.webp" width="360" height="1015" alt="" loading="lazy" style="left:17.583%;top:34.062%;width:30.0%"></div>
+</header>
+
+<main>
+<section class="ask band"><div class="wrap">
+  <div class="head"><h2><span>Six months from now,</span> <span>the sentence answers</span> <span>your questions</span></h2><p>On a long book, even the author forgets the reasons. Four questions come up whenever you reread a sentence. fude keeps the answers attached to it.</p></div>
+  <div class="rows">
+    <blockquote class="quote"><p>Computers therefore use NTP, the Network Time Protocol, to set their clocks from a time server. NTP estimates the difference between two clocks by <mark class="a">assuming that the outbound and return delays are equal</mark>. In practice they often differ, and <mark class="b">the estimate is then off by half the difference between the two delays</mark>.</p><footer><small>A paragraph from the sample book, <i>Time and Consensus</i></small></footer></blockquote>
+    <div class="answers">
+      <div data-of="a" data-at=".56"><h3>Why did I write it this way?</h3><p>Keep your doubts and your to-dos as notes in the margin. They never appear in the exported book.</p><figure class="pane"><picture class="l"><img src="img/en-why-memo-light.webp" width="1100" height="359" alt="An assumption in the manuscript is marked, and a note in the margin reads: Add a concrete case where this fails, such as different routes in each direction" loading="lazy"></picture><picture class="k"><img src="img/en-why-memo-dark.webp" width="1100" height="359" alt="An assumption in the manuscript is marked, and a note in the margin reads: Add a concrete case where this fails, such as different routes in each direction" loading="lazy"></picture></figure></div>
+      <div data-of="b" data-at=".82"><h3>What is it based on?</h3><p>Open the handwritten page you photographed, or the exact passage in a PDF, straight from the sentence.</p><figure class="pane"><picture class="l"><img src="img/en-why-source-light.webp" width="1040" height="1311" alt="A photo of a handwritten page is open in the Sources panel, with the formula error = (d1 − d2) / 2 boxed" loading="lazy"></picture><picture class="k"><img src="img/en-why-source-dark.webp" width="1040" height="1311" alt="A photo of a handwritten page is open in the Sources panel, with the formula error = (d1 − d2) / 2 boxed" loading="lazy"></picture></figure></div>
+      <div data-of="c" data-at=".3"><h3>What does it rely on?</h3><p>Follow the arrows back to the paragraphs it builds on. Rewrite one of those, and fude lists the paragraphs to check again.</p><figure class="pane"><picture class="l"><img src="img/en-why-logic-light.webp" width="1040" height="903" alt="A diagram of paragraphs, with arrows running down from premises to conclusions" loading="lazy"></picture><picture class="k"><img src="img/en-why-logic-dark.webp" width="1040" height="903" alt="A diagram of paragraphs, with arrows running down from premises to conclusions" loading="lazy"></picture></figure></div>
+      <div data-of="d" data-at=".42"><h3>How did I put it before?</h3><p>Compare past wordings with the current one. Restore a whole paragraph, or just the part that changed.</p><figure class="pane"><picture class="l"><img src="img/en-why-past-light.webp" width="1040" height="879" alt="A past wording of the paragraph, with the differences marked and a Restore button under it" loading="lazy"></picture><picture class="k"><img src="img/en-why-past-dark.webp" width="1040" height="879" alt="A past wording of the paragraph, with the differences marked and a Restore button under it" loading="lazy"></picture></figure></div>
+    </div>
+    <svg class="tied" aria-hidden="true"></svg>
+  </div>
+</div></section>
+
+<section class="live band"><div class="wrap">
+  <div class="head"><h2>Rewrite this manuscript, right here</h2><p>This is the real fude, running inside this page. Your edits disappear when you close the page. AI features, export, and cover design work only in the app.</p></div>
+  <div class="stage"><a href="demo/en.html" data-wait="Loading…" data-back="Back to your manuscript" data-title="fude trial"><picture class="l"><source media="(max-width: 760px)" srcset="img/en-try-s-light.webp" width="700" height="1360"><img src="img/en-try-light.webp" width="2000" height="1219" alt="The fude window, with the book’s outline on the left, the manuscript in the middle, and notes and sources in the margin" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/en-try-s-dark.webp" width="700" height="1360"><img src="img/en-try-dark.webp" width="2000" height="1219" alt="The fude window, with the book’s outline on the left, the manuscript in the middle, and notes and sources in the margin" loading="lazy"></picture><span class="btn">Edit this manuscript</span></a></div>
+  <div class="after"><button type="button" hidden>Close the trial</button></div>
+</div></section>
+
+<section class="plan band"><div class="wrap two">
+  <div><h2>See the bones of a chapter</h2><p>fude lists the one sentence in each paragraph that makes its point. Read down the list, and the jumps and the repetitions stand out.</p><p>Use it before you write, too. List what you want to say, one sentence at a time, and each becomes the start of a paragraph.</p></div>
+  <figure class="pane"><picture class="l"><img src="img/en-plan-light.webp" width="1440" height="1321" alt="A table with one row for each paragraph of the chapter, showing its topic sentence, its role, and how many sentences and sources support it" loading="lazy"></picture><picture class="k"><img src="img/en-plan-dark.webp" width="1440" height="1321" alt="A table with one row for each paragraph of the chapter, showing its topic sentence, its role, and how many sentences and sources support it" loading="lazy"></picture></figure>
+</div></section>
+
+<section class="make band"><div class="wrap">
+  <div class="head"><h2>Make figures and tables where you write</h2><p>Math, citations, and footnotes take their finished shape as you type. You never have to leave the manuscript to draw a figure or lay out a table.</p></div>
+  <div class="set">
+    <figure class="fig"><div class="pane"><picture class="l"><img src="img/en-draw-light.webp" width="1856" height="1440" alt="The figure editor, showing the steps from writing to publishing, drawn with symbols and arrows" loading="lazy"></picture><picture class="k"><img src="img/en-draw-dark.webp" width="1856" height="1440" alt="The figure editor, showing the steps from writing to publishing, drawn with symbols and arrows" loading="lazy"></picture></div><figcaption><h3>Arrows stay attached when you move things</h3><p>Start from a flowchart, an architecture diagram, or a timeline. There are over 100 symbols, from people and buildings to devices and nature.</p></figcaption></figure>
+    <figure class="tall"><div class="pane"><picture class="l"><source media="(max-width: 760px)" srcset="img/en-type-s-light.webp" width="760" height="844"><img src="img/en-type-light.webp" width="860" height="1662" alt="A page of the manuscript with a pseudocode listing, a theorem with a displayed inequality, and its proof" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/en-type-s-dark.webp" width="760" height="844"><img src="img/en-type-dark.webp" width="860" height="1662" alt="A page of the manuscript with a pseudocode listing, a theorem with a displayed inequality, and its proof" loading="lazy"></picture></div><figcaption><h3>Theorems and pseudocode, typeset on the page</h3><p>Type standard Quarto markup, or pick from the insert menu. The result appears right where you typed it.</p></figcaption></figure>
+    <figure class="low"><div class="pane"><picture class="l"><img src="img/en-table-light.webp" width="1400" height="811" alt="Editing a table cell in place, with buttons for rows and columns above the table" loading="lazy"></picture><picture class="k"><img src="img/en-table-dark.webp" width="1400" height="811" alt="Editing a table cell in place, with buttons for rows and columns above the table" loading="lazy"></picture></div><figcaption><h3>To fill in a table, click a cell and type</h3><p>Paste tables from Excel, too. There are no Markdown pipes to line up.</p></figcaption></figure>
+  </div>
+</div></section>
+
+<section class="twin band"><div class="wrap">
+  <div class="facing">
+    <h2 class="big" lang="en"><span>Write in two languages,</span> <span>side by side</span></h2><p class="big" lang="ja"><span>日本語版と英語版を、</span><span>並べて書く</span></p>
+    <p lang="en">Matching paragraphs line up across the page. Where there is no translation yet, the original shows faintly. Click it and start writing.</p><p lang="ja">左右の同じ段落が、同じ高さにそろいます。まだ訳のない所には原文が薄く出て、そこを押すと訳を書き始められます。</p>
+    <p lang="en"><u>Rewrite the original</u>, and the paragraphs whose <u>translation is now outdated</u> are marked.</p><p lang="ja"><u>原文を書き換えると</u>、訳の<u>更新が必要な段落</u>に印が付きます。</p>
+    <p lang="en">AI can draft the translation. Drafts stay out of the manuscript until you accept them.</p><p lang="ja">AI に訳案を作らせることもできます。訳案は、「反映」を押すまで原稿に入りません。</p>
+    <p lang="en">Add an edition in any language you need.</p><p lang="ja">英語に限らず、必要な言語の版を加えられます。</p>
+    <svg class="tied" aria-hidden="true"></svg>
+  </div>
+  <figure class="pane"><picture class="l"><source media="(max-width: 760px)" srcset="img/en-twin-s-light.webp" width="960" height="1280"><img src="img/en-twin-light.webp" width="2300" height="1420" alt="The English and Japanese editions of a chapter side by side, with matching paragraphs aligned" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/en-twin-s-dark.webp" width="960" height="1280"><img src="img/en-twin-dark.webp" width="2300" height="1420" alt="The English and Japanese editions of a chapter side by side, with matching paragraphs aligned" loading="lazy"></picture></figure>
+</div></section>
+
+<section class="press band"><div class="wrap">
+  <div class="head"><h2>From novels to textbooks</h2><p>Choose a title, a kind of book, and a trim size, and start writing. The book is ready to export from the first day, as a PDF, EPUB, website, or Word file.</p></div>
+  <div class="shelf">
+    <figure class="cover"><div class="pane"><picture class="l"><img src="img/en-cover-c-light.webp" width="968" height="1360" alt="The cover editor, with a line pattern on navy and the title Time and Consensus selected" loading="lazy"></picture><picture class="k"><img src="img/en-cover-c-dark.webp" width="968" height="1360" alt="The cover editor, with a line pattern on navy and the title Time and Consensus selected" loading="lazy"></picture></div><figcaption>Design the cover in fude, too, for the PDF, the website, and the EPUB.</figcaption></figure>
+    <figure class="novel"><div class="paper"><img src="img/en-story-1.webp" width="840" height="1298" alt="The first page of a novel, titled The Closing Bell" loading="lazy"></div><figcaption>A novel. Books in Japanese can also be set vertically, with ruby and emphasis dots.</figcaption></figure>
+    <figure class="tech"><div class="paper"><img src="img/en-tech.webp" width="840" height="1260" alt="A page from a technical book, with numbered sections, an equation, and a figure" loading="lazy"></div><figcaption>A technical book. Both are pages from PDFs of fude’s starter books.</figcaption></figure>
+  </div>
+</div></section>
+
+<section class="away"><div class="wrap">
+  <div class="text"><h2>Write on your Mac, reread on your iPad</h2><p>Keep the book’s folder in iCloud Drive and open it on any of your devices, or clone it from GitHub or another Git host.</p><p>On iPhone the book opens ready to read. When a sentence bothers you on the train, leave a note on it and fix it later.</p></div>
+  <div class="dev"><div><picture class="l"><source media="(max-width: 760px)" srcset="img/en-pad-s-light.webp" width="660" height="894"><img src="img/en-pad-light.webp" width="980" height="1328" alt="The manuscript open on iPad" loading="lazy"></picture><picture class="k"><source media="(max-width: 760px)" srcset="img/en-pad-s-dark.webp" width="660" height="894"><img src="img/en-pad-dark.webp" width="980" height="1328" alt="The manuscript open on iPad" loading="lazy"></picture></div><div><picture class="l"><img src="img/en-phone-light.webp" width="560" height="1142" alt="The manuscript open on iPhone" loading="lazy"></picture><picture class="k"><img src="img/en-phone-dark.webp" width="560" height="1142" alt="The manuscript open on iPhone" loading="lazy"></picture></div></div>
+</div></section>
+
+<section class="own band"><div class="wrap two">
+  <div><h2>Your manuscript stays an ordinary file</h2>
+    <ul><li><b>Only standard Quarto markup goes into the file</b><span>Notes and evidence are kept in separate files, and history is kept in Git.</span></li><li><b>A paragraph you don’t touch doesn’t change</b><span>Opening and saving a file never rewraps your lines or rewrites your markup.</span></li><li><b>AI suggestions go in only when you press Apply</b><span>Choose the AI you use: the Claude Code, Codex, or Antigravity command, or the Anthropic, OpenAI, or Google API.</span></li><li><b>Stop using fude, and keep writing</b><span>The same files open as they are in any text editor, and in Quarto.</span></li></ul>
+  </div>
+  <div>
+    <div class="pair pane"><pre><i>::: {#def-hb}</i>
+<i>##</i> Happened-before
+
+For events <i>$e$</i> and <i>$e'$</i>, we say that <i>$e$</i> <i>**</i>happened before<i>**</i> <i>$e'$</i>, written <i>$e \to e'$</i>, if any of the following holds.
+…
+<i>:::</i></pre><picture class="l"><img src="img/en-def-light.webp" width="1304" height="514" alt="In fude, the markup above appears as a definition with typeset math" loading="lazy"></picture><picture class="k"><img src="img/en-def-dark.webp" width="1304" height="514" alt="In fude, the markup above appears as a definition with typeset math" loading="lazy"></picture></div>
+    <figure class="apply pane"><picture class="l"><img src="img/en-apply-light.webp" width="1100" height="459" alt="AI review findings, with the original wording struck through and the suggested wording after it, each with Apply and Dismiss buttons" loading="lazy"></picture><picture class="k"><img src="img/en-apply-dark.webp" width="1100" height="459" alt="AI review findings, with the original wording struck through and the suggested wording after it, each with Apply and Dismiss buttons" loading="lazy"></picture></figure>
+  </div>
+</div></section>
+
+<section class="index band"><div class="wrap in">
+  <h2>An index of everything else</h2>
+  <dl>
+      <div class="g" data-k="B"><div><dt>Bibliography</dt><dd>Find a paper by title, DOI, or arXiv number, and cite it in one step. The list of references is added for you</dd></div></div>
+      <div class="g" data-k="C"><div><dt>Color themes</dt><dd>Six of them, for light mode and dark mode</dd></div></div>
+      <div class="g" data-k="D"><div><dt>Drawn sources</dt><dd>Sketch a diagram to think with, and attach it as evidence</dd></div></div>
+      <div class="g" data-k="F"><div><dt>Find and replace</dt><dd>Replace across the whole book, and undo it all at once</dd></div></div>
+      <div class="g"><div><dt>Footnotes</dt><dd>Type / where you want one</dd></div></div>
+      <div class="g" data-k="G"><div><dt>Goals and deadlines</dt><dd>See how much to write each day to finish on time</dd></div></div>
+      <div class="g" data-k="H"><div><dt>History</dt><dd>Snapshots are taken as you write, and you can commit to Git</dd></div></div>
+      <div class="g" data-k="I"><div><dt>Images</dt><dd>Drop in or paste SVG, PNG, JPEG, and other files</dd></div></div>
+      <div class="g"><div><dt>Import</dt><dd>Turn a Word or plain-text manuscript into chapters</dd></div></div>
+      <div class="g"><div><dt>Index</dt><dd>Select the terms, and an index with page numbers goes at the end of the book</dd></div></div>
+      <div class="g" data-k="M"><div><dt>Manual</dt><dd>Written in fude, and yours to edit as you learn</dd></div></div>
+      <div class="g"><div><dt>Moving sections</dt><dd>Send a section to another chapter, notes and evidence included</dd></div></div>
+      <div class="g" data-k="R"><div><dt>Read aloud</dt><dd>Listen to a chapter to catch awkward sentences</dd></div></div>
+      <div class="g"><div><dt>Reference checks</dt><dd>Broken labels, missing figures, and empty footnotes are flagged for you</dd></div></div>
+      <div class="g" data-k="S"><div><dt>Style rules</dt><dd>Catch terms that stray from the ones you chose, and fix them together</dd></div></div>
+      <div class="g" data-k="T"><div><dt>Tracked changes</dt><dd>Bring back your editor’s Word file, and apply the changes one by one</dd></div></div>
+      <div class="g" data-k="Z"><div><dt>Zen Mode</dt><dd>Hide everything except the manuscript, and focus on one paragraph</dd></div></div>
+  </dl>
+</div></section>
+</main>
+
+<footer class="colophon"><div class="wrap in">
+  <div><div class="logo"><img src="img/logo-icon.webp" width="240" height="240" alt="" loading="lazy"><span>fude</span></div><a class="btn go" href="demo/en.html">Try it here</a><small>Mac, iPad, and iPhone<br><span>In development,</span> <span>not yet available to download.</span></small></div>
+  <dl><div><dt>Runs on</dt><dd>Mac: macOS 15 or later on Apple silicon<br>iPad and iPhone: iOS 18 or later (so far tested only in the simulator)</dd></div><div><dt>Interface</dt><dd>English and Japanese</dd></div><div><dt>Mac only</dt><dd>Preview and export</dd></div><div><dt>Also needed</dt><dd>Preview and export: Quarto<br>AI review and translation: the Claude Code, Codex, or Antigravity command (Mac only), or an Anthropic, OpenAI, or Google API key</dd></div><div><dt>On this page</dt><dd>The book, notes, and review findings shown are samples.</dd></div></dl>
+</div></footer>
+</div>
+
+<script>
+{
+  const root = document.documentElement, still = matchMedia('(prefers-reduced-motion: reduce)')
+  /** 筆の線。a から b へ。太さは真ん中で太く、`t` まで引いたところを返す。 */
+  const stroke = ([ax, ay], [bx, by], max, t) => {
+    const pull = Math.max(60, Math.abs(bx - ax) * .52), sag = Math.min(46, Math.abs(bx - ax) * .16)
+    const P = [[ax, ay], [ax + pull, ay + sag], [bx - pull, by + sag * .7], [bx, by]], N = 44, L = [], R = []
+    const at = (t) => { const u = 1 - t; return [0, 1].map((i) => u * u * u * P[0][i] + 3 * u * u * t * P[1][i] + 3 * u * t * t * P[2][i] + t * t * t * P[3][i]) }
+    for (let i = 0; i <= N; i++) {
+      const s = (i / N) * t, [x, y] = at(s), [x2, y2] = at(s + .01), l = Math.hypot(x2 - x, y2 - y) || 1
+      const w = max / 2 * (.36 + .64 * Math.pow(Math.sin(Math.PI * Math.min(1, s * .86 + .12)), .8)) * (1 + .07 * Math.sin(s * 37))
+      const nx = -(y2 - y) / l * w, ny = (x2 - x) / l * w
+      L.push(`${(x + nx).toFixed(1)} ${(y + ny).toFixed(1)}`); R.unshift(`${(x - nx).toFixed(1)} ${(y - ny).toFixed(1)}`)
+    }
+    return `M${L.join('L')}L${R.join('L')}Z`
+  }
+  const NS = 'http://www.w3.org/2000/svg'
+  /** 線を1本。`draw(a, b)` で結び直し、`start()` で引き始める。 */
+  const thread = (svg) => {
+    const [path, from, to] = ['path', 'ellipse', 'ellipse'].map((n) => { const e = document.createElementNS(NS, n); e.setAttribute('fill', 'var(--tie)'); if (n === 'ellipse') { e.setAttribute('rx', 7); e.setAttribute('ry', 6) } svg.append(e); return e })
+    let t = 0, ends = null, raf = 0
+    const put = (e, [x, y], on) => { e.setAttribute('cx', x); e.setAttribute('cy', y); e.style.opacity = on ? 1 : 0 }
+    const paint = () => { if (!ends || !t) return void (svg.style.opacity = 0); svg.style.opacity = 1; path.setAttribute('d', stroke(ends[0], ends[1], 7, t)); put(from, ends[0], true); put(to, ends[1], t > .97) }
+    return {
+      draw(a, b) { ends = a && [a, b]; paint() },
+      start() {
+        cancelAnimationFrame(raf)
+        if (still.matches) { t = 1; return paint() }
+        const t0 = performance.now(), step = (now) => { const k = Math.min(1, (now - t0) / 480); t = Math.max(.001, 1 - Math.pow(1 - k, 3)); paint(); if (k < 1) raf = requestAnimationFrame(step) }
+        raf = requestAnimationFrame(step)
+      },
+    }
+  }
+  const mid = (r, box) => [r.right - box.left, r.top + r.height / 2 - box.top]
+
+  // 表紙の線は、絵が届いてから引く
+  for (const e of document.querySelectorAll('.art .tie')) if (!e.complete) { e.style.animation = 'none'; e.addEventListener('load', () => { e.style.animation = '' }, { once: true }) }
+
+  for (const page of document.querySelectorAll('.page')) {
+    // 一文と、四つの問い。画面の中ほどにある答えと、その文を結ぶ。
+    const rows = page.querySelector('.rows'), quote = page.querySelector('.quote'), answers = [...page.querySelectorAll('.answers > div')], one = thread(rows.querySelector('.tied'))
+    let now = null
+    const follow = () => {
+      if (!rows.offsetWidth) return
+      if (innerWidth <= 860) { quote.removeAttribute('data-on'); now = null; return }
+      const half = innerHeight / 2, box = rows.getBoundingClientRect()
+      if (box.bottom < 0 || box.top > innerHeight) return
+      const near = answers.map((a) => { const r = a.getBoundingClientRect(); return [Math.max(r.top - half, half - r.bottom, 0), a] }).sort((a, b) => a[0] - b[0])[0]
+      const on = near[0] < innerHeight * .3 ? near[1] : null
+      if (on !== now) { now = on; on ? quote.dataset.on = on.dataset.of : quote.removeAttribute('data-on'); if (on) one.start() }
+      if (!on) return one.draw(null)
+      const mark = quote.querySelector('.' + on.dataset.of), p = quote.querySelector('p').getBoundingClientRect()
+      const a = mark ? mid([...mark.getClientRects()].reduce((m, r) => (r.right > m.right ? r : m)), box) : [p.right - box.left + 4, p.top + p.height / 2 - box.top]
+      const f = on.querySelector('figure').getBoundingClientRect(), y = f.top + f.height * on.dataset.at
+      one.draw(a, [f.left - box.left, Math.max(f.top + 12, y) - box.top])
+    }
+    let due = 0
+    const soon = () => { due ||= requestAnimationFrame(() => { due = 0; follow() }) }
+    addEventListener('scroll', soon, { passive: true }); addEventListener('resize', soon); addEventListener('hashchange', soon); addEventListener('load', soon)
+    document.fonts?.ready.then(soon); soon()
+
+    // 対訳。左の「書き換える」と、右の「古くなった」を結ぶ。
+    const facing = page.querySelector('.facing'), [l, r] = [facing.children[4], facing.children[5]], two = thread(facing.querySelector('.tied'))
+    const join = () => {
+      if (!facing.offsetWidth || innerWidth <= 760) return two.draw(null)
+      const box = facing.getBoundingClientRect(), u = l.querySelector('u').getClientRects()[0], v = r.querySelector('u:last-of-type').getClientRects()[0], lines = document.createRange()
+      lines.selectNodeContents(l)
+      two.draw([lines.getBoundingClientRect().right + 16 - box.left, u.top + u.height / 2 - box.top], [r.getBoundingClientRect().left - 16 - box.left, v.top + v.height / 2 - box.top])
+    }
+    new ResizeObserver(join).observe(facing)
+    new IntersectionObserver((seen, eye) => { if (seen.some((x) => x.isIntersecting)) { eye.disconnect(); join(); two.start() } }, { threshold: .5 }).observe(r)
+
+    // 試用版。本物の fude を、その場で開く。
+    const stage = page.querySelector('.stage'), open = stage.querySelector('a'), label = open.querySelector('.btn'), close = page.querySelector('.after button')
+    const first = label.textContent
+    let frame = null, wait = false
+    const show = (on) => { open.hidden = on; frame.hidden = !on; close.hidden = !on }
+    const start = () => {
+      if (wait) return
+      if (frame) { show(true); return frame.focus({ preventScroll: true }) }
+      wait = true
+      label.textContent = open.dataset.wait
+      frame = document.createElement('iframe')
+      frame.title = open.dataset.title
+      frame.hidden = false
+      frame.style.visibility = 'hidden'
+      frame.addEventListener('load', () => { wait = false; frame.style.visibility = ''; label.textContent = open.dataset.back; show(true); frame.focus({ preventScroll: true }) }, { once: true })
+      frame.src = open.href
+      stage.append(frame)
+    }
+    const plain = (e) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.button)
+    open.addEventListener('click', (e) => { if (plain(e)) { e.preventDefault(); start() } })
+    close.addEventListener('click', () => { show(false); open.focus({ preventScroll: true }) })
+    for (const b of page.querySelectorAll('.go')) b.addEventListener('click', (e) => { if (!plain(e)) return; e.preventDefault(); stage.scrollIntoView({ block: innerWidth <= 760 ? 'start' : 'center', behavior: still.matches ? 'auto' : 'smooth' }); start() })
+  }
+  // #ja と #en で言語を替える。ほかの画面に行かないので、見ていた高さも変わらない。
+  addEventListener('hashchange', () => {
+    const l = location.hash.slice(1)
+    if (l === 'ja' || l === 'en') root.lang = root.dataset.lang = l
+  })
+}
+</script>
+</body>
+</html>

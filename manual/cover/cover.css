@@ -1,0 +1,10 @@
+/* fude が作ったファイルです。表紙を、最初のページの題の横に置きます。 (Made by fude. Puts the cover beside the title on the first page.) */
+main:has(.quarto-cover-image) { position: relative; --cover: 210px; }
+#quarto-content .quarto-cover-image { position: absolute; top: 0; right: 0; float: none; width: var(--cover); max-width: none; margin: 0; box-shadow: 0 0 0 1px rgb(0 0 0 / 8%), 0 6px 20px rgb(0 0 0 / 18%); }
+p:has(> .quarto-cover-image) { margin: 0; }
+main:has(.quarto-cover-image) #title-block-header { min-height: calc(var(--cover) * 1.4189 + 2rem); padding-right: calc(var(--cover) + 1.5rem); }
+@media (max-width: 575px) {
+  main:has(.quarto-cover-image) { --cover: 160px; }
+  #quarto-content .quarto-cover-image { left: 0; right: auto; }
+  main:has(.quarto-cover-image) #title-block-header { min-height: 0; padding: calc(var(--cover) * 1.4189 + 1.5rem) 0 0; }
+}

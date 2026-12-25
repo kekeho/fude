@@ -1,0 +1,40 @@
+# Your First Book {#sec-start}
+
+This chapter takes you from an empty folder to a first look around the window.
+
+## Create a book {#sec-new}
+
+Press ⇧⌘N to open New Book. You choose a title, an author name, a kind of book, a language, and a trim size.
+
+Click Choose Location. fude creates a folder named after your title and opens the first chapter with the cursor where the text begins. Leave Keep a history selected, and you’ll be able to look back at past wordings ([@sec-past]).
+
+You can change the title and trim size later. Click the book’s name in the upper left and choose Book Settings.
+
+## Bring in an existing manuscript {#sec-import}
+
+If you already have a draft in Word or plain text, choose Import Manuscript from the same menu. fude splits it into chapters using headings, or lines such as “Chapter 1” and “Prologue”. You see the list of chapters before anything is added, and can leave out the ones you don’t want. Comments in a Word file become notes on the sentences they were attached to. The original file is never changed.
+
+## Around the window {#sec-screen}
+
+![The fude window, with the manuscript in the center, the outline on the left, and a source on the right](../figures/screen.png){#fig-screen}
+
+The manuscript is in the center. On the left is an outline of the whole book, down to the first words of each paragraph. Click any line to go there. On the right, you open a panel when you need one ([@tbl-panels]).
+
+| Panel | Key | What it’s for |
+|:--|:--|:--|
+| Sources | ⌘1 | Read PDFs and photos, attach evidence, manage references and the index |
+| Logic | ⌘2 | See which paragraphs lead to which |
+| Review | ⌘3 | Read suggestions and apply the ones you agree with |
+| History | ⌘4 | Commit your changes and look at earlier versions |
+| Another chapter | ⌘5 | Read one chapter while writing another |
+| Parallel | Option+⌘T | Write in two languages side by side (only in books with a language edition) |
+
+: Panels on the right {#tbl-panels tbl-colwidths="[24,10,66]"}
+
+To see nothing but the text, press ⌘. and to return, press Esc.
+
+Colors, font, text size, and line length are in Settings (⌘,).
+
+::: {.callout-tip}
+Press ⌘5 to open another chapter beside this one. Press it again to close it.
+:::

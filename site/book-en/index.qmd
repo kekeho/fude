@@ -1,0 +1,7 @@
+# Preface {.unnumbered}
+
+Take a program that runs on one computer, split it across two, and it can fail in ways it never could before. One machine stops while the other keeps going. A message arrives a minute after it was sent. No reply comes back, and there is no telling whether the other side did the work. A system of computers that fail independently and cooperate over a network is called a **distributed system**.
+
+This book explains how to design distributed systems that keep working correctly in spite of such failures. It covers three subjects: time, consensus, and replication. Each is a question of agreement. How can computers agree on the order of events, on a decision, and on the contents of their data?
+
+You need only some programming experience and the basics of sets and functions. Each chapter uses results from the one before, so if you are new to the subject, start with [@sec-time] and read in order.

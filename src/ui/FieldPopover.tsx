@@ -1,0 +1,209 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { closeField, editField, MAIN, setFieldValue, stripGloss } from '../editor/field'
+import { editing } from '../editor/extensions'
+import { findBlock } from '../editor/flatten'
+import { refs } from '../editor/render'
+import { shortCite } from '../qmd/bib'
+import { parseCite } from '../qmd/markdown'
+import { labelOf } from '../sidecar/match'
+import { composing, useDesk, useOutside } from './hooks'
+import { readTable } from '../qmd/table'
+import { glossOf } from '../qmd/ruby'
+import { FootnoteField, footnoteText, GlossField } from './GlossField'
+import { TableField } from './TableField'
+import { useTexHints } from './TexHints'
+import { Reading } from './Unit'
+import { isDecoy, tall, TOUCH } from '../platform/screen'
+import { t } from '../i18n'
+
+const NAMES: Record<string, string> = {
+  'mathInline.tex': '数式',
+  'mathBlock.tex': '数式',
+  'mathBlock.attrs': '式のラベル（例: {#eq-name}）',
+  'cite.raw': '引用（例: [@key, p. 3]）',
+  'rawInline.raw': 'ソース',
+  'rawBlock.text': 'Markdown ソース',
+  'pseudocode.text': '擬似コード',
+  'frontmatter.text': '文書設定（YAML）',
+  'heading.attrs': '見出しのラベル（例: {#sec-name}）',
+  'div.attrs': 'ブロックの種類とラベル（例: {#thm-name}）',
+  'figure.src': '画像のパス（原稿からの相対パス）',
+  'figure.attrs': '図のラベルと幅（例: {#fig-name width=80%}）',
+  'codeBlock.info': 'コードの言語（例: python）',
+}
+
+/** 参照と引用の相手。題と最初の数行を見せて、そこへ移れるようにする。 */
+function Cited({ raw }: { raw: string }) {
+  const { labels, bib } = refs
+  const items = parseCite(raw).items.slice(0, 6)
+  return items.map(({ key }, i) => {
+    const label = labels.get(key)
+    const entry = bib.get(key)
+    if (label)
+      return (
+        <div key={i} className="cited">
+          <header>
+            <span>{[label.chapter ?? label.kind, label.title].filter(Boolean).join(t('　'))}</span>
+            <button type="button" className="btn is-small" title={t('⌘クリックでも移動できます。⌘[ で戻ります')} onClick={() => refs.go(key)}>
+              {t('移動')}
+            </button>
+          </header>
+          {!label.chapter && <Reading block={{ file: label.path, block: label.block }} />}
+        </div>
+      )
+    return (
+      <div key={i} className={`cited${entry ? '' : ' is-unknown'}`}>
+        {entry ? (
+          <>
+            {entry.title}
+            <small>{shortCite(entry)}</small>
+          </>
+        ) : (
+          t('「{key}」に一致する文献やラベルが見つかりません', { key })
+        )}
+      </div>
+    )
+  })
+}
+
+/** 数式の中身やラベルを直す入力欄。打つそばから原稿の表示が変わる。 */
+export function FieldPopover() {
+  const desk = useDesk()
+  const current = editing(desk.state)
+  const node = current && desk.state.doc.nodeAt(current.pos)
+  const box = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const away = useOutside<HTMLDivElement>(desk.reading && !!current, () => closeField(desk.view, false))
+  const [at, setAt] = useState({ left: 0, top: 0 })
+  const key = current ? `${current.attr}` : ''
+  const value = node && current ? String(node.attrs[current.attr] ?? '') : ''
+  const table = current?.cell && node?.type.name === 'rawBlock' && !desk.reading ? readTable(value) : null
+  const inline = !!node?.isInline || (!!node && current?.attr !== MAIN[node.type.name])
+
+  useEffect(() => {
+    if (!current) return
+    const el = input.current
+    if (!el) return
+    el.focus()
+    // {#thm-} のように途中まで入っているラベルは、続きから打てるようにする。
+    const end = /-\}$/.test(el.value) ? (/^: \{/.test(el.value) ? 2 : el.value.length - 1) : el.value.length
+    el.setSelectionRange(end, end)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, current?.pos, desk.path, !!table])
+
+  // ラベルを替えたら、本の中の参照も合わせる。
+  const bid = node?.attrs.bid as string | undefined
+  useEffect(() => {
+    if (!bid || desk.reading) return
+    const { path } = desk
+    const label = () => {
+      const hit = findBlock(desk.project.chapter(path).doc, bid)
+      return hit && labelOf(hit.node.toJSON())
+    }
+    const before = label()
+    return () => {
+      const after = label()
+      // 書きかけのラベル（`fig-` だけなど）には、合わせない。
+      if (!before || !after || before === after || /-$/.test(before) || /-$/.test(after)) return
+      const same = [...desk.project.order].some((p) => {
+        let found = false
+        desk.project.chapter(p).doc.descendants((n) => void (n.isBlock && n.attrs.bid !== bid && labelOf(n.toJSON()) === before && (found = true)))
+        return found
+      })
+      if (same) return
+      queueMicrotask(() => {
+        const done = desk.rename(before, after)
+        if (done.length) desk.say(t('{from} への参照を {to} に変更しました', { from: before, to: after }), { name: t('取り消す'), run: () => void desk.unamend(done) }, 15_000)
+      })
+    }
+  }, [bid, current?.attr])
+
+  useLayoutEffect(() => {
+    const mine = box.current ?? away.current
+    if (!current || !mine) return
+    const dom = desk.view.nodeDOM(current.pos)
+    if (!(dom instanceof HTMLElement)) return
+    const place = () => {
+      const r = dom.getBoundingClientRect()
+      const b = mine.getBoundingClientRect()
+      const below = r.bottom + 8 + b.height < tall()
+      setAt({
+        left: Math.max(12, Math.min(r.left, innerWidth - b.width - 12)),
+        top: Math.max(12, below ? r.bottom + 8 : Math.min(r.top - b.height - 8, tall() - b.height - 12)),
+      })
+    }
+    place()
+    const sheet = desk.host.closest('.sheet')
+    sheet?.addEventListener('scroll', place)
+    return () => sheet?.removeEventListener('scroll', place)
+  }, [desk, current?.pos, key, value])
+
+  const field = node && current ? `${node.type.name}.${current.attr}` : ''
+  const hints = useTexHints(input, /^math(Inline|Block)\.tex$/.test(field) ? 'math' : field === 'pseudocode.text' ? 'pseudo' : null, value, (text) => setFieldValue(desk.view, text))
+
+  if (!current || !node) return null
+  const raw = field === 'rawInline.raw' ? value : ''
+  const gloss = glossOf(raw)
+  const note = footnoteText(raw)
+  if (table) return <TableField table={table} pos={current.pos} cell={current.cell!} source={() => editField(desk.view, current.pos, 'text')} />
+  const close = () => closeField(desk.view)
+  // 読んでいるときは、相手の題と、そこへ移るボタンだけを見せる。
+  if (desk.reading)
+    return (
+      <div ref={away} className="float field" style={at}>
+        <Cited raw={value} />
+      </div>
+    )
+  return (
+    <div
+      ref={box}
+      className={`float field${inline ? ' is-inline' : ''}`}
+      style={at}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget) && !isDecoy(e.relatedTarget)) closeField(desk.view, false)
+      }}
+    >
+      {gloss ? (
+        <GlossField key={current.pos} gloss={gloss} set={(raw) => setFieldValue(desk.view, raw)} close={close} strip={() => stripGloss(desk.view)} />
+      ) : note !== null ? (
+        <FootnoteField key={current.pos} text={note} set={(raw) => setFieldValue(desk.view, raw)} close={close} />
+      ) : (
+        <>
+          <textarea
+            ref={input}
+            aria-label={t(NAMES[`${node.type.name}.${current.attr}`] ?? current.attr)}
+            spellCheck={false}
+            value={value}
+            rows={1}
+            {...hints.track}
+            onChange={(e) => {
+              hints.typed(e.target)
+              setFieldValue(desk.view, inline ? e.target.value.replace(/\n/g, ' ') : e.target.value)
+            }}
+            onKeyDown={(e) => {
+              if (composing(e) || hints.key(e)) return
+              if (e.key === 'Escape' || (e.key === 'Enter' && (inline || e.metaKey))) {
+                e.preventDefault()
+                e.stopPropagation()
+                close()
+              }
+            }}
+          />
+          {hints.list}
+          {node.type.name === 'cite' && <Cited raw={value} />}
+          <div className="foot">
+            <span>{t(NAMES[`${node.type.name}.${current.attr}`] ?? '')}</span>
+            {field === 'figure.src' && (
+              <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => (closeField(desk.view, false), desk.replaceFigure(node.attrs.bid))}>
+                {t('ファイルを選択…')}
+              </button>
+            )}
+            <button type="button" className="btn is-small" onClick={close}>
+              {TOUCH ? t('完了') : inline ? t('完了 ↩') : t('完了 ⌘↩')}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

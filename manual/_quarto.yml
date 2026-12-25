@@ -1,0 +1,52 @@
+# 本の設定。章の並びもここで決まる。
+project:
+  type: book
+  output-dir: _book
+lang: ja
+book:
+  title: 書いた理由を、残す
+  subtitle: fudeの使い方と、設計の考え方
+  chapters:
+    - index.qmd
+    - part: 考え方
+      chapters:
+        - chapters/why.qmd
+        - chapters/principles.qmd
+    - part: 使い方
+      chapters:
+        - chapters/start.qmd
+        - chapters/write.qmd
+        - chapters/reason.qmd
+        - chapters/polish.qmd
+        - chapters/translate.qmd
+        - chapters/finish.qmd
+        - chapters/together.qmd
+  appendices:
+    - chapters/keys.qmd
+bibliography: bib/references.bib
+number-sections: true
+language:
+  crossref-ch-prefix: 章
+  crossref-sec-prefix: 節
+filters:
+  - _filters/ja-pdf.lua
+  - quarto
+  - _filters/ja-refs.lua
+format:
+  pdf:
+    documentclass: jlreq
+    classoption:
+      - book
+      - "`paper={148mm,210mm}`{=latex}"
+      - fontsize=10pt
+    pdf-engine: lualatex
+    indent: true
+    toc-depth: 2
+    colorlinks: false
+  epub: default
+  html: default
+  docx: default
+
+metadata-files:
+  - _filters/fude-ruby.yml
+  - cover/cover.yml

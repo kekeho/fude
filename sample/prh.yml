@@ -1,0 +1,15 @@
+# 本の中で統一する表記。textlint（prh）も同じファイルを読む。
+version: 1
+rules:
+  - expected: ，
+    pattern: 、
+  - expected: ．
+    pattern: 。
+  - expected: 合意
+    pattern: コンセンサス
+  - expected: サーバー
+    pattern: /サーバ(?!ー)/
+  - expected: ベクタークロック
+    pattern: /ベクトルクロック|ベクトル時計/
+  - expected: リーダー
+    pattern: /リーダ(?!ー)/

@@ -1,0 +1,98 @@
+---
+title: 時間と順序
+lang: ja
+---
+
+# 時間と順序 {#sec-time}
+
+分散システムには，全員が同じ時刻を読める時計がない．
+それでも，どの出来事がどの出来事に影響しえたかは決められる．
+この章では，時刻のかわりに**因果**で順序を考える．
+
+## 時計はずれる {#sec-drift}
+
+水晶発振器の周波数は，温度や個体差で変わる．
+そのため，2台の計算機の時計は，合わせた直後から少しずつ離れていく．
+ずれの速さを$\rho$とすると，$\tau$秒後の差は最大で$2\rho\tau$になる．
+
+NTPは時計を合わせるための手順である．往復の遅延が対称だと仮定して，ずれを見積もる．この仮定が崩れると，見積もりは遅延の差の半分だけ狂う．
+
+- 時計は進みも遅れもする．
+- 合わせ直すと，時刻が**巻き戻る**ことがある．
+  - 巻き戻りは，経過時間の計算を負にする．
+- うるう秒の扱いは実装によって違う．
+
+## 先行関係 {#sec-hb}
+
+時刻を使わずに順序を決めるには，情報の伝わり方を見ればよい\index{せんこうかんけい@先行関係}．
+Lamportはこの考えを次の形に定めた[@lamport1978time]．
+
+::: {#def-hb}
+## 先行関係
+
+イベント$e$，$e'$について，次のいずれかが成り立つとき，$e$は$e'$に**先行する**といい，$e \to e'$と書く．
+
+1. 同じプロセスで，$e$の後に$e'$が起きた．
+2. $e$はあるメッセージの送信であり，$e'$はその受信である．
+3. $e \to e''$かつ$e'' \to e'$となる$e''$が存在する．
+:::
+
+[@def-hb]の3つ目の条件は，関係を推移的にするためにある．
+どちらも先行しない2つのイベントは**並行**であるという．
+
+![時空図の例．縦の線がプロセス，斜めの矢印がメッセージを表す．](../figures/spacetime.svg){#fig-spacetime width=80%}
+
+## Lamportクロック {#sec-lamport}
+
+先行関係に沿って増える番号を，各プロセスが自分だけで付けられる．[@alg-lamport]にその手順を示す．
+
+```pseudocode
+#| label: alg-lamport
+#| html-line-number: true
+
+\begin{algorithm}
+\caption{Lamportクロック}
+\begin{algorithmic}
+\Procedure{Send}{$q, m$}
+  \State $l \gets l + 1$
+  \State send $[m, l]$ to $q$
+\EndProcedure
+\Procedure{Receive}{$p, [m, t]$}
+  \State $l \gets \max(l, t) + 1$
+  \State deliver $m$ from $p$
+\EndProcedure
+\end{algorithmic}
+\end{algorithm}
+```
+
+::: {#thm-lamport}
+[@alg-lamport]のもとで，$e \to e'$ならば
+
+$$
+L(e) < L(e')
+$$ {#eq-lamport}
+
+である．
+:::
+
+::: {.proof}
+[@def-hb]の導出に関する帰納法による．
+(1)では，$l$はイベントごとに必ず増えるので成り立つ．
+(2)では，受信側は$l$を$\max(l, t) + 1$にするので，受信の番号は送信の番号より大きい．
+(3)は帰納法の仮定と$<$の推移律から従う．
+:::
+
+逆は成り立たない．$L(e) < L(e')$であっても，$e$と$e'$が並行なことはある[@mattern1989virtual, 第3節]．
+
+| クロック | 大きさ | 逆が成り立つか |
+|----------|--------|----------------|
+| Lamport  | $O(1)$ | いいえ         |
+| ベクター | $O(n)$ | はい           |
+
+: 論理クロックの比較 {#tbl-clocks}
+
+```{python}
+#| label: lst-merge
+def merge(a: dict[str, int], b: dict[str, int]) -> dict[str, int]:
+    return {k: max(a.get(k, 0), b.get(k, 0)) for k in a.keys() | b.keys()}
+```

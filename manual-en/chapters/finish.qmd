@@ -1,0 +1,40 @@
+# Making the Book {#sec-finish}
+
+## See how far you’ve come {#sec-progress}
+
+The chart button in the lower left shows the length of each chapter and how much you wrote each day. Set a goal and a deadline, and fude works out [@eq-pace] for you.
+
+## Design a cover {#sec-cover}
+
+Open Cover in the upper left to see templates that already have your title on them. After choosing one, you can change the text, colors, shapes, patterns, and images.
+
+To use a photo or an illustration, drop it on the cover. SVG, PNG, and JPEG all work. Select the image and click Fill the Page to run it to every edge. If a designer has given you a finished cover, choose Start from an Image and pick the file.
+
+Click Use as Book Cover, and the design becomes the cover of your PDF, EPUB, and website.
+
+## Export {#sec-export}
+
+Press Option+⌘E and choose a format ([@tbl-formats]). You can keep writing while the export runs. If there are open questions or unwritten sections left, the window tells you how many. Click to go to the first one, or export anyway.
+
+| Format | Good for | Needs |
+|:--|:--|:--|
+| PDF | Printing, submitting to a printer, sharing | Quarto, TeX |
+| EPUB | E-books | Quarto |
+| Web page | Reading in a browser | Quarto |
+| Word | Working with an editor | Quarto |
+
+: Export formats {#tbl-formats}
+
+If an export fails, fude explains why and takes you to the paragraph that caused it, whenever it can tell.
+
+Quarto and TeX are both free. If one is missing, fude tells you how to get it when you export. Exporting is available on the Mac only.
+
+To see the result while you revise, press ⇧⌘P for a preview. The pages are typeset again each time you save.
+
+## Take in your editor’s changes {#sec-redline}
+
+Send the exported Word file to your editor, and it may come back with tracked changes and comments. Click the book’s name, choose Import Manuscript, and open that file.
+
+Each change appears in Review. Click Apply on the ones you agree with, and only those enter the manuscript. After each decision, fude moves to the next change, so you can work through a long list with Return. Comments become notes on the sentences they were attached to. If you’ve kept writing in the meantime, changes still find the sentences that remain. A change whose original sentence can’t be found, or one inside a table, is kept as a note that says what it was.
+
+Whether the suggestion comes from an editor or from AI, the writer decides what goes in ([@sec-yours]).

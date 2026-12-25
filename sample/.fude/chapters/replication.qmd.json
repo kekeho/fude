@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "anchors": {
+    "m8ayuikdx2n6": {
+      "type": "heading",
+      "text": "書き込みを1台に集約する",
+      "label": "sec-primary",
+      "at": 0.6
+    },
+    "ngx7mieapcqb": {
+      "type": "heading",
+      "text": "過半数に対して読み書きする",
+      "label": "sec-quorum",
+      "at": 0.8
+    },
+    "yrdrusegz1rf": {
+      "type": "heading",
+      "text": "どこまでの不一致を許すか",
+      "label": "sec-consistency",
+      "at": 1
+    }
+  },
+  "notes": [
+    {
+      "id": "c95twnfd4y3e",
+      "kind": "memo",
+      "block": "m8ayuikdx2n6",
+      "quote": null,
+      "body": "プライマリ・バックアップ方式を説明する。プライマリが故障したときの切り替えには合意が必要になるので、合意の章を参照する",
+      "created": "2026-12-24T12:26:52.639Z"
+    },
+    {
+      "id": "xj6f2vu5543s",
+      "kind": "memo",
+      "block": "ngx7mieapcqb",
+      "quote": null,
+      "body": "クォーラム方式を説明する。5台のうち3台を選べば、どの選び方でも必ず1台以上重なることを、最初に図で示す",
+      "created": "2026-12-24T12:26:52.648Z"
+    },
+    {
+      "id": "vkbin0r31zb8",
+      "kind": "todo",
+      "block": "yrdrusegz1rf",
+      "quote": null,
+      "body": "線形化可能性の厳密な定義を、この章に含めるか付録に回すか",
+      "created": "2026-12-24T12:26:52.654Z"
+    }
+  ],
+  "evidence": [],
+  "findings": []
+}

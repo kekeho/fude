@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" font-family="serif" font-size="18" font-style="italic">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 10 5 0 10z"/></marker></defs>
+  <g stroke="#222" stroke-width="1.6"><path d="M70 50H610M70 120H610M70 190H610"/></g>
+  <g stroke="#222" stroke-width="1.6" fill="none" marker-end="url(#a)"><path d="M190 50 290 118"/><path d="M380 120 480 188"/></g>
+  <g fill="#222"><circle cx="190" cy="50" r="5"/><circle cx="290" cy="120" r="5"/><circle cx="380" cy="120" r="5"/><circle cx="480" cy="190" r="5"/><circle cx="240" cy="190" r="5"/></g>
+  <text x="30" y="56">p₁</text><text x="30" y="126">p₂</text><text x="30" y="196">p₃</text>
+  <text x="180" y="34">1</text><text x="284" y="146">2</text><text x="374" y="106">3</text><text x="474" y="216">4</text><text x="234" y="216">1</text>
+  <text x="244" y="78">m₁</text><text x="436" y="148">m₂</text>
+</svg>

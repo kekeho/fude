@@ -1,0 +1,11 @@
+# fude が作ったファイルです。表紙のデザインは cover.svg にあります。 (Made by fude. The design is in cover.svg.)
+book:
+  cover-image: cover/cover.svg
+  cover-image-alt: Cover
+format:
+  pdf:
+    include-in-header: cover/cover.tex
+  epub:
+    epub-cover-image: cover/cover.png
+  html:
+    css: cover/cover.css

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>ja</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>ja</string>
+		<string>en</string>
+	</array>
+	<!-- 資料の「写真やファイルを追加」で、紙のメモを撮る -->
+	<key>NSCameraUsageDescription</key>
+	<string>手書きのメモなどを撮影して、本の資料に追加します。 (To photograph notes and add them to the book’s sources.)</string>
+	<!-- GitHub などから取り込んだ本を、ファイルアプリの「このiPad内 › fude」に見せる -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+</dict>
+</plist>

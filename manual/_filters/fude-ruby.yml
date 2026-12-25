@@ -1,0 +1,3 @@
+# fude が作ったファイルです。ルビと圏点を書き出すために使います。 (Made by fude. Used to export ruby text and emphasis dots.)
+filters:
+  - _filters/fude-ruby.lua

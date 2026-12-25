@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "anchors": {
+    "088x2psgsr7u": {
+      "type": "paragraph",
+      "text": "The manuscript records what you decided, but not what you based the decision on. When an editor asks where a number came from, you look it up all over again. When you suspect that an earlier version read better, you can’t remember how it went.",
+      "label": null,
+      "at": 0.28571
+    },
+    "8rb4dyq06yyx": {
+      "type": "paragraph",
+      "text": "Once a reason is stored with its sentence, you no longer have to carry it in your head. That leaves more room for the next sentence.",
+      "label": null,
+      "at": 0.92857
+    },
+    "mba4n2itbtd6": {
+      "type": "paragraph",
+      "text": "None of this requires you to be an organized person. It was made for people who mean to sort out their notes later and never do, so leaving a note takes one shortcut and a few words, right where you are writing. And if you leave nothing, fude won’t remind you.",
+      "label": null,
+      "at": 1
+    },
+    "shbe2ycjy6w9": {
+      "type": "paragraph",
+      "text": "When you reread your own work, you tend to ask a sentence the same few questions. fude settles on four of them, and gives each answer a place to live ([@fig-sentence]).",
+      "label": null,
+      "at": 0.5
+    }
+  },
+  "notes": [
+    {
+      "id": "b5xr705nw697",
+      "block": "mba4n2itbtd6",
+      "quote": {
+        "exact": "if you leave nothing, fude won’t remind you",
+        "prefix": "re you are writing. And ",
+        "suffix": "."
+      },
+      "body": "There is no prompt to add notes. Once it feels like a duty, it gets in the way of writing",
+      "created": "2026-12-25T06:01:00.606Z"
+    }
+  ],
+  "evidence": [],
+  "findings": []
+}

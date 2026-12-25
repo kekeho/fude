@@ -1,0 +1,5 @@
+% fude が作ったファイルです。表紙を、最初の1ページの全体に置きます。 (Made by fude. Puts the cover on the whole first page.)
+\AddToHook{begindocument/end}{%
+  \begingroup\hypersetup{pageanchor=false}\thispagestyle{empty}%
+  \AddToHookNext{shipout/background}{\put(0pt,-\paperheight){\includegraphics[width=\paperwidth,height=\paperheight,keepaspectratio=false]{cover/cover.pdf}}}%
+  \null\clearpage\endgroup}

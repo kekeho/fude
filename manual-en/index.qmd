@@ -1,0 +1,17 @@
+# Preface {.unnumbered}
+
+Anyone who has worked on a book for long enough knows the moment. You stop at a sentence you wrote six months ago and wonder why it says what it says. Why “half”? Which source was that from? Why did this come before that? The manuscript keeps your conclusions. The reasons behind them are in a notebook, a browser history, or nowhere at all.
+
+fude is an editor for writing books that keeps those reasons next to the sentences they belong to. A handwritten note, the source behind a claim, and the wording you used last month can all be attached to a single sentence.
+
+This book is a guide to fude, and it was also written in fude, so you can treat it as a sample. The first part explains the thinking behind the app. If you would rather get started, turn to [@sec-start] and come back to the first part when something makes you wonder why it works the way it does.
+
+## Try it as you read {#sec-try .unnumbered}
+
+This manuscript is yours to change. Delete paragraphs, redraw figures, move chapters around. Nothing you do here affects fude itself. If you want the original back, open the manual again and you’ll get a fresh copy.
+
+From time to time you’ll see a box like this one. It suggests something small to try on the spot.
+
+::: {.callout-tip}
+Click anywhere in this paragraph and type a few words. Two seconds after you stop, your change is saved. Press ⌘Z to take it back.
+:::

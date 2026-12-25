@@ -1,0 +1,57 @@
+import { expect, test, TIME } from './app'
+
+test('索引と参考文献のページを、本の終わりに加える。目次にも出る', async ({ app, page }) => {
+  await app.bar('資料').click()
+  const pane = app.pane('資料')
+  await pane.getByRole('tab', { name: '文献' }).click()
+  await expect(pane).toContainText('書き出すと本の最後に付きます')
+  await pane.getByRole('button', { name: '参考文献のページを追加' }).click()
+  await expect(pane).toContainText('「参考文献」のページに載ります')
+  await pane.getByRole('checkbox', { name: '引用していない文献も載せる' }).check()
+  await expect.poll(() => app.read('_quarto.yml')).toContain('nocite: "@*"')
+
+  await pane.getByRole('tab', { name: '索引' }).click()
+  await pane.getByRole('button', { name: '索引のページを追加' }).click()
+  await expect(pane).toContainText('「索引」のページに載ります')
+  expect(await app.read('term-index.qmd')).toBe('# 索引 {.unnumbered}\n\n::: {#index-terms}\n:::\n')
+  expect(await app.read('_quarto.yml')).toMatch(/\n    - references\.qmd\n    - term-index\.qmd/)
+  expect(await app.read('_filters/fude-index.lua')).toContain('Collects')
+  await pane.getByRole('button', { name: 'ページを表示' }).click()
+  await expect(app.manuscript).toContainText('書き出すと、ここに索引が入ります')
+  await app.save()
+  expect(await app.read('term-index.qmd')).toBe('# 索引 {.unnumbered}\n\n::: {#index-terms}\n:::\n')
+  // 欄を閉じると、アウトラインにも出ている。
+  await app.bar('資料').click()
+  await expect(app.tree.getByRole('treeitem', { name: /参考文献/ }).first()).toBeVisible()
+})
+
+test('資料を fude の図で作り、そのまま根拠にする。あとから編集もできる', async ({ app, page }) => {
+  await app.select('逆は成り立たない')
+  await app.bubble('根拠').click()
+  const pane = app.pane('資料')
+  await pane.getByRole('button', { name: '図を描く' }).click()
+  await page.locator('.figure-starts button').first().click()
+  await page.getByRole('button', { name: '資料に追加' }).click()
+  await expect(pane.getByRole('heading', { name: '図.svg' })).toBeVisible()
+  // 原稿には入らない。資料として、git にも残る。
+  await expect(app.manuscript.locator('figure')).toHaveCount(1)
+  expect(await app.read('sources/図.svg')).toContain('data-fude=')
+  await pane.getByRole('button', { name: '画像全体を根拠にする' }).click()
+  await app.save()
+  const meta = await app.json(`.fude/${TIME}.json`)
+  expect(meta.evidence.at(-1)).toMatchObject({ source: 'sources/図.svg', target: { kind: 'area', rect: [0, 0, 1, 1] } })
+  await pane.getByRole('button', { name: '図を編集' }).click()
+  await expect(page.locator('.board')).toBeVisible()
+  await page.getByRole('button', { name: '完了' }).click()
+  await expect(page.locator('.board')).toBeHidden()
+  await expect(pane.getByRole('heading', { name: '図.svg' })).toBeVisible()
+})
+
+test('索引だけを足すときも、文献の一覧が索引のあとに続かないよう、文献のページも一緒に足す', async ({ app, page }) => {
+  await app.bar('資料').click()
+  const pane = app.pane('資料')
+  await pane.getByRole('tab', { name: '索引' }).click()
+  await pane.getByRole('button', { name: '索引のページを追加' }).click()
+  await expect(page.locator('.toast')).toContainText('参考文献と索引のページを')
+  expect(await app.read('_quarto.yml')).toMatch(/\n    - references\.qmd\n    - term-index\.qmd/)
+})

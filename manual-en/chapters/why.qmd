@@ -1,0 +1,34 @@
+# Sentences That Remember {#sec-why}
+
+There are many good tools for writing long documents. fude takes on one particular problem: writers forget why they wrote what they wrote.
+
+## Only the conclusions survive {#sec-conclusion}
+
+A book takes months to write, and often years. Along the way you make countless decisions. Use this figure. Drop that example. Explain this before the chapter that depends on it.
+
+The manuscript records what you decided, but not what you based the decision on. When an editor asks where a number came from, you look it up all over again. When you suspect that an earlier version read better, you can’t remember how it went.
+
+Looking things up again is the lucky case. A sentence whose reason you have forgotten is hard to touch at all, because you can’t tell whether changing it would break something.
+
+## Four questions {#sec-questions}
+
+When you reread your own work, you tend to ask a sentence the same few questions. fude settles on four of them, and gives each answer a place to live ([@fig-sentence]).
+
+![Four answers attached to one sentence](../figures/sentence.svg){#fig-sentence}
+
+| Question | Where the answer goes | See |
+|:--|:--|:--|
+| Why did I write it this way? | Notes | [@sec-note] |
+| What is it based on? | Sources | [@sec-evidence] |
+| What does it rely on? | Logic | [@sec-logic] |
+| How did I put it before? | History | [@sec-past] |
+
+: Four questions and where their answers are kept {#tbl-questions}
+
+The answers are attached to sentences and paragraphs, not to chapters or files, because it is always some particular sentence that makes you stop and ask.
+
+## Permission to forget {#sec-forget}
+
+Once a reason is stored with its sentence, you no longer have to carry it in your head. That leaves more room for the next sentence.
+
+None of this requires you to be an organized person. It was made for people who mean to sort out their notes later and never do, so leaving a note takes one shortcut and a few words, right where you are writing. And if you leave nothing, fude won’t remind you.

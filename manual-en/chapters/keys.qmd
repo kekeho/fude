@@ -1,0 +1,39 @@
+# Keyboard Shortcuts {#sec-keys}
+
+| Action | Key |
+|:--|:--|
+| New book | ⇧⌘N |
+| Open a book folder | ⌘O |
+| Go to a heading or note | ⌘P |
+| Find in chapter | ⌘F |
+| Find in book | ⇧⌘F |
+| Back, forward | ⌘[, ⌘] |
+| Next unwritten section (in the parallel view, the next paragraph to translate or update) | ⌘J |
+| Show or hide the sidebar | ⌘\\ |
+| Show only the manuscript (Zen) | ⌘. |
+
+: Getting around {#tbl-keys-move}
+
+| Action | Key |
+|:--|:--|
+| Bold, italic | ⌘B, ⌘I |
+| Add a note | ⇧⌘M |
+| Add evidence | ⇧⌘E |
+| Add a premise | ⇧⌘L |
+| Show the reasons for a paragraph | Option+⌘R |
+| Show past wordings | ⇧⌘H |
+| Move a paragraph up, down | Control+⌘↑, ↓ |
+| Read aloud from here | ⇧⌘R |
+| Paragraph Plan | Option+⌘P |
+| Edit translations side by side | Option+⌘T |
+| Apply a draft translation, mark as checked | ⌘Return |
+
+: Writing and keeping reasons {#tbl-keys-write}
+
+| Action | Key |
+|:--|:--|
+| Preview | ⇧⌘P |
+| Export | Option+⌘E |
+| Commit | ⇧⌘S |
+
+: Finishing {#tbl-keys-finish}

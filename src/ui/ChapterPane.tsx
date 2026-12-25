@@ -1,0 +1,161 @@
+import { memo, useDeferredValue, useEffect, useMemo, useRef } from 'react'
+import type { Node } from '@tiptap/pm/model'
+import { DRAFT_NAMES } from '../book'
+import { nodeHtml, qmdHtml } from '../editor/render'
+import { parseAttrs } from '../qmd/attrs'
+import { blockAt } from '../editor/flatten'
+import { fillImages, useDesk, useStored } from './hooks'
+import { Icon } from './icons'
+import { getBookLang, t } from '../i18n'
+
+/** 縦書きで、1字下げる段落か。会話文と、もう空けてある段落は下げない。 */
+const indented = (node: Node) => node.type.name === 'paragraph' && !/^[\s\u3000\u300c\u300e\uff08\u3008\u300a\u3010\u2015\u2014]/.test(node.textBetween(0, Math.min(node.content.size, 4), '', 'x'))
+
+/** 全角空白のあとにかぎ括弧がある段落。書き出すときと同じように、行の頭から出す。 */
+const outdented = (node: Node) => node.type.name === 'paragraph' && /^\u3000[\u300c\u300e\uff08\u3008\u300a\u3010\u2015\u2014]/.test(node.textContent)
+
+/** 和文に接した1、2字の数字と「!?」。縦書きでは、横に倒さず並べる（縦中横）。書き出すときの ja-story.lua と同じ決まり。 */
+const SHORT = /(?<![\w.,/:%+\-!?'])(?:\d{1,2}|[!?]{2})(?![\w.,/:%+\-!?'])/g
+function upright(html: string): string {
+  if (!/[\d!?]/.test(html)) return html
+  const box = document.createElement('template')
+  box.innerHTML = html
+  const walk = document.createTreeWalker(box.content, NodeFilter.SHOW_TEXT)
+  const texts: Text[] = []
+  while (walk.nextNode()) if (!walk.currentNode.parentElement?.closest('.katex, code, pre, svg')) texts.push(walk.currentNode as Text)
+  for (const text of texts) {
+    const said = text.data
+    const parts: (string | HTMLElement)[] = []
+    let at = 0
+    for (const m of said.matchAll(SHORT)) {
+      const beside = [said[m.index - 1], said[m.index + m[0].length]].some((c) => c !== undefined && c > '\x7f')
+      if (!beside) continue
+      const span = document.createElement('span')
+      span.className = 'tcy'
+      span.textContent = m[0]
+      parts.push(said.slice(at, m.index), span)
+      at = m.index + m[0].length
+    }
+    if (parts.length) text.replaceWith(...parts, said.slice(at))
+  }
+  return box.innerHTML
+}
+
+/** 段落1つ。書き換えていない段落は、組み直さない。 */
+const Block = memo(function Block({ node, vertical }: { node: Node; stamp: string; vertical: boolean }) {
+  const html = nodeHtml(node)
+  return <div className="reading" data-block={node.attrs.bid} dangerouslySetInnerHTML={{ __html: vertical ? upright(html) : html }} />
+})
+
+/** もう一方の周の章。案内（`tofirst`、`tosecond`）の相手から決める。 */
+export function twinOf(desk: ReturnType<typeof useDesk>, path: string): string | null {
+  const { project } = desk
+  let twin: string | null = null
+  project.chapter(path)?.doc.forEach((n) => {
+    if (twin || n.type.name !== 'div') return
+    const { classes, values } = parseAttrs(n.attrs.attrs)
+    const at = values.to && project.labels.get(values.to)
+    if (at && at.path !== path && classes.some((c) => c === 'tofirst' || c === 'tosecond')) twin = at.path
+  })
+  return twin
+}
+
+/** 書いている章の横に、別の章を読むだけの形で出す。 */
+export function ChapterPane({ path, set }: { path: string; set: (path: string) => void }) {
+  const desk = useDesk()
+  const { project } = desk
+  const chapter = project.chapters.get(path)
+  const box = useRef<HTMLDivElement>(null)
+  const [tate, setTate] = useStored('beside:tate', false)
+  const vertical = tate && getBookLang() === 'ja'
+  // 書いている章そのものを映しているときは、章を移ったら付いていく。
+  const last = useRef(desk.path)
+  useEffect(() => {
+    if (last.current !== desk.path && last.current === path && vertical) set(desk.path)
+    last.current = desk.path
+  }, [desk.path])
+  // 打つたびに組み直すと重いので、手が空いたときに合わせる。
+  const doc = useDeferredValue(chapter?.doc)
+  const nodes = useMemo(() => {
+    const out: Node[] = []
+    doc?.forEach((n) => void (n.type.name !== 'frontmatter' && (n.type.name !== 'paragraph' || n.content.size) && out.push(n)))
+    return out
+  }, [doc])
+  useEffect(() => fillImages(box.current, (src) => desk.image(src, path)), [desk, path, nodes])
+  useEffect(() => {
+    if (box.current) box.current.scrollTop = box.current.scrollLeft = 0
+  }, [path, vertical])
+  // 書いている段落が、いつも見えるようにする。
+  const here = path === desk.path ? blockAt(desk.state.doc, desk.state.selection.from)?.node.attrs.bid : undefined
+  useEffect(() => {
+    const [el, view] = [here && box.current?.querySelector(`[data-block="${here}"]`), box.current]
+    if (!el || !view || !vertical) return
+    const [a, b] = [el.getBoundingClientRect(), view.getBoundingClientRect()]
+    if (a.left < b.left + 24 || a.right > b.right) view.scrollLeft += a.left < b.left + 24 ? a.left - b.left - b.width / 3 : a.right - b.right + b.width / 3
+  }, [here, nodes, vertical])
+  // 参照の題が変わったときだけ、組み直す。
+  const stamp = useMemo(() => [...project.labels.values()].map((l) => `${l.label} ${l.title}`).join('\n'), [project.version])
+  const twin = twinOf(desk, desk.path)
+  const number = project.numbers()
+  const swap = () => {
+    const here = desk.path
+    desk.open(path)
+    set(here)
+  }
+  return (
+    <section className="pane chapter-pane" aria-label={t('横に表示した章')}>
+      <header>
+        <select aria-label={t('横に表示する章')} value={path} onChange={(e) => set(e.target.value)}>
+          {project.shelf.map((p) => (
+            <option key={p} value={p}>
+              {[number.get(p), project.title(p)].filter(Boolean).join(' ')}
+            </option>
+          ))}
+        </select>
+        {twin && twin !== path && (
+          <button type="button" className="btn is-small" title={t('いま書いている章と対になる章（案内の相手）を表示')} onClick={() => set(twin)}>
+            {t('対の章')}
+          </button>
+        )}
+        {getBookLang() === 'ja' && (
+          <button type="button" className={`btn is-small${tate ? ' is-on' : ''}`} aria-pressed={tate} title={t('仕上がりのように、縦書きで表示')} onClick={() => setTate(!tate)}>
+            {t('縦書き')}
+          </button>
+        )}
+        <button type="button" className="icon is-small" aria-label={t('左右を入れ替える')} title={t('左右を入れ替える')} disabled={path === desk.path} onClick={swap}>
+          <Icon name="swap" />
+        </button>
+      </header>
+      <div
+        ref={box}
+        className={`body${vertical ? ' is-vertical' : ''}`}
+        onDoubleClick={(e) => {
+          const block = (e.target as HTMLElement).closest<HTMLElement>('[data-block]')?.dataset.block
+          if (block) desk.reveal(path, { block, quote: null })
+        }}
+        onClick={(e) => {
+          const label = (e.target as HTMLElement).closest<HTMLElement>('[data-ref]')?.dataset.ref
+          const to = label && project.labels.get(label)
+          if (!to) return
+          if (to.path !== path) set(to.path)
+          requestAnimationFrame(() => box.current?.querySelector(`[data-block="${to.block}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+        }}
+      >
+        {nodes.map((node) => {
+          const notes = chapter!.sidecar.notes.filter((n) => n.kind && !n.done && n.block === node.attrs.bid)
+          return (
+            <div key={node.attrs.bid ?? node.textContent} className={node.type.name === 'heading' ? `is-h${node.attrs.level}` : `${indented(node) ? 'is-in' : outdented(node) ? 'is-out' : ''}${node.attrs.bid === here ? ' is-now' : ''}`}>
+              <Block node={node} stamp={stamp} vertical={vertical} />
+              {notes.map((n) => (
+                <div key={n.id} className="plan-note">
+                  <small>{t(DRAFT_NAMES[n.kind!])}</small>
+                  <div dangerouslySetInnerHTML={{ __html: qmdHtml(n.body) }} />
+                </div>
+              ))}
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+}

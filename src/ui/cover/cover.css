@@ -1,0 +1,159 @@
+/* 表紙のデザイン。原稿の画面に重ね、送りの位置などはそのまま残す。 */
+.main { position: relative; }
+.cover { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; min-width: 0; background: var(--paper); -webkit-user-select: none; user-select: none; }
+.cover .bar { flex: none; height: 44px; gap: 4px; }
+.cover .banner { position: static; }
+.cover .btn.wired { color: var(--evidence); }
+.cover textarea, .cover input { -webkit-user-select: text; user-select: text; }
+
+.studio { flex: 1; min-height: 0; display: grid; grid-template-columns: 60px minmax(0, 1fr) 264px; border-top: 1px solid var(--line); }
+.tools { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 8px 6px; border-right: 1px solid var(--line); }
+.tools button { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; padding: 7px 0 5px; border-radius: 7px; font-size: calc(11px * var(--ui)); line-height: 1.2; color: var(--ink-2); }
+@media (hover: hover) { .tools button:hover { background: var(--fill); color: var(--ink); } }
+.tools button.is-on { background: var(--fill-2); color: var(--ink); }
+.tools hr { width: 24px; border: 0; border-top: 1px solid var(--line); margin: 6px auto; }
+.tools > div { position: relative; }
+.patterns { position: absolute; left: 56px; top: 0; z-index: 12; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 8px; width: 190px; }
+.patterns button { color: var(--ink-2); }
+.patterns svg { width: 72px; height: 50px; }
+
+/* ───── 紙 ───── */
+.stage { position: relative; min-width: 0; min-height: 0; background: var(--bg); }
+.table { position: absolute; inset: 0; overflow: auto; touch-action: pan-x pan-y; outline: none; }
+.table .desk { display: grid; place-items: center; }
+.table .leaf { position: relative; background: #fff; box-shadow: var(--shadow); }
+.table .leaf > svg { position: absolute; inset: 0; display: block; }
+.table .leaf > svg:first-child { overflow: hidden; }
+.table .marks { overflow: visible; pointer-events: none; }
+.table .marks .grab { fill: transparent; pointer-events: all; touch-action: none; }
+.table .marks * { vector-effect: non-scaling-stroke; }
+.table .frame { fill: none; stroke: var(--accent); stroke-width: 1.25px; }
+.table .frame.is-halo { stroke: rgb(255 255 255 / 65%); stroke-width: 3px; }
+.table .stem { stroke: var(--accent); stroke-width: 1px; }
+.table .knob { fill: #fff; stroke: var(--accent); stroke-width: 1.25px; }
+.table .guide { stroke: #ff3b6b; stroke-width: 1px; }
+.table .guide.is-halo { stroke: rgb(255 255 255 / 55%); stroke-width: 3px; }
+.table .band { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-width: 1px; }
+.table .draft { fill: none; stroke-width: 1.5px; }
+.table [data-item] { cursor: default; }
+.table:is(.tool-rect, .tool-ellipse, .tool-line) { cursor: crosshair; touch-action: none; }
+.table:is(.tool-rect, .tool-ellipse, .tool-line) [data-item] { cursor: crosshair; }
+.table.tool-text, .table.tool-text [data-item] { cursor: text; }
+.stage .hint { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 14px; background: var(--raised); box-shadow: 0 0 0 1px var(--line); color: var(--ink-2); font-size: calc(12px * var(--ui)); white-space: nowrap; pointer-events: none; }
+.stage .zoom { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; padding: 2px; border-radius: 8px; background: var(--raised); box-shadow: 0 0 0 1px var(--line); }
+.stage .zoom .btn { min-width: 48px; }
+
+/* ───── 右の欄 ───── */
+.inspector { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--paper); }
+.props { flex: 1 1 auto; min-height: 180px; overflow: auto; padding: 12px 14px 16px; }
+.props section { display: flex; flex-direction: column; gap: 9px; }
+.inspector h3 { display: flex; align-items: center; justify-content: space-between; min-height: 24px; font: 600 calc(12px * var(--ui))/1.5 var(--sans); }
+.inspector h3 > span { display: flex; }
+.words { width: 100%; resize: vertical; font: calc(14px * var(--ui))/1.6 var(--sans); }
+.pick, .slide, .colour { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 8px; color: var(--ink-2); }
+.pick select { width: 100%; min-width: 0; height: 26px; padding: 0 6px; color: var(--ink); }
+.slide { grid-template-columns: 62px minmax(0, 1fr) 50px; }
+.slide input { width: 100%; min-width: 0; accent-color: var(--accent); }
+.slide small, .colour small { color: var(--ink-3); font-size: calc(11.5px * var(--ui)); }
+.slide small { text-align: right; }
+.colour { position: relative; grid-template-columns: 62px 34px minmax(0, 1fr); }
+.ink { position: relative; width: 22px; height: 22px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgb(128 128 128 / 45%); }
+.colour > .ink { width: 34px; }
+.ink.is-on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ink.is-none { background: linear-gradient(to top right, transparent 47%, var(--error) 47% 53%, transparent 53%); }
+.inks { position: absolute; right: 0; top: 28px; z-index: 12; width: 222px; padding: 10px 12px; }
+.inks h4 { margin: 0 0 5px; font: 500 calc(11px * var(--ui))/1.5 var(--sans); color: var(--ink-3); }
+.inks > div { display: grid; grid-template-columns: repeat(auto-fill, 22px); gap: 6px; margin-bottom: 10px; }
+.inks > .more { display: flex; margin: 0; align-items: center; }
+.inks .more input[type='text'] { width: 92px; height: 26px; }
+.inks .more input[type='color'] { width: 34px; height: 26px; padding: 0; border: 0; background: none; }
+.nums { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+.num-field { display: flex; align-items: center; gap: 5px; color: var(--ink-2); min-width: 0; }
+.num-field > span { flex: none; min-width: 24px; }
+.num-field input { flex: 1; width: 0; min-width: 0; height: 26px; padding: 0 6px; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+.num-field small { flex: none; min-width: 19px; font-size: calc(11px * var(--ui)); color: var(--ink-3); }
+.props .seg { display: flex; }
+.props .seg button { flex: 1; padding: 0 4px; text-align: center; font-size: calc(12px * var(--ui)); }
+.pair { display: flex; flex-wrap: wrap; gap: 8px; }
+.pair > * { flex: 1 0 calc(50% - 4px); }
+.ticks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.tick-field { display: flex; align-items: center; gap: 5px; color: var(--ink-2); }
+.tick-field input { accent-color: var(--accent); margin: 0; }
+.sides { display: flex; justify-content: space-between; padding: 2px; border-radius: 8px; background: var(--fill); }
+.layers { flex: 0 1 auto; display: flex; flex-direction: column; max-height: 42%; min-height: 90px; border-top: 1px solid var(--line); padding: 8px 8px 0; }
+.layers h3 { padding: 0 6px; }
+.layers > div { overflow: auto; padding-bottom: 8px; }
+.layers [role='option'] { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 2px 0 6px; border-radius: 6px; color: var(--ink-2); }
+.layers [role='option'] > span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (hover: hover) { .layers [role='option']:hover { background: var(--fill); } }
+.layers [role='option'].is-on { background: var(--fill-2); color: var(--ink); }
+.layers [role='option'].is-over { box-shadow: 0 -2px 0 var(--accent); }
+.layers [role='option'].is-off { color: var(--ink-3); }
+.layers .icon { opacity: 0; }
+.layers :is([role='option']:hover, .is-off, .is-on) .icon, .layers .icon:focus-visible { opacity: 1; }
+
+/* ───── はじめ ───── */
+.begin { flex: 1; overflow: auto; padding: 48px 40px; border-top: 1px solid var(--line); }
+.begin > * { max-width: 860px; margin-inline: auto; }
+.begin h1 { font: 600 calc(22px * var(--ui))/1.5 var(--sans); margin-bottom: 6px; }
+.starts { display: flex; flex-direction: column; gap: 18px; color: var(--ink-2); }
+.starts .pick { grid-template-columns: auto 190px 1fr; }
+.choices { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px; }
+.choices button { display: flex; flex-direction: column; gap: 8px; align-items: center; color: var(--ink-2); }
+.choices .thumb { display: block; width: 100%; background: var(--fill); box-shadow: 0 0 0 1px var(--line), 0 2px 10px rgb(0 0 0 / 14%); transition: transform 0.12s; }
+.choices .thumb svg { display: block; width: 100%; height: 100%; }
+@media (hover: hover) { .choices button:hover .thumb { transform: translateY(-3px); box-shadow: 0 0 0 2px var(--accent), 0 6px 18px rgb(0 0 0 / 20%); } }
+.dialog:is(.restart, .insert) { top: 50%; translate: -50% -50%; max-height: calc(100vh - 60px); padding: 24px 28px 22px; display: flex; flex-direction: column; gap: 12px; }
+.dialog.restart { width: min(780px, calc(100vw - 60px)); }
+.dialog.insert { width: min(540px, calc(100vw - 60px)); }
+.dialog:is(.restart, .insert) h2 { font-size: calc(17px * var(--ui)); line-height: 1.5; }
+.dialog:is(.restart, .insert) p { line-height: 1.8; color: var(--ink-2); }
+.dialog:is(.restart, .insert) .quiet { font-size: calc(12.5px * var(--ui)); color: var(--ink-3); }
+.insert .end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.insert dl { display: grid; grid-template-columns: 56px 1fr; gap: 6px 10px; margin: 0; }
+.insert dt { font-weight: 600; }
+.insert dd { margin: 0; color: var(--ink-2); }
+.insert .yml { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--fill); font: calc(12px * var(--ui))/1.7 var(--mono); overflow: auto; }
+.insert .yml span { display: block; color: var(--ink-3); }
+.insert .yml .ins { color: var(--evidence); font-weight: 600; }
+.insert .yml .del { color: var(--error); }
+.insert .warn { color: var(--finding); }
+@media (max-width: 760px) { .choices { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); } }
+
+@media (max-width: 1100px) { .studio { grid-template-columns: 54px minmax(0, 1fr) 236px; } }
+
+/* ───── 指で使う端末 ───── */
+[data-touch] .cover .bar { height: calc(52px + var(--top)); }
+[data-touch] .studio { grid-template-columns: 64px minmax(0, 1fr) 304px; }
+[data-touch] .tools { overflow: auto; }
+[data-touch] .inspector { padding-bottom: var(--under); }
+[data-touch] .num-field input { height: 36px; padding: 0 5px; }
+[data-touch] .pick select { height: 38px; }
+[data-touch] .pick, [data-touch] .slide, [data-touch] .colour { grid-template-columns: 72px minmax(0, 1fr); }
+[data-touch] .slide { grid-template-columns: 72px minmax(0, 1fr) 58px; }
+[data-touch] .colour { grid-template-columns: 72px 40px minmax(0, 1fr); }
+[data-touch] .ink { width: 32px; height: 32px; }
+[data-touch] .inks { width: 260px; top: 40px; }
+[data-touch] .inks > div:not(.more) { grid-template-columns: repeat(auto-fill, 32px); gap: 8px; }
+[data-touch] .layers [role='option'] { height: 42px; }
+[data-touch] .layers .icon { opacity: 1; }
+[data-touch] .begin { padding: 32px 28px calc(32px + var(--under)); }
+[data-touch] .stage .zoom .icon { width: 38px; height: 38px; }
+[data-touch] .table { touch-action: none; }
+.stage .hint-button { position: absolute; top: 10px; left: 50%; translate: -50% 0; }
+
+/* 狭い画面では、紙を上に、道具と細かい設定を下に置く。 */
+@media (max-width: 699px) {
+  [data-touch] .studio { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto minmax(0, 40%); }
+  [data-touch] .stage { order: -1; }
+  [data-touch] .tools { flex-direction: row; overflow-x: auto; overflow-y: hidden; border: 0; border-block: 1px solid var(--line); padding: 4px 8px; scrollbar-width: none; }
+  [data-touch] .tools > *, [data-touch] .tools button { flex: none; width: auto; min-width: 52px; }
+  [data-touch] .tools hr { width: 1px; min-width: 1px; height: 34px; margin: auto 6px; border: 0; background: var(--line); }
+  [data-touch] .patterns { position: fixed; left: 12px; right: 12px; top: auto; bottom: calc(42% + 60px); width: auto; grid-template-columns: repeat(3, 1fr); }
+  [data-touch] .inspector { border: 0; }
+  [data-touch] .props { min-height: 0; }
+  [data-touch] .layers { min-height: 0; max-height: none; flex: none; }
+  [data-touch] .inspector { overflow: auto; display: block; }
+  [data-touch] .props, [data-touch] .layers > div { overflow: visible; }
+  [data-touch] .dialog:is(.restart, .insert) { width: calc(100vw - 24px); padding: 20px 18px; }
+}

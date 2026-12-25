@@ -1,0 +1,181 @@
+/* 配色。役割ごとの変数だけを決める。コントラストは tests/themes.test.ts が確かめる。 */
+
+/* 白紙 */
+[data-theme='hakushi'] {
+  color-scheme: light;
+  --bg: #f1f2f3;
+  --paper: #fcfcfb;
+  --raised: #ffffff;
+  --ink: #1b1d1f;
+  --ink-2: #474d53;
+  --ink-3: #62696f;
+  --line: #dfe2e4;
+  --line-strong: #b3b9be;
+  --fill: #e5e7e9;
+  --fill-2: #d8dcdf;
+  --accent: #1d5c8f;
+  --on-accent: #ffffff;
+  --select: #cbdff0;
+  --ref: #1d5c8f;
+  --note: #855700;
+  --note-bg: #f9edd2;
+  --todo: #8a3d7a;
+  --evidence: #1c6b57;
+  --evidence-bg: #dcefe7;
+  --finding: #ac3f22;
+  --finding-bg: #fbe4dc;
+  --error: #b3261e;
+  --flash: #dbe9f5;
+  --figure: #ffffff;
+  --shadow: 0 1px 2px rgb(20 25 30 / 10%), 0 10px 32px rgb(20 25 30 / 16%);
+}
+
+/* 生成り */
+[data-theme='kinari'] {
+  color-scheme: light;
+  --bg: #ebe4d6;
+  --paper: #f8f3e8;
+  --raised: #fdfaf3;
+  --ink: #2a251f;
+  --ink-2: #544c41;
+  --ink-3: #675e50;
+  --line: #dbd2c0;
+  --line-strong: #b3a78f;
+  --fill: #e0d7c6;
+  --fill-2: #d4c9b4;
+  --accent: #7a4418;
+  --on-accent: #fffaf0;
+  --select: #ead6b8;
+  --ref: #7a4418;
+  --note: #7d5300;
+  --note-bg: #f3e3bd;
+  --todo: #863a6a;
+  --evidence: #2f6147;
+  --evidence-bg: #dfe8d2;
+  --finding: #a53a1e;
+  --finding-bg: #f6dccc;
+  --error: #ab2219;
+  --flash: #eedfc2;
+  --figure: #fffdf8;
+  --shadow: 0 1px 2px rgb(20 25 30 / 10%), 0 10px 32px rgb(20 25 30 / 16%);
+}
+
+/* 薄墨 */
+[data-theme='usuzumi'] {
+  color-scheme: light;
+  --bg: #d6d9da;
+  --paper: #e5e7e7;
+  --raised: #f2f3f3;
+  --ink: #1d2123;
+  --ink-2: #414749;
+  --ink-3: #51585b;
+  --line: #c7cbcd;
+  --line-strong: #9ba2a5;
+  --fill: #cbcfd1;
+  --fill-2: #bdc2c5;
+  --accent: #245a52;
+  --on-accent: #ffffff;
+  --select: #b9d3cd;
+  --ref: #22564e;
+  --note: #6d4600;
+  --note-bg: #ecdfbd;
+  --todo: #7a3069;
+  --evidence: #1a5a48;
+  --evidence-bg: #c8dfd4;
+  --finding: #963015;
+  --finding-bg: #efd3c8;
+  --error: #a01c14;
+  --flash: #cbdedb;
+  --figure: #f4f5f5;
+  --shadow: 0 1px 2px rgb(20 25 30 / 10%), 0 10px 32px rgb(20 25 30 / 16%);
+}
+
+/* 墨 */
+[data-theme='sumi'] {
+  color-scheme: dark;
+  --bg: #161718;
+  --paper: #1e1f21;
+  --raised: #2a2c2e;
+  --ink: #dedcd7;
+  --ink-2: #b3b4b2;
+  --ink-3: #93979a;
+  --line: #323437;
+  --line-strong: #5a5f63;
+  --fill: #26282a;
+  --fill-2: #33363a;
+  --accent: #93bbe0;
+  --on-accent: #0f2131;
+  --select: #30445a;
+  --ref: #9bbedd;
+  --note: #d9b566;
+  --note-bg: #383021;
+  --todo: #dba3cb;
+  --evidence: #86c5a9;
+  --evidence-bg: #21372e;
+  --finding: #ee9f82;
+  --finding-bg: #43291f;
+  --error: #ff9f94;
+  --flash: #2b3a49;
+  --figure: #dcdcd8;
+  --shadow: 0 1px 2px rgb(0 0 0 / 45%), 0 12px 36px rgb(0 0 0 / 50%);
+}
+
+/* 藍 */
+[data-theme='ai'] {
+  color-scheme: dark;
+  --bg: #0f1624;
+  --paper: #151e2f;
+  --raised: #202b40;
+  --ink: #d9e0ea;
+  --ink-2: #aebaca;
+  --ink-3: #8e9cb0;
+  --line: #27334a;
+  --line-strong: #4c5b76;
+  --fill: #1b263a;
+  --fill-2: #27344c;
+  --accent: #e3b86f;
+  --on-accent: #231803;
+  --select: #27466b;
+  --ref: #9fc3ee;
+  --note: #dcb768;
+  --note-bg: #34301f;
+  --todo: #dca5d2;
+  --evidence: #7fc8b2;
+  --evidence-bg: #173a38;
+  --finding: #f0a184;
+  --finding-bg: #422a26;
+  --error: #ff9f96;
+  --flash: #24405f;
+  --figure: #d6dbe2;
+  --shadow: 0 1px 2px rgb(0 0 0 / 45%), 0 12px 36px rgb(0 0 0 / 50%);
+}
+
+/* 焙茶 */
+[data-theme='hojicha'] {
+  color-scheme: dark;
+  --bg: #1a1512;
+  --paper: #231d19;
+  --raised: #30281f;
+  --ink: #e6dccf;
+  --ink-2: #c0b2a1;
+  --ink-3: #a29382;
+  --line: #382f28;
+  --line-strong: #63574b;
+  --fill: #2b241f;
+  --fill-2: #3a3129;
+  --accent: #adc88f;
+  --on-accent: #17200c;
+  --select: #3d482f;
+  --ref: #b9d09c;
+  --note: #dfb263;
+  --note-bg: #40331d;
+  --todo: #dea3bf;
+  --evidence: #86c4b6;
+  --evidence-bg: #233a35;
+  --finding: #ee9d7c;
+  --finding-bg: #4a2b1f;
+  --error: #ff9d8a;
+  --flash: #3f4630;
+  --figure: #e4dccd;
+  --shadow: 0 1px 2px rgb(0 0 0 / 45%), 0 12px 36px rgb(0 0 0 / 50%);
+}

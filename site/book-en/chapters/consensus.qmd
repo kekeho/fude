@@ -1,0 +1,23 @@
+# Consensus {#sec-consensus}
+
+When several computers run a single service, there are moments when they must all make the same decision, such as choosing the next leader or committing a write. If they decide differently, the service may end up with two leaders, or lose a write it had already confirmed. The problem of choosing one of the proposed values and having every computer abide by it is called **consensus**.
+
+## Why consensus is hard {#sec-why}
+
+Consensus is hard because a process that does not respond may have failed or may only be slow, and we cannot tell which. If we keep waiting and it has failed, the system stops forever. If we go ahead and it was only slow, it may choose a different value. Adjusting the timeout does not help, because lowering one risk raises the other.
+
+No algorithm can remove this difficulty. Fischer, Lynch, and Paterson proved as much in the following theorem [@fischer1985impossibility].
+
+::: {#thm-flp}
+## FLP impossibility
+
+In an asynchronous system, where message delays have no upper bound, no deterministic algorithm is guaranteed to reach consensus if even one process may fail.
+:::
+
+This does not mean that consensus is unusable in practice. What [@thm-flp] rules out is only the guarantee of reaching consensus no matter how long the delays last. Paxos and Raft are practical because they relax this guarantee. While delays drag on, they may fail to reach consensus, but they never choose a wrong value. Once communication settles down, they reach consensus.
+
+## Agreeing on an order {#sec-order}
+
+When data is kept on several computers, all of them may have to process updates in the same order. A deposit and an interest calculation, for example, leave different balances depending on which comes first. The happened-before relation, however, does not order concurrent events ([@sec-hb]). The computers have to settle the missing part of the order among themselves.
+
+Repeated consensus gives them that order. They reach consensus on the first update to process, then on the second, and so on, until everyone has the same sequence. The reverse also works. If every computer receives messages in the same order, choosing the first proposal to arrive is enough to reach consensus. The two problems are equivalent, in that a solution to either one solves the other.
