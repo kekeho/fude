@@ -17,6 +17,7 @@ import { inFolder } from './editions/edition'
 import { mainFigure } from './editions/figures'
 import { closeField } from './editor/field'
 import { leaveRoom, openAfter } from './editor/room'
+import { Near } from './editor/near'
 import { blockAt, findBlock, flatten, quoteIn } from './editor/flatten'
 import { refs } from './editor/render'
 import { schema } from './editor/schema'
@@ -101,6 +102,7 @@ export interface Column {
   /** 出している章。対になる章がまだなければ空。 */
   path: string
   readonly plugins: readonly Plugin[]
+  readonly near: Near
 }
 
 /** 机。開いている章、編集画面、保存を受け持つ。画面の部品はこれを通して原稿に触る。 */
@@ -226,7 +228,7 @@ export class Desk {
       },
     })
     if (editor.state.schema !== schema) throw new Error(t('エディタの内部形式が原稿と一致しません'))
-    const own: Column = (col = { editor, host, path: '', plugins: editor.state.plugins })
+    const own: Column = (col = { editor, host, path: '', plugins: editor.state.plugins, near: new Near(editor.view) })
     editor.on('transaction', ({ transaction, appendedTransactions }) => {
       if (transaction.docChanged || appendedTransactions.some((t) => t.docChanged)) {
         const history = [transaction, ...appendedTransactions].some(isHistoryTransaction)
@@ -376,7 +378,9 @@ export class Desk {
     if (path) {
       const chapter = this.project.chapter(path)
       const kept = this.states.get(path)
+      col.near.begin(chapter.doc)
       view.updateState(kept && kept.doc.eq(chapter.doc) ? fitted(kept, col.plugins) : this.fresh(path, col.plugins))
+      col.near.ready()
       this.resetPins(col)
       this.settle(col)
     }
@@ -619,7 +623,14 @@ export class Desk {
   }
 
   /** 前に見ていた高さまで送る。初めての章は頭から。 */
-  settle({ editor, host, path } = this.on) {
+  settle(col = this.on) {
+    this.place(col)
+    // 近くの段落を組むと高さが変わるので、もう一度合わせる。
+    col.near.update()
+    this.place(col)
+    col.near.update()
+  }
+  private place({ editor, host, path }: Column) {
     const sheet = host.closest<HTMLElement>('.sheet')
     if (!sheet) return
     const { block, shift } = this.spots[path] ?? { block: 0, shift: 0 }
@@ -946,6 +957,13 @@ export class Desk {
     this.view.dispatch(this.state.tr.setSelection(Selection.near(this.state.doc.resolve(Math.min(pos, this.state.doc.content.size)), -1)))
   }
 
+  /** 画面での、文字の高さ。まだ組んでいない遠い段落では、段落の上端で代える。 */
+  topOf(pos: number): number {
+    const { doc } = this.state
+    const $pos = doc.resolve(pos)
+    const dom = $pos.depth ? this.view.nodeDOM($pos.before(1)) : null
+    return dom instanceof HTMLElement && this.on.near.isFar(dom) ? dom.getBoundingClientRect().top : this.view.coordsAtPos(pos).top
+  }
   blockElement(bid: string): HTMLElement | null {
     const hit = findBlock(this.state.doc, bid)
     const dom = hit && this.view.nodeDOM(hit.pos)
@@ -1513,5 +1531,6 @@ export class Desk {
     for (const type of ['mouseup', 'dragend', 'drop', 'blur']) window.removeEventListener(type, this.release)
     this.twin?.editor.destroy()
     this.main.editor.destroy()
+    for (const col of this.columns) col.near.destroy()
   }
 }

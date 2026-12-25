@@ -1,6 +1,6 @@
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { Column, Desk } from '../desk'
+import type { Desk } from '../desk'
 import { nodeHtml, qmdHtml } from '../editor/render'
 import { inFolder, languageName } from '../editions/edition'
 import { offTerms } from '../editions/glossary'
@@ -10,7 +10,7 @@ import { legible } from '../history/diff'
 import { TOUCH } from '../platform/screen'
 import type { Proposal } from '../sidecar/types'
 import { Pieces } from './Diff'
-import { fillImages, useDesk, useOutside } from './hooks'
+import { fillImages, useDesk, useGrowing, useOutside } from './hooks'
 import { Icon, type IconName } from './icons'
 import { t, keys } from '../i18n'
 
@@ -31,18 +31,42 @@ export function TwinPane({ folder, close, glossary, survey }: { folder: string; 
     desk.settle(twin)
   }, [desk, twin])
 
-  const p = pairNow(desk)
+  // 章を移ったときは、左右の本文を先に画面に出し、対応の印はそのすぐあとに付ける。
+  const both = `${main.path} ${twin?.path}`
+  const [shownFor, setShownFor] = useState('')
+  const ready = shownFor === both
+  useEffect(() => {
+    if (ready) return
+    const timer = setTimeout(() => setShownFor(both), 0)
+    return () => clearTimeout(timer)
+  }, [both, ready])
+  const p = ready ? pairNow(desk) : null
   const slots = p ? desk.columns.map((col) => ({ col, slots: slotsOf(desk, p, col) })) : []
   // 飾りを付け、枠の中を描く。枠は編集画面が作るので、作られたあとにもう一度描く。
   const [, again] = useState(0)
   useLayoutEffect(() => {
+    if (!ready) return
     if (!p) return paint(main, { slots: [], blocks: [] })
     for (const x of slots) paint(x.col, decoOf(desk, p, x.col, x.slots))
     again((n) => n + 1)
-  }, [desk.version, twin])
+  }, [desk.version, twin, ready])
   useEffect(() => () => paint(main, { slots: [], blocks: [] }), [main])
   useAligned(desk, p)
+  // 次に移りそうな、前後の章の対応を、手の空いたときに調べておく。
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const { book } = project.editionOf(main.path)
+      const at = book.indexOf(main.path)
+      const folder = desk.twinFolder
+      for (const path of [book[at + 1], book[at - 1]]) {
+        const peer = path && project.counterpart(path, folder)
+        if (peer) project.pairing(path, peer)
+      }
+    }, 1500)
+    return () => clearTimeout(timer)
+  }, [desk, main.path, twin?.path, desk.version])
 
+  const drawn = useGrowing(Math.max(0, ...slots.map((x) => x.slots.length)), `${main.path} ${twin?.path}`, 12, 40)
   const left = p && leftOf(p)
   const shown = project.editionOf(twin?.path || inFolder(main.path, project.editionOf(main.path).folder, desk.twinFolder)).lang
   const proposals = p ? desk.columns.flatMap((c) => slots.find((x) => x.col === c)!.slots.flatMap((s) => (s.proposal ? [{ path: c.path, proposal: s.proposal }] : []))) : []
@@ -103,7 +127,11 @@ export function TwinPane({ folder, close, glossary, survey }: { folder: string; 
       {off.length > 0 && <OffTerms desk={desk} p={p!} list={off} />}
       {slots.map(({ col, slots }) => {
         const boxes = new Map([...col.host.querySelectorAll<HTMLElement>('[data-slot]')].map((b) => [b.dataset.slot, b]))
+        // カーソルに近い枠から描き、残りは画面に出たあとで足す。
+        const at = col.editor.state.selection.head
+        const near = slots.length > drawn ? new Set([...slots].sort((a, b) => Math.abs(a.pos - at) - Math.abs(b.pos - at)).slice(0, drawn)) : null
         return slots.map((s) => {
+          if (near && !near.has(s)) return null
           const box = boxes.get(s.key)
           return box && createPortal(<SlotView slot={s} />, box, `${col === main ? 'l' : 'r'}:${s.key}`)
         })
@@ -379,11 +407,18 @@ function align(desk: Desk, p: Pair | null, driver: number, sheets: HTMLElement[]
   const [ra, rb] = [from.getBoundingClientRect(), to.getBoundingClientRect()]
   // 章の頭と終わりでは、そこまで送れるように、合わせる高さを端に寄せる。
   const y = at ?? ra.top + Math.min(from.scrollTop, ra.height * 0.35)
-  const top = (i: number, bid: string) => {
-    const col = cols[i]
-    const slot = col.host.querySelector(`[data-slot="new:${bid}"]`)
-    return (slot ?? blockOf(col, bid))?.getBoundingClientRect().top
-  }
+  const places = cols.map((col) => {
+    const { doc } = col.editor.state
+    const map = new Map<string, Element>()
+    doc.forEach((n, pos) => {
+      const dom = col.editor.view.nodeDOM(pos)
+      if (dom instanceof HTMLElement && !map.has(n.attrs.bid)) map.set(n.attrs.bid, dom)
+    })
+    // 訳のない所では、枠のほうに合わせる。
+    for (const slot of col.host.querySelectorAll<HTMLElement>('[data-slot^="new:"]')) map.set(slot.dataset.slot!.slice(4), slot)
+    return map
+  })
+  const top = (i: number, bid: string) => places[i].get(bid)?.getBoundingClientRect().top
   const rails: [number, number][] = []
   const add = (s: string, u: string) => {
     const left = cols[0].path === p.source
@@ -401,8 +436,4 @@ function align(desk: Desk, p: Pair | null, driver: number, sheets: HTMLElement[]
   const by = goal - rb.top - (y - ra.top)
   if (Math.abs(by) > 1) to.scrollBy({ top: by, behavior: 'instant' })
 }
-const blockOf = ({ editor }: Column, bid: string): HTMLElement | null => {
-  let hit: globalThis.Node | null = null
-  editor.state.doc.forEach((n, pos) => void (!hit && n.attrs.bid === bid && (hit = editor.view.nodeDOM(pos))))
-  return (hit as unknown) instanceof HTMLElement ? hit : null
-}
+

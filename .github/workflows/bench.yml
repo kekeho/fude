@@ -23,6 +23,6 @@ jobs:
       - run: ln -s ../node_modules base/node_modules && cd base && node scripts/copy-pdfjs.mjs && npx vite build
       - run: |
           for i in 1 2; do
-            echo "== main $i"; BROWSER=webkit DIST=$PWD/base/dist/ node bench/run.mjs
-            echo "== ${GITHUB_REF_NAME} $i"; BROWSER=webkit DIST=$PWD/dist/ node bench/run.mjs
+            echo "== main $i"; BROWSER=webkit DIST=$PWD/base/dist/ node bench/run.mjs --only 操作,起動
+            echo "== ${GITHUB_REF_NAME} $i"; BROWSER=webkit DIST=$PWD/dist/ node bench/run.mjs --only 操作,起動,原稿だけ,縦書き,対訳
           done

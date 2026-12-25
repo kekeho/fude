@@ -4,7 +4,7 @@ import { qmdInlineHtml } from '../editor/render'
 import { getLang, t } from '../i18n'
 import { ROLES, rowsOf, topicAt, type Row } from '../topics'
 import type { Topic } from '../sidecar/types'
-import { composing, useDesk } from './hooks'
+import { composing, useDesk, useGrowing } from './hooks'
 import { Icon } from './icons'
 
 /** 設計表を出しているあいだ、原稿のトピックセンテンスにも薄く色を付ける。打っているあいだは、終わるまで待つ。 */
@@ -105,6 +105,9 @@ export function DesignTable() {
     add: (after, text) => setAdding(desk.addParagraph(after, text) ?? after),
   } satisfies Acts)
   const texts = rows.filter((r) => r.kind === 'text')
+  // いまの行と、開いている行までは、はじめから描く。
+  const wanted = rows.findIndex((r) => r.bid === here || r.bid === open || r.bid === adding) + 20
+  const drawn = Math.max(useGrowing(rows.length, path), wanted)
   return (
     <div className="body design">
       {desk.designError && (
@@ -132,7 +135,7 @@ export function DesignTable() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {rows.slice(0, drawn).map((r) => (
                 <Line key={r.bid} r={r} acts={acts} here={here === r.bid} open={open === r.bid} adding={adding === r.bid} sources={sources.get(r.bid)?.length ?? 0} premises={premises.get(r.bid)?.length ?? 0} />
               ))}
             </tbody>

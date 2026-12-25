@@ -93,7 +93,7 @@ export function Margin({ openEvidence, nowOnly, done }: { openEvidence: (e: Evid
     const base = box.current.getBoundingClientRect().top
     const size = state.doc.content.size
     const height = (id: string) => box.current!.querySelector<HTMLElement>(`[data-card="${id}"]`)?.offsetHeight ?? 40
-    const want = shown.map((c) => desk.view.coordsAtPos(Math.min(c.from + (pins.pins.get(c.id)!.quote ? 0 : 1), size)).top - base - 4)
+    const want = shown.map((c) => desk.topOf(Math.min(c.from + (pins.pins.get(c.id)!.quote ? 0 : 1), size)) - base - 4)
     const tops = [...want]
     for (let i = 1; i < tops.length; i++) tops[i] = Math.max(want[i], tops[i - 1] + height(shown[i - 1].id) + GAP)
     const first = shown.findIndex((c) => c.now)

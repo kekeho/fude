@@ -53,8 +53,10 @@ const book = makeBook()
 }
 const book = makeBook()
 if (prof === 'open') { const page = await (await browser.newContext({ locale: 'ja-JP' })).newPage(); await page.addInitScript((b) => { window.__fudeBook = b }, book); const cdp = await page.context().newCDPSession(page); await profile(cdp, 'open', async () => { await page.goto(url); await page.waitForFunction(() => window.__desk) }) }
+// すべての操作。言語版のある本で測る。
+if (want('操作')) { const k = await open(makeBook({ edition: true })); await k.page.waitForTimeout(800); const x = await profile(k.cdp, '操作', () => k.page.evaluate(readFileSync(new URL('./ops.js', import.meta.url), 'utf8'))); for (const [n, ms] of Object.entries(x)) rows[`${ms > 100 ? '✗' : ms > 50 ? '△' : '○'} ${n}`] = ms; await k.page.context().close() }
 const PANES = [['資料', 'Meta+1'], ['論理関係', 'Meta+2'], ['校正', 'Meta+3'], ['履歴', 'Meta+4'], ['別の章', 'Meta+5'], ['縦書き', 'Meta+Alt+5'], ['設計表', 'Meta+Alt+p']]
-if (!only || only.some((n) => !['起動', '対訳'].includes(n))) {
+if (!only || only.some((n) => !['起動', '対訳', '操作'].includes(n))) {
 const k = await open(book); await k.page.waitForTimeout(800)
 if (want('page')) Object.assign(rows, await profile(k.cdp, 'page', () => k.page.evaluate(readFileSync(new URL('./page.js', import.meta.url), 'utf8'))))
 else await k.page.evaluate(() => window.__desk.show('chapters/c5.qmd'))

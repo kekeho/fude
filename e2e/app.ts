@@ -167,6 +167,8 @@ export class App {
 export const test = base.extend<{ app: App }>({
   page: async ({ page }, use) => {
     await page.addInitScript((files) => void (window.__fudeBook ??= { name: '見本の本', files }), files)
+    // `NEAR=0` で、遠い段落を組まない仕組み（editor/near.ts）を、短い章でも働かせる。
+    if (process.env.NEAR) await page.addInitScript((n) => localStorage.setItem('fude.near', n), process.env.NEAR)
     // `SLOW=6` で、6分の1の速さの機械で試す。時間差で起こる不具合が見つかる。
     if (process.env.SLOW) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.SLOW) })
     await use(page)
