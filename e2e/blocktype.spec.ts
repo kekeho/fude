@@ -1,4 +1,4 @@
-import { devices, type Page } from '@playwright/test'
+import { devices, test as base, type Page } from '@playwright/test'
 import { CONSENSUS, expect, test, TIME, type App } from './app'
 
 const menu = (page: Page) => page.getByRole('menu', { name: '段落の操作' })
@@ -239,6 +239,68 @@ test.describe('低い画面', () => {
     await fits(menu(page))
     await menu(page).getByRole('menuitem', { name: 'ブロックの種類' }).click()
     await fits(menu(page))
+  })
+})
+
+test('番号の付かない種類を替え、取り消してからも、元の参照に結び直す', async ({ app, page }) => {
+  await app.show(CONSENSUS)
+  const before = (await app.read(CONSENSUS))!
+  await retype(page, 'thm-flp', '証明')
+  // 注釈は一覧にないので、同じ処理を直に呼んで替える。
+  await page.evaluate(async () => {
+    const d = window.__desk!
+    const { changeType } = (await import(/* @vite-ignore */ `${location.origin}/src/editor/blocktype.ts`)) as typeof import('../src/editor/blocktype')
+    changeType(d, d.unitHere()!.block, 'remark')
+  })
+  await page.keyboard.press('Meta+z')
+  await retype(page, 'proof-flp', '補題')
+  await app.save()
+  expect(await app.read(CONSENSUS)).toBe(before.replaceAll('thm-flp', 'lem-flp'))
+})
+
+test('ほかのアプリが証明を差し替えたら、元の参照を、差し替わった証明には結ばない', async ({ app, page }) => {
+  await app.show(CONSENSUS)
+  await retype(page, 'thm-flp', '証明')
+  // メモを付けて、読み直しても同じ段落とみなされるようにする。
+  await page.evaluate((p) => {
+    const d = window.__desk!
+    d.project.addNote(p, { block: d.unitHere()!.block, quote: null }, 'メモ')
+  }, CONSENSUS)
+  await app.save()
+  const now = (await app.read(CONSENSUS))!
+  const block = /::: \{#proof-flp \.proof\}[\s\S]*?\n:::/.exec(now)![0]
+  await app.rewrite(CONSENSUS, block, '::: {#proof-flp .proof}\nまったく別の証明．\n:::')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(app.manuscript).toContainText('まったく別の証明．')
+  await retype(page, 'proof-flp', '補題')
+  await app.save()
+  expect(await app.read(CONSENSUS)).toBe(now.replace(block, '::: {#lem-flp}\nまったく別の証明．\n:::'))
+})
+
+test.describe('2つの言語版', () => {
+  const text = (thm: string, see: string) => `# 章\n\n::: {#thm-a}\n${thm}\n:::\n\n${see}[@thm-a]\n`
+  const yml = (lang: string) => `project:\n  type: book\nlang: ${lang}\nbook:\n  title: Book\n  chapters:\n    - index.qmd\n    - a.qmd\n`
+  const files: Record<string, string> = { '_quarto.yml': yml('ja'), 'index.qmd': '# はじめに\n', 'a.qmd': text('定理の文．', '次を見る．'), 'en/_quarto.yml': yml('en'), 'en/index.qmd': '# Preface\n', 'en/a.qmd': text('A theorem.', 'See ') }
+  base('もう一方の版で同じラベルの種類を替えても、元の参照に結び直す', async ({ page }) => {
+    await page.addInitScript((files) => void (window.__fudeBook = { name: 'Book', files }), files)
+    await page.goto('/')
+    await page.waitForFunction(() => window.__desk)
+    const to = async (path: string, label: string, key: string) => {
+      await page.evaluate((p) => window.__desk!.show(p), path)
+      await page.waitForFunction((l) => window.__desk!.project.labels.has(l), label)
+      await page.evaluate((l) => window.__desk!.caretIn(window.__desk!.project.labels.get(l)!.block), label)
+      await page.locator('.grip.is-here').click()
+      await menu(page).getByRole('menuitem', { name: 'ブロックの種類' }).click()
+      await pick(page, key)
+    }
+    await to('a.qmd', 'thm-a', '証明')
+    await to('en/a.qmd', 'thm-a', '証明')
+    await to('a.qmd', 'proof-a', '補題')
+    await to('en/a.qmd', 'proof-a', '系')
+    await page.evaluate(() => window.__desk!.save())
+    const read = (p: string) => page.evaluate((p) => window.__desk!.project.backend.readText(p), p)
+    expect(await read('a.qmd')).toBe(files['a.qmd'].replaceAll('thm-a', 'lem-a'))
+    expect(await read('en/a.qmd')).toBe(files['en/a.qmd'].replaceAll('thm-a', 'cor-a'))
   })
 })
 

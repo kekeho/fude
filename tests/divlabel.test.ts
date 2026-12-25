@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { blockTypes } from '../src/editor/extensions'
-import { blockType, divLabel, refKind, retype, typeName } from '../src/qmd/attrs'
+import { blockType, divLabel, refKind, retarget, retype, typeName } from '../src/qmd/attrs'
 import { renameKey } from '../src/qmd/markdown'
 
 it('題の付いた囲みは、その題で見せる', () => {
@@ -58,4 +58,11 @@ it('ラベルを替えるとき、波括弧で書いた参照も、全体が同�
   expect(renameKey('[@{thm-a}; @thm-a, 3; -@thm-a-b]', 'thm-a', 'lem-a')).toBe('[@{lem-a}; @lem-a, 3; -@thm-a-b]')
   expect(renameKey('[@{thm-a.}]', 'thm-a', 'lem-a')).toBe('[@{thm-a.}]')
   expect(renameKey('[@{thm-a.}]', 'thm-a.', 'lem-a')).toBe('[@{lem-a}]')
+})
+
+it('参照先の属性だけを替え、ほかの属性の値の中の同じ文字には触らない', () => {
+  expect(retarget('{#lem-a name="Guide to=thm-a" to="thm-a"}', 'thm-a', 'lem-a')).toBe('{#lem-a name="Guide to=thm-a" to="lem-a"}')
+  expect(retarget("{.tosecond to=thm-a data-to=thm-a x='to=thm-a'}", 'thm-a', 'lem-a')).toBe("{.tosecond to=lem-a data-to=thm-a x='to=thm-a'}")
+  expect(retarget("{.tosecond to='thm-a'}", 'thm-a', 'lem-a')).toBe("{.tosecond to='lem-a'}")
+  expect(retarget('{.tosecond to=thm-ab}', 'thm-a', 'lem-a')).toBe('{.tosecond to=thm-ab}')
 })
