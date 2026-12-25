@@ -1066,22 +1066,23 @@ export class Project {
     return 'saved'
   }
 
-  /** 変わったものを全部書く。ぶつかった原稿のパスを返す。 */
-  async saveAll(): Promise<string[]> {
-    const conflicts: string[] = []
+  /** 変わったものを全部書く。ぶつかった原稿のパスを返す。`waiting` は、前にぶつかって、書かずに待たせる原稿。 */
+  async saveAll(waiting: string[] = []): Promise<string[]> {
+    const conflicts = [...waiting]
     for (const [path, c] of this.chapters) {
       // 節を移したときは、受け取った章を先に書く。途中で止まっても、文がどちらかには残る。
       const into = this.after.get(path)
-      if (into && this.chapters.get(into)?.dirty && (await this.save(into)) === 'conflict') {
-        conflicts.push(into)
+      if (into && this.chapters.get(into)?.dirty && (conflicts.includes(into) || (await this.save(into)) === 'conflict')) {
+        if (!conflicts.includes(into)) conflicts.push(into)
         continue
       }
       this.after.delete(path)
-      if (c.dirty && (await this.save(path)) === 'conflict') conflicts.push(path)
+      if (c.dirty && !conflicts.includes(path) && (await this.save(path)) === 'conflict') conflicts.push(path)
     }
     // 原文を書くと、訳のメタデータにも書き足すことが出る。
     for (const [path, c] of this.chapters) if (c.dirty && !this.after.has(path) && !conflicts.includes(path) && (await this.save(path)) === 'conflict') conflicts.push(path)
-    if (this.logicDirty && this.order[0]) await this.save(this.order[0])
+    const free = this.order.find((path) => !conflicts.includes(path) && !this.after.has(path))
+    if (this.logicDirty && free) await this.save(free)
     return conflicts
   }
 

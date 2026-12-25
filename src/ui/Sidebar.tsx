@@ -1,6 +1,6 @@
 
 import type { Transaction } from '@tiptap/pm/state'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { DRAFT_NAMES, partTitle, UNLISTED } from '../book'
 import { moveItem, shiftItem, shiftLevel } from '../editor/outline'
@@ -40,7 +40,7 @@ export const chapterInfo = (desk: ReturnType<typeof useDesk>) => (path: string):
 }
 
 /** 本全体の木。部、章、節、段落の一文目。まだ書いていない節には、何を書くかの覚え書きを出す。 */
-export function Sidebar({ head, foot, finding, done, over, openCover, note, beside, search: searchText }: { head: ReactNode; foot: ReactNode; finding: number; openCover: () => void; done: () => void; over: boolean; note: () => void; search: (query: string) => void; beside: (path: string) => void }) {
+export function Sidebar({ style, head, foot, finding, done, over, openCover, note, beside, search: searchText }: { style: CSSProperties; head: ReactNode; foot: ReactNode; finding: number; openCover: () => void; done: () => void; over: boolean; note: () => void; search: (query: string) => void; beside: (path: string) => void }) {
   const desk = useDesk()
   const { project } = desk
   // 対訳を並べているときも、左の列の章を出す。右へ移るたびに言語が変わると、落ち着かない。
@@ -275,7 +275,7 @@ export function Sidebar({ head, foot, finding, done, over, openCover, note, besi
   }
 
   return (
-    <nav className={`side${over ? ' is-over' : ''}`} aria-label={t('本のアウトライン')}>
+    <nav className={`side${over ? ' is-over' : ''}`} style={style} aria-label={t('本のアウトライン')}>
       {head}
       {project.editions.length > 1 && (
         <div className="editions seg" role="group" aria-label={t('言語版')}>

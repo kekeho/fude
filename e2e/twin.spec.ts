@@ -328,6 +328,40 @@ test('ほかの欄に替えると、書いていたほうの章が残り、メ�
   expect(await twin.read('.fude/a.qmd.json')).toBeNull()
 })
 
+test('カーソルのない列に画像を落とすと、落とした列の章に入る', async ({ page, twin }) => {
+  await open(twin)
+  await twin.end('left', '最後の段落')
+  const last = twin.right.locator('p', { hasText: 'The last paragraph' })
+  await last.scrollIntoViewIfNeeded()
+  await last.evaluate((p) => {
+    const data = new DataTransfer()
+    data.items.add(new File(['<svg xmlns="http://www.w3.org/2000/svg" width="60" height="30"><rect width="60" height="30"/></svg>'], 'pendulum.svg', { type: 'image/svg+xml' }))
+    const { left, top } = p.getBoundingClientRect()
+    p.dispatchEvent(new DragEvent('drop', { dataTransfer: data, clientX: left + 8, clientY: top + 8, bubbles: true, cancelable: true }))
+  })
+  await expect(page.getByText('画像を figures に保存し、図として挿入しました')).toBeVisible()
+  await twin.save()
+  expect(await twin.read('a.qmd')).not.toContain('pendulum')
+  expect(await twin.read('en/a.qmd')).toContain('The last paragraph.\n\n![](figures/pendulum.svg){#fig-pendulum}')
+})
+
+test('カーソルのない列の章にも、校正の指摘と、ほかの端末で書いたメモの印がすぐに付く', async ({ page, twin }) => {
+  await open(twin)
+  await twin.end('left', '最後の段落')
+  await page.evaluate(() => {
+    const d = window.__desk!
+    const block = d.project.chapter('en/a.qmd').doc.children.find((n) => n.textContent === 'The last paragraph.')!.attrs.bid as string
+    d.addFindings([{ path: 'en/a.qmd', finding: { id: 'f1', by: 'word', block, quote: { exact: 'last', prefix: 'The ', suffix: ' paragraph.' }, category: 'x', message: '', suggestion: 'final' } }], () => false)
+  })
+  await expect(twin.right.locator('.pin-finding')).toHaveText('last')
+  await page.evaluate(() => {
+    const d = window.__desk!
+    const block = d.project.chapter('en/a.qmd').doc.children.find((n) => n.textContent === 'The last paragraph.')!.attrs.bid as string
+    d.absorb('.fude/en/a.qmd.json', JSON.stringify({ version: 1, anchors: {}, notes: [{ id: 'n1', block, quote: { exact: 'paragraph', prefix: 'last ', suffix: '.' }, body: '要確認', created: '2026-12-25T00:00:00.000Z' }], evidence: [], findings: [] }))
+  })
+  await expect(twin.right.locator('.pin-note')).toHaveText('paragraph')
+})
+
 test('分けて訳してあった段落は、訳し直すと1つにまとまる', async ({ page, twin }) => {
   await open(twin)
   await twin.end('right', 'Computer clocks drift')

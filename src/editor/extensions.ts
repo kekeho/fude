@@ -188,16 +188,20 @@ export function insertBlock(view: EditorView, key: string, from: number, to: num
   else view.focus()
 }
 
-/** 図を、`pos` のある段落の後ろに入れる。空の段落なら置き換える。続けて説明を書けるように、説明にカーソルを置く。 */
-export function insertFigure(view: EditorView, src: string, label: string, pos: number) {
-  const { state } = view
+/** 図を、`pos` のある段落の後ろに入れる変更と、図の場所。空の段落なら置き換える。続けて説明を書けるように、説明にカーソルを置く。 */
+export function figureAt(state: EditorState, src: string, label: string, pos: number) {
   const $at = state.doc.resolve(Math.min(pos, state.doc.content.size))
   const node = state.schema.node('figure', { src, attrs: `{#${label}}` })
   const inText = $at.parent.isTextblock
   const empty = inText && $at.parent.type.name === 'paragraph' && !$at.parent.content.size
   const start = empty ? $at.before() : inText ? $at.after() : $at.pos
   const tr = state.tr.replaceWith(start, empty ? $at.after() : start, node)
-  view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(start + 1))).scrollIntoView())
+  return { tr: tr.setSelection(TextSelection.near(tr.doc.resolve(start + 1))).scrollIntoView(), start }
+}
+
+export function insertFigure(view: EditorView, src: string, label: string, pos: number) {
+  const { tr, start } = figureAt(view.state, src, label, pos)
+  view.dispatch(tr)
   return start
 }
 

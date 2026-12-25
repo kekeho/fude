@@ -20,7 +20,13 @@ export class Unmovable extends Error {
   }
 }
 
-function lines(quarto: string): Line[] {
+const read = { quarto: '', lines: [] as Line[] }
+/** 画面を描くたびに訊かれるので、同じ設定なら読み直さない。 */
+function lines(quarto: string): readonly Line[] {
+  if (read.quarto !== quarto) Object.assign(read, { quarto, lines: readLines(quarto) })
+  return read.lines
+}
+function readLines(quarto: string): Line[] {
   const doc = parseDocument(quarto)
   const book = !doc.errors.length && isMap(doc.contents) ? doc.get('book') : null
   if (!isMap(book)) return []

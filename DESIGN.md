@@ -243,3 +243,12 @@ The original is a single file, `cover/cover.svg`. Text is stored as outlines so 
 ## Self-test
 
 A development build (`npx tauri build --debug --bundles app`) can be tested inside its real window. `FUDE_PROJECT` names the folder to open, `FUDE_SELFTEST` the script to run, and `FUDE_REPORT` the file for the results. `scripts/selftest.sh` sets all three. Release builds don't contain this feature.
+
+## Performance
+
+`bench/` measures a book of 600,000 characters in the same build that is shipped. Install the browser once with `npx playwright install chromium`, run `npm run build`, then `node bench/run.mjs`. On a Mac, `node bench/webview.mjs` measures in the same WebKit view as the app. The Bench workflow compares a branch with `main` in WebKit, the engine of the Mac app, because its results differ from Chromium's.
+
+- Nothing that is done for each keystroke may look at the whole book. Counts for the whole book are made when a menu opens.
+- A ProseMirror node that hasn't been edited stays the same object, so results are cached per node in a `WeakMap`.
+- The vertical preview is positioned outside the flow of its panel. Otherwise the browser lays out the entire chapter to find the panel's height. It also waits until typing pauses.
+- WebAssembly wasn't adopted. The slow parts were repeated work and layout by the browser, neither of which it would speed up.

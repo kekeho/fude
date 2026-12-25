@@ -168,6 +168,9 @@ function useChanged(git: GitView): Changed[] | null {
         if (known?.after !== after) {
           const before = kind === 'new' || !head ? '' : ((await project.backend.git.show(head, path, false).catch(() => null)) ?? '')
           if (!live) return
+          // 比べるのは重いので、先に欄を画面に出し、章ごとに手を空ける。
+          await new Promise((done) => setTimeout(done, 20))
+          if (!live) return
           cache.current.set(path, (known = { after, ...compareChapter(before, after) }))
         }
         out.push({ path, kind, changes: known.changes, lifted: known.lifted })

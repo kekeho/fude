@@ -39,6 +39,18 @@ export function useResize(el: HTMLElement) {
   }, [el])
 }
 
+/** 長い一覧を、まず見える分だけ出し、残りは画面に出たあとで少しずつ足す。いま描いてよい数を返す。 */
+export function useGrowing(count: number, key: unknown, first = 40, step = 80): number {
+  const [grown, setGrown] = useState({ key, n: first })
+  const n = grown.key === key ? grown.n : first
+  useEffect(() => {
+    if (n >= count) return
+    const timer = setTimeout(() => setGrown({ key, n: n + step }), 60)
+    return () => clearTimeout(timer)
+  }, [key, n, count, step])
+  return Math.min(n, count)
+}
+
 /** 画像の置き場所に、読み込んだ画像を入れる。 */
 export function fillImages(root: HTMLElement | null, load: (src: string) => Promise<string | null>) {
   root?.querySelectorAll<HTMLElement>('figure[data-src]').forEach((f) => {
