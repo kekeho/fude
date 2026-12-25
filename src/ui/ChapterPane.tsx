@@ -3,6 +3,7 @@ import type { Node } from '@tiptap/pm/model'
 import { DRAFT_NAMES } from '../book'
 import { nodeHtml, qmdHtml } from '../editor/render'
 import { parseAttrs } from '../qmd/attrs'
+import { upright } from '../tate'
 import { blockAt } from '../editor/flatten'
 import { fillImages, useDesk, useStored } from './hooks'
 import { Icon } from './icons'
@@ -13,33 +14,6 @@ const indented = (node: Node) => node.type.name === 'paragraph' && !/^[\s\u3000\
 
 /** 全角空白のあとにかぎ括弧がある段落。書き出すときと同じように、行の頭から出す。 */
 const outdented = (node: Node) => node.type.name === 'paragraph' && /^\u3000[\u300c\u300e\uff08\u3008\u300a\u3010\u2015\u2014]/.test(node.textContent)
-
-/** 和文に接した1、2字の数字と「!?」。縦書きでは、横に倒さず並べる（縦中横）。書き出すときの ja-story.lua と同じ決まり。 */
-const SHORT = /(?<![\w.,/:%+\-!?'])(?:\d{1,2}|[!?]{2})(?![\w.,/:%+\-!?'])/g
-function upright(html: string): string {
-  if (!/[\d!?]/.test(html)) return html
-  const box = document.createElement('template')
-  box.innerHTML = html
-  const walk = document.createTreeWalker(box.content, NodeFilter.SHOW_TEXT)
-  const texts: Text[] = []
-  while (walk.nextNode()) if (!walk.currentNode.parentElement?.closest('.katex, code, pre, svg')) texts.push(walk.currentNode as Text)
-  for (const text of texts) {
-    const said = text.data
-    const parts: (string | HTMLElement)[] = []
-    let at = 0
-    for (const m of said.matchAll(SHORT)) {
-      const beside = [said[m.index - 1], said[m.index + m[0].length]].some((c) => c !== undefined && c > '\x7f')
-      if (!beside) continue
-      const span = document.createElement('span')
-      span.className = 'tcy'
-      span.textContent = m[0]
-      parts.push(said.slice(at, m.index), span)
-      at = m.index + m[0].length
-    }
-    if (parts.length) text.replaceWith(...parts, said.slice(at))
-  }
-  return box.innerHTML
-}
 
 /** 段落1つ。書き換えていない段落は、組み直さない。 */
 const Block = memo(function Block({ node, vertical }: { node: Node; stamp: string; vertical: boolean }) {
