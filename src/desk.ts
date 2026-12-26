@@ -284,6 +284,8 @@ export class Desk {
     })
     // 訳の枠のボタンを押しただけでは、書いている所を動かさない。動かすと、押したボタンが消える。
     const enter = (e: Event) => void ((e.target as HTMLElement).closest('.twin-slot') || this.enter(own))
+    // 押した瞬間に列が替わって枠が消えると行がずれるので、enter より先に pressing を立てる。
+    host.addEventListener('mousedown', (e) => (this.pressing = !TOUCH && e.button === 0 && !(e.target as HTMLElement).closest('.twin-slot')), true)
     host.addEventListener('mousedown', enter, true)
     host.addEventListener('focusin', enter)
     host.addEventListener('mousedown', (e) => (e.target as HTMLElement).closest('.twin-slot button') && e.preventDefault(), true)
@@ -291,7 +293,6 @@ export class Desk {
       host.addEventListener('touchstart', enter, { capture: true, passive: true })
       onTap(host, this.touchHere)
     }
-    host.addEventListener('mousedown', (e) => (this.pressing = !TOUCH && !(e.target as HTMLElement).closest('.twin-slot')))
     host.addEventListener('mousedown', this.collapse, true)
     return own
   }
