@@ -9,7 +9,8 @@ import { divLabel, isComment, isTableTwoCol, isTwoCol, parseAttrs, REF_KINDS } f
 import { readFrontmatter } from './qmd/frontmatter'
 import { parseCite } from './qmd/markdown'
 import { resolvePath } from './qmd/paths'
-import { readTable } from './qmd/table'
+import { expandDerivatives } from './qmd/science'
+import { isCovered, readTable, spanAt } from './qmd/table'
 import { remember } from './settings'
 
 export interface TexFigure {
@@ -121,6 +122,14 @@ function renderCite(ctx: Ctx, raw: string): string {
   return parts.join(' ')
 }
 
+/** 数式内の科学記法を検出し、必要な TeX パッケージを記録する。`\dv`/`\pdv` は `siunitx` との衝突を避けて標準 LaTeX に展開する。 */
+function processScienceTex(ctx: Ctx, tex: string): string {
+  if (/\\(?:ce|pu)\s*\{/.test(tex)) ctx.packages.add('mhchem')
+  if (/\\(?:qty|SI|unit|si|num)\s*[\[{]/.test(tex)) ctx.packages.add('siunitx')
+  if (/\\(?:[Bb]ra|[Kk]et|[Bb]raket)\s*\{/.test(tex)) ctx.packages.add('braket')
+  return expandDerivatives(tex)
+}
+
 function renderInline(ctx: Ctx, node: Node): string {
   if (node.isText) {
     let text = escapeTex(node.text ?? '')
@@ -153,7 +162,7 @@ function renderInline(ctx: Ctx, node: Node): string {
     case 'hardBreak':
       return '\\\\\n'
     case 'mathInline':
-      return `$${String(node.attrs.tex ?? '')}$`
+      return `$${processScienceTex(ctx, String(node.attrs.tex ?? ''))}$`
     case 'cite':
       return renderCite(ctx, String(node.attrs.raw ?? ''))
     case 'rawInline': {
@@ -199,13 +208,14 @@ function renderTextWithMath(text: string): string {
   return out
 }
 
-/** 表セルやキャプション内の引用（`[@key]`）・インライン数式（`$...$`）・通常文字を変換する。 */
+/** 表セルやキャプション内の引用（`[@key]`）・インライン数式（`$...$`）・表の注の印（`<sup>a</sup>`）・通常文字を変換する。 */
 function renderInlineText(ctx: Ctx, text: string): string {
-  const tokens = text.split(/(\$[^$\n]+\$|\[[^\][]*@[^\][]*\])/g)
+  const tokens = text.split(/(\$[^$\n]+\$|\[[^\][]*@[^\][]*\]|<sup>[a-zA-Z0-9]+<\/sup>)/g)
   return tokens
     .map((tok, i) => {
       if (i % 2 === 0) return escapeTex(tok)
-      if (tok.startsWith('$')) return tok
+      if (tok.startsWith('$')) return `$${processScienceTex(ctx, tok.slice(1, -1))}$`
+      if (tok.startsWith('<sup>')) return `\\textsuperscript{${tok.slice(5, -6)}}`
       return renderCite(ctx, tok)
     })
     .join('')
@@ -215,7 +225,9 @@ function renderTable(ctx: Ctx, tableText: string, captionText: string | null): s
   const table = readTable(tableText)
   if (!table) return ''
   ctx.packages.add('booktabs')
-  const spec = table.aligns.map((a) => (a === 'right' ? 'r' : a === 'center' ? 'c' : 'l')).join('')
+  const cols = table.head.length
+  const colChar = (c: number) => (table.aligns[c] === 'right' ? 'r' : table.aligns[c] === 'center' ? 'c' : 'l')
+  const spec = table.aligns.map((_, i) => colChar(i)).join('')
   const wide = captionText ? isTableTwoCol(captionText) : false
   const env = wide ? 'table*' : 'table'
   const pos = wide ? '[t]' : '[htbp]'
@@ -230,13 +242,43 @@ function renderTable(ctx: Ctx, tableText: string, captionText: string | null): s
     if (id) lines.push(`\\label{${id}}`)
   }
 
+  const renderRow = (cells: string[], r: number) => {
+    const out: string[] = []
+    for (let c = 0; c < cols; ) {
+      if (isCovered(table, r, c)) {
+        // 縦結合（multirow）の下段は空セルを1つ出力する。横結合の右側は親セルで消費済み。
+        out.push('')
+        c++
+        continue
+      }
+      const sp = spanAt(table, r, c)
+      let content = renderInlineText(ctx, cells[c] ?? '')
+      if (sp.row > 1) {
+        ctx.packages.add('multirow')
+        content = `\\multirow{${sp.row}}{*}{${content}}`
+      }
+      if (sp.col > 1) {
+        content = `\\multicolumn{${sp.col}}{${colChar(c)}}{${content}}`
+      }
+      out.push(content)
+      c += sp.col
+    }
+    return `${out.join(' & ')} \\\\`
+  }
+
   lines.push(`\\begin{tabular}{${spec}}`)
   lines.push('\\toprule')
-  lines.push(`${table.head.map((c) => renderInlineText(ctx, c)).join(' & ')} \\\\`)
+  lines.push(renderRow(table.head, 0))
   lines.push('\\midrule')
-  for (const row of table.rows) lines.push(`${row.map((c) => renderInlineText(ctx, c)).join(' & ')} \\\\`)
+  table.rows.forEach((row, i) => lines.push(renderRow(row, i + 1)))
   lines.push('\\bottomrule')
   lines.push('\\end{tabular}')
+  if (table.notes?.length) {
+    lines.push('\\par\\smallskip\\footnotesize')
+    for (const note of table.notes) {
+      lines.push(`\\textsuperscript{${escapeTex(note.mark)}} ${renderInlineText(ctx, note.text)}\\\\`)
+    }
+  }
   lines.push(`\\end{${env}}`)
   return lines.join('\n')
 }
@@ -317,7 +359,7 @@ function renderBlocks(ctx: Ctx, parent: Node): string[] {
         break
       }
       case 'mathBlock': {
-        const tex = String(node.attrs.tex ?? '').trim()
+        const tex = processScienceTex(ctx, String(node.attrs.tex ?? '').trim())
         const id = parseAttrs(String(node.attrs.attrs ?? '')).id
         if (!tex) break
         if (id) {

@@ -45,3 +45,25 @@ export async function pageTexts(pdf: Pdf, from = 1, to = pdf.numPages): Promise<
   }
   return out
 }
+
+/** PDF の1ページ目を PNG 画像にする（図の画面表示や EPUB・Web・Word 書き出し用）。 */
+export async function renderPdfToPng(data: Uint8Array, scale = 2): Promise<Uint8Array | null> {
+  if (typeof document === 'undefined') return null
+  try {
+    const pdf = await openPdf(data.slice())
+    try {
+      const page = await pdf.getPage(1)
+      const viewport = page.getViewport({ scale })
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.floor(viewport.width))
+      canvas.height = Math.max(1, Math.floor(viewport.height))
+      await page.render({ canvas, viewport }).promise
+      const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'))
+      return blob ? new Uint8Array(await blob.arrayBuffer()) : null
+    } finally {
+      await pdf.cleanup()
+    }
+  } catch {
+    return null
+  }
+}
