@@ -20,7 +20,7 @@ local MARKS = [[
 \DeclareRobustCommand{\wabar}{\textemdash}
 \DeclareRobustCommand{\walap}{\kern-.5em}
 \fi
-\AtBeginDocument{\ifdefined\pdfstringdefDisableCommands\pdfstringdefDisableCommands{\def\wadots{…}\def\wabar{―}\def\walap{}\def\tatechuyoko#1{#1}}\fi}
+\AtBeginDocument{\ifdefined\pdfstringdefDisableCommands\pdfstringdefDisableCommands{\def\wadots{…}\def\wabar{―}\def\walap{}\def\tatechuyoko#1{#1}\def\fudenarrow#1{#1}}\fi}
 ]]
 -- 短い表が、1行だけ次のページに送られないようにする。続きが入らなければ、表ごと次のページから始める。
 local TABLES = [[
