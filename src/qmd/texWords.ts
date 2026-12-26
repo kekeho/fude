@@ -14,12 +14,15 @@ const CARET = '‸'
 const args = (n: number) => (n ? `{${CARET}}${'{}'.repeat(n - 1)}` : '')
 const FILL = ['x', 'y', 'z', 'w']
 
-/** 引数の数と、同じ行にある注。 */
-export function readNotes(tex: string): Record<string, { args: number; note: string }> {
-  const out: Record<string, { args: number; note: string }> = {}
+/** 引数の数と、省略できる引数、同じ行にある注。 */
+export function readNotes(tex: string): Record<string, { args: number; optional?: string; note: string }> {
+  const out: Record<string, { args: number; optional?: string; note: string }> = {}
   for (const line of tex.split('\n')) {
-    const m = /^\s*\\(?:newcommand|renewcommand|providecommand|DeclareMathOperator)\*?\s*\{?\s*\\([A-Za-z]+)\s*\}?\s*(?:\[(\d)\])?/.exec(line)
-    if (m) out[m[1]] = { args: Number(m[2] ?? 0), note: /(?<!\\)%\s*(.*?)\s*$/.exec(line)?.[1] ?? '' }
+    const m = /^\s*\\(?:newcommand|renewcommand|providecommand|DeclareMathOperator)\*?\s*\{?\s*\\([A-Za-z]+)\s*\}?\s*(?:\[(\d)\](?:\s*\[([^\]]*)\])?)?/.exec(line)
+    if (m) {
+      const note = /(?<!\\)%\s*(.*?)\s*$/.exec(line)?.[1] ?? ''
+      out[m[1]] = m[3] !== undefined ? { args: Number(m[2] ?? 0), optional: m[3], note } : { args: Number(m[2] ?? 0), note }
+    }
   }
   return out
 }
@@ -51,13 +54,25 @@ export const MATH: TexWord[] = [
   form('left', `\\left(${CARET}\\right)`, '\\left(x\\right)'),
   form('stackrel', `\\stackrel{${CARET}}{=}`, '\\stackrel{a}{=}'),
   form('xrightarrow', `\\xrightarrow{${CARET}}`, '\\xrightarrow{m}'),
+  form('ce', `\\ce{${CARET}}`, '\\ce{H2O}'),
+  form('pu', `\\pu{${CARET}}`, '\\pu{123 kJ/mol}'),
+  form('qty', `\\qty{${CARET}}{}`, '\\qty{9.8}{m/s^2}'),
+  form('unit', `\\unit{${CARET}}`, '\\unit{m/s}'),
+  form('SI', `\\SI{${CARET}}{}`, '\\SI{300}{K}'),
+  form('dv', `\\dv{${CARET}}{}`, '\\dv{f}{x}'),
+  form('pdv', `\\pdv{${CARET}}{}`, '\\pdv{f}{x}'),
+  form('bra', `\\bra{${CARET}}`, '\\bra{\\psi}'),
+  form('ket', `\\ket{${CARET}}`, '\\ket{\\psi}'),
+  form('braket', `\\braket{${CARET}|}`, '\\braket{\\phi|\\psi}'),
+  form('dot', `\\dot{${CARET}}`, '\\dot{x}'),
+  form('ddot', `\\ddot{${CARET}}`, '\\ddot{x}'),
   ...plain('to rightarrow Rightarrow leftarrow Leftarrow leftrightarrow Leftrightarrow mapsto implies iff gets'),
   ...plain('le leq ge geq ne neq equiv approx sim simeq prec preceq succ succeq ll gg parallel nparallel mid nmid'),
   ...plain('in notin ni subset subseteq supset supseteq cup cap setminus emptyset varnothing bigcup bigcap uplus sqcup sqcap sqsubseteq sqsupseteq'),
   ...plain('forall exists nexists neg land lor wedge vee top bot vdash models Box Diamond'),
   ...plain('alpha beta gamma delta epsilon varepsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau upsilon phi varphi chi psi omega'),
   ...plain('Gamma Delta Theta Lambda Xi Pi Sigma Phi Psi Omega'),
-  ...plain('cdot cdots ldots dots vdots ddots times div pm mp circ ast star oplus otimes bullet infty partial nabla ell'),
+  ...plain('cdot cdots ldots dots vdots ddots times div pm mp circ ast star oplus otimes bullet infty partial nabla ell hbar oint int dagger degree'),
   ...plain('max min sup inf log exp Pr bmod langle rangle lfloor rfloor lceil rceil lvert rvert lVert rVert quad qquad'),
 ]
 
@@ -86,8 +101,11 @@ export const PSEUDO: TexWord[] = [
   ...['EndIf', 'EndFor', 'EndWhile', 'EndUpon', 'EndProcedure', 'EndFunction'].map((name) => block(name, `\\${name}`, '')),
 ]
 
-export function ofBook(notes: Record<string, { args: number; note: string }>): TexWord[] {
-  return Object.entries(notes).map(([name, n]) => ({ name, put: `\\${name}${args(n.args)}`, note: n.note, sample: `\\${name}${FILL.slice(0, n.args).map((x) => `{${x}}`).join('')}` }))
+export function ofBook(notes: Record<string, { args: number; optional?: string; note: string }>): TexWord[] {
+  return Object.entries(notes).map(([name, n]) => {
+    const req = n.optional !== undefined ? Math.max(0, n.args - 1) : n.args
+    return { name, put: `\\${name}${args(req)}`, note: n.note, sample: `\\${name}${FILL.slice(0, req).map((x) => `{${x}}`).join('')}` }
+  })
 }
 
 /** カーソルの前の `\abc`。 */

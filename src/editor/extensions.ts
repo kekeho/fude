@@ -96,6 +96,8 @@ export interface Insert {
   name: string
   /** 検索用のローマ字や、前の版での名前など */
   words: string
+  /** `/` だけでは一覧に出さず、検索語を打ったときだけ候補に出す。 */
+  onlyWhenTyped?: boolean
 }
 
 /** 行の頭の `/` で出る一覧。どの本でも使うものを先に、学術書のものを後に置く。 */
@@ -123,6 +125,8 @@ export const INSERTS: Insert[] = [
   { key: 'proof', name: '証明', words: 'shoumei proof' },
   { key: 'exm', name: '例', words: 'rei example' },
   { key: 'exr', name: '練習', words: 'renshuu enshuu 演習 exercise' },
+  { key: 'chem', name: '化学式', words: 'kagakushiki kagaku chem ce mhchem formula', onlyWhenTyped: true },
+  { key: 'qty', name: '単位付きの数値', words: 'tani suuchi unit qty siunitx', onlyWhenTyped: true },
   { key: 'raw', name: 'Markdown ソース', words: 'genbun raw soosu source html' },
 ]
 
@@ -136,10 +140,19 @@ export const blockTypes = (now: string): { key: string; name: string }[] => {
 export const INLINE_INSERTS: Insert[] = [
   { key: 'footnote', name: '脚注', words: 'kyakuchuu chuu footnote' },
   { key: 'mathInline', name: '文中の数式', words: 'suushiki math inline' },
+  { key: 'chemInline', name: '文中の化学式', words: 'kagakushiki kagaku chem ce mhchem formula', onlyWhenTyped: true },
+  { key: 'qtyInline', name: '単位付きの数値', words: 'tani suuchi unit qty siunitx', onlyWhenTyped: true },
 ]
 export function insertInline(view: EditorView, key: string, from: number, to: number) {
   const { schema } = view.state
-  const node = key === 'footnote' ? schema.node('rawInline', { raw: '^[]' }) : schema.node('mathInline')
+  const node =
+    key === 'footnote'
+      ? schema.node('rawInline', { raw: '^[]' })
+      : key === 'chemInline'
+        ? schema.node('mathInline', { tex: '\\ce{}' })
+        : key === 'qtyInline'
+          ? schema.node('mathInline', { tex: '\\qty{}{}' })
+          : schema.node('mathInline')
   view.dispatch(view.state.tr.replaceWith(from, to, node))
   editField(view, from, key === 'footnote' ? 'raw' : 'tex')
 }
@@ -153,6 +166,10 @@ export function insertBlock(view: EditorView, key: string, from: number, to: num
     switch (key) {
       case 'math':
         return { node: schema.node('mathBlock'), edit: 'tex' }
+      case 'chem':
+        return { node: schema.node('mathBlock', { tex: '\\ce{}' }), edit: 'tex' }
+      case 'qty':
+        return { node: schema.node('mathBlock', { tex: '\\qty{}{}' }), edit: 'tex' }
       case 'pseudocode':
         return { node: schema.node('pseudocode', { text: PSEUDO }), edit: 'text' }
       case 'code':
