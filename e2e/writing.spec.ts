@@ -529,3 +529,41 @@ test('読み直しを待つあいだに章を替えても、別の章に中身�
   await app.show(TIME)
   await expect(app.manuscript).toContainText('よその編集')
 })
+
+test('行の端へ移るキーは、下に大きな図があっても横取りしない', async ({ app, page }) => {
+  const press = async (key: string) => {
+    const fig = app.manuscript.locator(':scope > figure, :scope > :has(> figure)').first()
+    await fig.evaluate((el) => {
+      const { view, state } = window.__desk!
+      const at = state.doc.resolve(view.posAtDOM(el, 0)).before(1)
+      const Text = state.selection.constructor as unknown as { create(doc: unknown, at: number): never }
+      view.focus()
+      view.dispatch(state.tr.setSelection(Text.create(state.doc, at - 3)))
+    })
+    await toBottom(page)
+    return page.evaluate((key) => {
+      const sheet = document.querySelector('.sheet')!
+      const { scrollTop } = sheet
+      const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      window.__desk!.view.dom.dispatchEvent(e)
+      return { taken: e.defaultPrevented, moved: sheet.scrollTop !== scrollTop }
+    }, key)
+  }
+  expect(await press('ArrowDown')).toEqual({ taken: true, moved: true })
+  expect(await press('End')).toEqual({ taken: false, moved: false })
+})
+
+test('窓の上端で書いていて Zen を出ても、書いている行が隠れない', async ({ app, page }) => {
+  await app.manuscript.locator(':scope > p').nth(3).click({ position: { x: 60, y: 12 } })
+  await page.keyboard.press('Meta+.')
+  await expect(page.locator('.app.is-zen')).toBeVisible()
+  await page.evaluate(() => {
+    const sheet = document.querySelector<HTMLElement>('.sheet')!
+    const { view, state } = window.__desk!
+    sheet.scrollTop += view.coordsAtPos(state.selection.head).top - sheet.getBoundingClientRect().top - 2
+  })
+  expect((await look(page)).above).toBeLessThan(5)
+  await page.keyboard.press('Meta+.')
+  await expect(page.locator('.app.is-zen')).toBeHidden()
+  expect((await look(page)).above).toBeGreaterThanOrEqual(-1)
+})

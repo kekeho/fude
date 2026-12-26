@@ -9,13 +9,13 @@ import { APPLE } from '../platform/keys'
 
 /** 図のような大きなものを選んだとき、1回に送る行数。 */
 const STEP = 3
-/** カーソルを上下に動かすキーと、左右に動かすキー。Mac の ⌃N などは OS の割り当て。 */
-const DOWN = ['ArrowDown', 'End', '^n']
-const UP = ['ArrowUp', 'Home', '^p']
-const SIDE = ['ArrowRight', 'ArrowLeft', '^f', '^b', '^a', '^e']
+/** 1行ずつ上下に動かすキーと、そのほかの、カーソルを動かすキー。Home と End は、Windows と Linux では行の端へ移る。Mac の ⌃N などは OS の割り当て。 */
+const DOWN = ['ArrowDown', '^n']
+const UP = ['ArrowUp', '^p']
+const SIDE = ['ArrowRight', 'ArrowLeft', 'Home', 'End', '^f', '^b', '^a', '^e']
 
 type Way = 1 | -1 | 0
-/** キーで動く向き。カーソルを動かすキーでなければ null。 */
+/** キーで動く向き。上下でなければ 0、カーソルを動かすキーでなければ null。 */
 function way(e: KeyboardEvent): Way | null {
   const key = APPLE && e.ctrlKey && !e.metaKey && e.key.length === 1 ? `^${e.key.toLowerCase()}` : e.key
   return DOWN.includes(key) ? 1 : UP.includes(key) ? -1 : SIDE.includes(key) ? 0 : null
@@ -31,6 +31,8 @@ export function steadyPlugin() {
     view(view) {
       let before: Before | null = null
       let frame = 0
+      /** 組まれて高さが変わるのを待って、合わせ直すところ。 */
+      let later = 0
       const soon = new MessageChannel()
       soon.port1.onmessage = () => settle()
       const arm = (to: Way | null) => {
@@ -38,6 +40,7 @@ export function steadyPlugin() {
         // 描くより速く次が来たら、最初の高さから数える。
         if (!sheet || before) return
         const caret = getSelection()
+        cancelAnimationFrame(later)
         before = { sheet, top: sheet.scrollTop, node: caret?.focusNode ?? null, offset: caret?.focusOffset ?? 0, state: view.state, way: to }
         cancelAnimationFrame(frame)
         frame = requestAnimationFrame(settle)
@@ -59,12 +62,12 @@ export function steadyPlugin() {
         if (!by) return
         sheet.scrollTop += by
         // 遠い段落は見積もりの高さで置いてある（near.ts）。組まれて高さが変わったら、合わせ直す。
-        if (Math.abs(by) > sheet.clientHeight) frame = requestAnimationFrame(() => again(sheet, 3))
+        if (Math.abs(by) > sheet.clientHeight) later = requestAnimationFrame(() => again(sheet, 3))
       }
       const again = (sheet: HTMLElement, times: number) => {
         if (view.isDestroyed) return
         sheet.scrollTop += beyond(view, sheet, null)
-        if (times > 1) frame = requestAnimationFrame(() => again(sheet, times - 1))
+        if (times > 1) later = requestAnimationFrame(() => again(sheet, times - 1))
       }
       const key = (e: KeyboardEvent) => {
         const to = way(e)
@@ -78,6 +81,8 @@ export function steadyPlugin() {
         arm(to)
       }
       const input = () => arm(null)
+      // 自分で送り始めたら、カーソルの所へ引き戻さない。
+      const leave = () => cancelAnimationFrame(later)
       const down = () => void (pressed = true)
       const up = () => void (pressed = false)
       // 並べた対訳が、飛んだ先に合わせて動く前に直す。
@@ -87,15 +92,18 @@ export function steadyPlugin() {
       view.dom.addEventListener('mousedown', down, true)
       window.addEventListener('mouseup', up)
       document.addEventListener('scroll', scrolled, true)
+      for (const type of ['wheel', 'touchmove', 'mousedown']) document.addEventListener(type, leave, { capture: true, passive: true })
       return {
         destroy() {
           cancelAnimationFrame(frame)
+          leave()
           soon.port1.close()
           view.dom.removeEventListener('keydown', key, true)
           view.dom.removeEventListener('beforeinput', input, true)
           view.dom.removeEventListener('mousedown', down, true)
           window.removeEventListener('mouseup', up)
           document.removeEventListener('scroll', scrolled, true)
+          for (const type of ['wheel', 'touchmove', 'mousedown']) document.removeEventListener(type, leave, true)
         },
       }
     },

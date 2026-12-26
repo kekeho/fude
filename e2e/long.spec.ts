@@ -144,3 +144,29 @@ test('長い章に戻ったとき、カーソルのある段落は遠くても�
   await page.keyboard.type('字')
   await expect(page.locator('.manuscript > p', { hasText: '120番' }).first()).toHaveText('120番字目の段落です。')
 })
+
+test('遠くへ移った直後に自分で送ったら、カーソルの所へ引き戻さない', async ({ page }) => {
+  await open(page, { 'a.qmd': LONG })
+  await expect(page.locator('.sheet .manuscript')).toBeVisible()
+  const got = await page.evaluate(async (stay) => {
+    const { view, state } = window.__desk!
+    const sheet = window.__desk!.sheet!
+    const Text = state.selection.constructor as unknown as { create(doc: unknown, at: number): never }
+    let at = 0
+    state.doc.forEach((n, pos) => void (n.textContent.startsWith('第150段落') && (at = pos + 5)))
+    view.focus()
+    view.dom.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, inputType: 'insertText' }))
+    view.dispatch(view.state.tr.setSelection(Text.create(view.state.doc, at)))
+    sheet.scrollTop = 5000
+    await new Promise((r) => requestAnimationFrame(r))
+    const arrived = sheet.scrollTop
+    sheet.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 600 }))
+    // カーソルを、画面の上へ追い出す。
+    sheet.scrollTop += stay
+    const left = sheet.scrollTop
+    for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r))
+    return { arrived, drift: Math.abs(sheet.scrollTop - left) }
+  }, 1200)
+  expect(got.arrived).toBeGreaterThan(6000)
+  expect(got.drift).toBeLessThan(400)
+})

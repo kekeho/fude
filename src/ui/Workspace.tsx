@@ -204,13 +204,17 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   // ───── Zen ─────
   const lineTop = () => desk.view.coordsAtPos(desk.state.selection.head).top
   /** Zen を出入りしても、書いている行は画面の同じ高さに残す。その行が見えていなければ、見えているいちばん上の段落を残す。 */
-  const level = useRef<{ block: Element | null; top: number } | null>(null)
+  const level = useRef<{ block: string | null; top: number } | null>(null)
   const toggleZen = useCallback(
     (on: boolean) => {
       const box = desk.sheet?.getBoundingClientRect()
       const line = lineTop()
-      const block = !box || (line >= box.top && line < box.bottom) ? null : ([...desk.view.dom.children].find((el) => el.getBoundingClientRect().bottom > box.top) ?? null)
-      level.current = { block, top: block ? block.getBoundingClientRect().top : line }
+      level.current = { block: null, top: line }
+      if (box && (line < box.top || line >= box.bottom)) {
+        const seen = [...desk.view.dom.children].find((el) => el.getBoundingClientRect().bottom > box.top)
+        // 左右に分けていると、右の列は Zen で片づけられる。部品ではなく、段落の ID で覚える。
+        desk.state.doc.forEach((n, pos) => void (seen && n.attrs.bid && desk.view.nodeDOM(pos) === seen && (level.current = { block: n.attrs.bid, top: seen.getBoundingClientRect().top })))
+      }
       setZen(on)
       void backend.setFullscreen(on)
       desk.focusSoon()
@@ -221,7 +225,14 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     if (!level.current) return
     const { block, top } = level.current
     level.current = null
-    desk.sheet?.scrollBy({ top: (block ? block.getBoundingClientRect().top : lineTop()) - top, behavior: 'instant' })
+    const { sheet } = desk
+    if (!sheet) return
+    const still = block ? desk.blockElement(block) : null
+    if (still) return void sheet.scrollBy({ top: still.getBoundingClientRect().top - top, behavior: 'instant' })
+    // Zen を出ると、上に見出しの帯が戻る。書いている行が、その下に隠れないようにする。
+    const box = sheet.getBoundingClientRect()
+    const { top: from, bottom } = desk.view.coordsAtPos(desk.state.selection.head)
+    sheet.scrollBy({ top: from - Math.max(box.top, Math.min(top, box.bottom - (bottom - from))), behavior: 'instant' })
   }, [zen])
   const [moved, setMoved] = useState(false)
   useEffect(() => {
