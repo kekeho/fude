@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Desk } from '../desk'
 import { unitAt } from '../project'
 import { settings, useSettings } from '../settings'
 import { phrases } from '../speech/reading'
-import { Speaker, systemVoice } from '../speech/speaker'
+import { Speaker, systemVoice, type Voice } from '../speech/speaker'
 import { tall } from '../platform/screen'
 import { t } from '../i18n'
 
@@ -11,12 +11,22 @@ import { t } from '../i18n'
 export function useSpeaker(desk: Desk) {
   const [, redraw] = useState(0)
   const { rate } = useSettings()
-  const speaker = useMemo(() => new Speaker(window.__fudeVoice ?? systemVoice(), () => redraw((n) => n + 1)), [])
-  useEffect(() => () => speaker.stop(), [speaker, desk.path])
+  /** 読んでいる章。ほかの列にカーソルを移しても、その章が画面にあるあいだは読み続ける。 */
+  const reading = useRef('')
+  const speaker = useMemo(() => {
+    const voice = window.__fudeVoice ?? systemVoice()
+    // 声は、カーソルのある章ではなく、読んでいる章の言語で選ぶ。
+    const speak: Voice['speak'] = (...a) => desk.project.speaking(reading.current, () => voice.speak(...a))
+    return new Speaker({ speak, cancel: () => voice.cancel() }, () => redraw((n) => n + 1))
+  }, [desk])
+  const col = desk.columns.find((c) => c.path === reading.current)
+  useEffect(() => () => speaker.stop(), [speaker])
+  const lost = !!speaker.playing && !col
+  useEffect(() => void (lost && speaker.stop()), [speaker, lost])
   useEffect(() => void (speaker.rate !== rate && speaker.setRate(rate)), [speaker, rate])
 
   const read = async () => {
-    const { state } = desk
+    const { state, path } = desk
     const { from, to, empty } = state.selection
     let dictionary = {}
     try {
@@ -24,22 +34,24 @@ export function useSpeaker(desk: Desk) {
     } catch {
       desk.say(t('.fude/reading.json を読み込めないため、読み方辞書を使わずに読み上げます'))
     }
+    reading.current = path
     speaker.start(phrases(state.doc, empty ? (unitAt(state.doc, from)?.pos ?? 0) : from, empty ? undefined : to, dictionary))
   }
 
   const phrase = speaker.playing && speaker.phrases[speaker.playing.index]
   useEffect(() => {
     CSS.highlights?.delete('reading')
-    if (!phrase || phrase.to > desk.state.doc.content.size) return
-    const block = desk.view.nodeDOM(phrase.from)
-    const atom = desk.state.doc.nodeAt(phrase.from)
+    if (!phrase || !col || phrase.to > col.editor.state.doc.content.size) return
+    const { view, state } = col.editor
+    const block = view.nodeDOM(phrase.from)
+    const atom = state.doc.nodeAt(phrase.from)
     if (block instanceof HTMLElement && atom?.isBlock) {
       block.classList.add('reading-now')
       block.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
       return () => block.classList.remove('reading-now')
     }
-    const a = desk.view.domAtPos(phrase.from)
-    const b = desk.view.domAtPos(phrase.to)
+    const a = view.domAtPos(phrase.from)
+    const b = view.domAtPos(phrase.to)
     const r = document.createRange()
     r.setStart(a.node, a.offset)
     r.setEnd(b.node, b.offset)
@@ -47,7 +59,7 @@ export function useSpeaker(desk: Desk) {
     const box = r.getBoundingClientRect()
     if (box.top < 90 || box.bottom > tall() - 110) (a.node instanceof HTMLElement ? a.node : a.node.parentElement)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     return () => void CSS.highlights?.delete('reading')
-  }, [phrase, desk])
+  }, [phrase, col])
 
   return { speaker, read, phrase }
 }

@@ -226,6 +226,8 @@ export interface Backend {
   updates?: { fetch(): Promise<string | null>; restart(): Promise<void> }
   /** 閉じる前に呼ぶ。false を返したら閉じない。 */
   onClose(handler: () => Promise<boolean>): void
+  /** 窓を閉じる。`onClose` を通る。 */
+  closeWindow(): void
   confirm(message: string, ok: string): Promise<boolean>
 }
 

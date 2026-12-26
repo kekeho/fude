@@ -421,11 +421,16 @@ export class Project {
   /**
    * ディスクの中身を読み直す。メモなどは、いまの段落から付け直す。
    * `keep` は、読み終えてから呼ぶ。返した `came` の段落はディスクにないので、付け直す先を探さない。`into` で、ほかから見える前に章を直す。
+   * `gently` なら、書いていない編集があるときは読み直さず、null を返す。
    */
-  async reload(path: string, keep?: (old: Chapter) => { came: ReadonlySet<string>; into: (fresh: Chapter, was: ReadonlyMap<string, string>) => void }): Promise<Chapter> {
+  async reload(path: string, keep?: (old: Chapter) => { came: ReadonlySet<string>; into: (fresh: Chapter, was: ReadonlyMap<string, string>) => void }, gently = false): Promise<Chapter | null> {
     const old = this.chapters.get(path)!
+    if (gently && old.dirty) return null
     this.settlePairs(path)
+    const { doc } = old
     const [text, meta] = await Promise.all([this.backend.readText(path), this.backend.readText(sidecarPath(path))])
+    // 対訳の記録を書き直すだけでも `dirty` になるので、原稿そのものが変わったかを見る。
+    if (gently && this.chapters.get(path)?.doc !== doc) return null
     const kept = keep?.(old)
     const replaced = meta !== null && meta !== old.sidecarDisk
     const sidecar = replaced ? readSidecar(meta) : { ...old.sidecar, anchors: Object.fromEntries(Object.entries(this.anchorsFor(old)).filter(([bid]) => !kept?.came.has(bid))) }

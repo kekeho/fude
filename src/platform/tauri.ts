@@ -8,6 +8,9 @@ import { decode, type Taken } from '../intake'
 import { t } from '../i18n'
 import { TOUCH } from './screen'
 
+/** 閉じられる窓があるか。タッチ画面の付いた Windows や Linux のパソコンは、指でも使えるが、窓もある。 */
+const WINDOWED = !TOUCH || /Windows NT|X11/.test(navigator.userAgent)
+
 export const tauriBackend: Backend = {
   kind: 'app',
   setLanguage: (lang) => invoke('set_language', { lang }),
@@ -93,11 +96,12 @@ export const tauriBackend: Backend = {
   },
   updates: TOUCH ? undefined : { fetch: () => invoke('update_fetch'), restart: () => invoke('update_restart') },
   onClose(handler) {
-    if (TOUCH) return // 窓がない
+    if (!WINDOWED) return
     void getCurrentWindow().onCloseRequested(async (event) => {
       event.preventDefault()
       if (await handler()) await getCurrentWindow().destroy()
     })
   },
+  closeWindow: () => void (WINDOWED && getCurrentWindow().close()),
   confirm: (message, ok) => ask(message, { title: 'fude', kind: 'warning', okLabel: ok, cancelLabel: t('キャンセル') }),
 }
