@@ -74,6 +74,8 @@ export function App({ backend }: { backend: Backend }) {
         const next = await Desk.open(backend, await arrived(info))
         old?.destroy()
         now.current = next
+        // 本を替えたときは、新しい本が画面に出る前に、テストに渡すものも替えておく。
+        if (old) window.__desk = next
         setDesk(next)
         setError('')
       } catch (e) {
