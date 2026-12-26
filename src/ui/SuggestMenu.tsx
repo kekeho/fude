@@ -6,6 +6,7 @@ import { unask } from '../editor/ask'
 import { composing, useDesk, useKey } from './hooks'
 import { Icon } from './icons'
 import { tall, TOUCH } from '../platform/screen'
+import { APPLE } from '../platform/keys'
 import { t, keys } from '../i18n'
 
 interface Option {
@@ -87,8 +88,13 @@ export function SuggestMenu({ note, addReference, openReferences }: { note: () =
   useEffect(() => setPickingBib(null), [desk.path])
 
   useKey((e) => {
-    if (!open || e.metaKey || e.ctrlKey) return
-    if (e.key === 'ArrowDown') setOn((on + 1) % options.length)
+    if (!open || e.metaKey) return
+    const emacs = APPLE && e.ctrlKey && !e.altKey && !e.shiftKey
+    const key = e.key.toLowerCase()
+    if (emacs && key === 'n') setOn((on + 1) % options.length)
+    else if (emacs && key === 'p') setOn((on - 1 + options.length) % options.length)
+    else if (e.ctrlKey) return
+    else if (e.key === 'ArrowDown') setOn((on + 1) % options.length)
     else if (e.key === 'ArrowUp') setOn((on - 1 + options.length) % options.length)
     else if (e.key === 'Enter' || e.key === 'Tab') options[on]?.run()
     else if (e.key === 'Escape') (setClosed(id), unask(view))

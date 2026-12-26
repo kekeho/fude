@@ -65,6 +65,26 @@ test('@ で参照を選んで入れ、/ から文献を選んで入れる', asyn
   expect(await app.read(TIME)).toMatch(/逆は成り立たない．\[@(def|sec)-hb\]と \[@mattern1989virtual\]を見よ．/)
 })
 
+test('/ の候補を Ctrl+N と Ctrl+P で移って選べる', async ({ app, page }) => {
+  await app.caretAfter('この仮定が崩れると，見積もりは遅延の差の半分だけ狂う．')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('/')
+  const list = page.getByRole('listbox', { name: '挿入' })
+  const options = list.getByRole('option')
+  await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Control+n')
+  await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Control+n')
+  await expect(options.nth(2)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Control+p')
+  await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Enter')
+  await expect(list).toBeHidden()
+  await page.keyboard.type('小見出しの題')
+  await app.save()
+  expect(await app.read(TIME)).toContain('### 小見出しの題')
+})
+
 test('/ で定理を入れ、ラベルを付ける', async ({ app, page }) => {
   await app.caretAfter('この仮定が崩れると，見積もりは遅延の差の半分だけ狂う．')
   await page.keyboard.press('Enter')
