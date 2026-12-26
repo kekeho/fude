@@ -1,19 +1,22 @@
-# main にプッシュするたびに全部の OS 用のアプリを作り、テストが通ったらリリース「latest」に載せる。
+# release にプッシュするたびに全部の OS 用のアプリを作り、テストが通ったらリリース「latest」に載せる。release への PR では配信せずに組み立てだけ確かめる。
 name: Build
 on:
   push:
-    branches: [main]
+    branches: [release]
+  pull_request:
+    branches: [release]
   workflow_dispatch:
 concurrency:
-  group: build
+  group: build-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
 env:
   CARGO_PROFILE_RELEASE_DEBUG: "0"
 jobs:
-  # 組み立てと並べて走らせ、待ち時間を増やさない。
+  # 組み立てと並べて走らせ、待ち時間を増やさない。PR では Test ワークフローが別に動くので重複させない。
   test:
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/test.yml
   desktop:
     strategy:
@@ -124,8 +127,9 @@ jobs:
       # 配信中の APK の証明書の指紋（公開してよい値）。これと違う鍵で配ると、入っている fude を上書きで更新できなくなる。
       CERT_SHA256: 1a5c867b42d89955383ebc1b45879887415fa8a9adb6a44499a78ec56c9d84e9
     steps:
-      # 鍵がなければ、組み立てる前に止める。代わりの鍵は作らない。
+      # 鍵がなければ、組み立てる前に止める。代わりの鍵は作らない（PR では組み立てだけ確かめる）。
       - name: Key
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_P12 }}
           PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -153,6 +157,7 @@ jobs:
           npx tauri android build --apk --target aarch64 --ci --config "{\"version\":\"0.1.${{ github.run_number }}\"}"
       # 上書きで更新できるように、同じ鍵で署名し続ける。できた APK の指紋が違えば、配らない。
       - name: Sign
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_P12 }}
           PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -168,11 +173,12 @@ jobs:
           [ "$CERT" = "$CERT_SHA256" ] || { echo "::error::これまでと違う鍵で署名されました。Secrets の鍵を確かめてください。"; exit 1; }
           mv signed.apk fude-android-arm64.apk
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with: { name: fude-android, path: fude-android-arm64.apk, if-no-files-found: error }
   release:
     needs: [test, desktop, ios, android]
-    # テストに落ちた版は配らない。1つの OS で組み立てに失敗しても、できたものは載せる。
-    if: ${{ !cancelled() && needs.test.result == 'success' }}
+    # テストに落ちた版や PR の確認ビルドは配らない。1つの OS で組み立てに失敗しても、できたものは載せる。
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.test.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -185,7 +191,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           ls -la out
-          printf '%s\n' "main ブランチの最新版です。\`${GITHUB_SHA:0:7}\` から作りました。" "" \
+          printf '%s\n' "release ブランチの最新版です。\`${GITHUB_SHA:0:7}\` から作りました。" "" \
             "| OS | ファイル |" "|---|---|" \
             "| macOS 15 以降 | fude-macos-universal.dmg |" \
             "| Windows 10 以降（x64） | fude-windows-x64-setup.exe、fude-windows-x64.msi |" \

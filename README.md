@@ -11,7 +11,7 @@ fude is an editor for writing long books. To any sentence in the manuscript you 
 
 ## Download
 
-[Releases](https://github.com/kekeho/fude/releases/tag/latest) holds the latest build of the `main` branch. It is rebuilt automatically on every push. On macOS, Windows, and Linux, fude downloads new versions by itself and asks you to restart. You can turn this off in Settings.
+[Releases](https://github.com/kekeho/fude/releases/tag/latest) holds the latest build of the `release` branch. It is rebuilt automatically on every push to `release`. On macOS, Windows, and Linux, fude downloads new versions by itself and asks you to restart. You can turn this off in Settings.
 
 | OS | File | Status |
 |---|---|---|
