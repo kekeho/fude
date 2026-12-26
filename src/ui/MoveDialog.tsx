@@ -39,15 +39,21 @@ export function MoveDialog({ path, bid, split = false, close }: Moving & { close
         if (!(await desk.save())) throw new Error(t('未保存の変更があります。'))
         await project.arrange((quarto) => insertChapter(quarto, own(goal), own(path), 'after'), { path: goal, text: '# …\n' })
       }
-      const back = desk.moveSection(bid, path, goal, split ? { rest: true, top: true } : {})
-      if (!back) {
-        if (split) await project.arrange((quarto) => removeChapter(quarto, own(goal)))
-        throw new Error(t('この見出しは移動できません。'))
-      }
+      const back = await (async () => {
+        try {
+          const back = await desk.relocate(bid, path, goal, split ? { rest: true, top: true } : {})
+          if (back) return back
+          throw new Error(t('この見出しは移動できません。'))
+        } catch (e) {
+          if (split) await project.arrange((quarto) => removeChapter(quarto, own(goal)))
+          throw e
+        }
+      })()
       close()
       desk.reveal(goal, { block: bid, quote: null })
       const undo = async () => {
         if (back()) return desk.say(t('そのあとで編集した章があるため、元に戻せませんでした。'))
+        await desk.save()
         if (split) await project.arrange((quarto) => removeChapter(quarto, own(goal))).catch(() => {})
         desk.reveal(path, { block: bid, quote: null })
         desk.say(split ? t('元に戻しました。{path} は、目次にない原稿として残っています', { path: goal }) : t('元に戻しました'))

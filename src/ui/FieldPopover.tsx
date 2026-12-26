@@ -5,14 +5,16 @@ import { closeField, editField, MAIN, setFieldValue, stripGloss } from '../edito
 import { editing } from '../editor/extensions'
 import { findBlock } from '../editor/flatten'
 import { refs } from '../editor/render'
-import { blockType } from '../qmd/attrs'
+import { blockType, isTableTwoCol, isTwoCol, setTableTwoCol, setTwoCol } from '../qmd/attrs'
 import { shortCite } from '../qmd/bib'
 import { parseCite } from '../qmd/markdown'
 import { labelOf } from '../sidecar/match'
 import { composing, useDesk, useOutside } from './hooks'
 import { readTable } from '../qmd/table'
+import { readFrontmatter } from '../qmd/frontmatter'
 import { glossOf } from '../qmd/ruby'
 import { FootnoteField, footnoteText, GlossField } from './GlossField'
+import { FrontmatterField } from './FrontmatterField'
 import { TableField } from './TableField'
 import { TypeMenu } from './TypeMenu'
 import { useTexHints } from './TexHints'
@@ -37,7 +39,7 @@ const NAMES: Record<string, string> = {
 }
 
 /** 参照と引用の相手。題と最初の数行を見せて、そこへ移れるようにする。 */
-function Cited({ raw }: { raw: string }) {
+function Cited({ raw, openReferences, addReference }: { raw: string; openReferences: (key?: string) => void; addReference: (query: string) => void }) {
   const { labels, bib } = refs
   const items = parseCite(raw).items.slice(0, 6)
   return items.map(({ key }, i) => {
@@ -59,11 +61,21 @@ function Cited({ raw }: { raw: string }) {
       <div key={i} className={`cited${entry ? '' : ' is-unknown'}`}>
         {entry ? (
           <>
+            <header>
+              <span>{shortCite(entry)}</span>
+              <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => openReferences(key)}>
+                {t('文献一覧')}
+              </button>
+            </header>
             {entry.title}
-            <small>{shortCite(entry)}</small>
           </>
         ) : (
-          t('「{key}」に一致する文献やラベルが見つかりません', { key })
+          <header>
+            <span>{t('「{key}」に一致する文献やラベルが見つかりません', { key })}</span>
+            <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => addReference(key)}>
+              {t('検索して追加…')}
+            </button>
+          </header>
         )}
       </div>
     )
@@ -77,7 +89,7 @@ const roomFor = (field: HTMLElement) => {
 }
 
 /** 数式の中身やラベルを直す入力欄。打つそばから原稿の表示が変わる。 */
-export function FieldPopover() {
+export function FieldPopover({ openReferences, addReference }: { openReferences: (key?: string) => void; addReference: (query: string) => void }) {
   const desk = useDesk()
   const current = editing(desk.state)
   const node = current && desk.state.doc.nodeAt(current.pos)
@@ -87,10 +99,15 @@ export function FieldPopover() {
   const [at, setAt] = useState({ left: 0, top: 0 })
   /** 種類の一覧の高さ。0 なら閉じている。 */
   const [types, setTypes] = useState(0)
+  const [rawYaml, setRawYaml] = useState(false)
   const key = current ? `${current.attr}` : ''
   const value = node && current ? String(node.attrs[current.attr] ?? '') : ''
   const table = current?.cell && node?.type.name === 'rawBlock' && !desk.reading ? readTable(value) : null
   const inline = !!node?.isInline || (!!node && current?.attr !== MAIN[node.type.name])
+
+  useEffect(() => {
+    setRawYaml(false)
+  }, [key, current?.pos, desk.path])
 
   useEffect(() => {
     if (!current) return
@@ -159,6 +176,7 @@ export function FieldPopover() {
   const raw = field === 'rawInline.raw' ? value : ''
   const gloss = glossOf(raw)
   const note = footnoteText(raw)
+  const fm = field === 'frontmatter.text' && !rawYaml ? readFrontmatter(value) : null
   if (table) return <TableField table={table} pos={current.pos} cell={current.cell!} source={() => editField(desk.view, current.pos, 'text')} />
   const close = () => closeField(desk.view)
   const now = field === 'div.attrs' ? blockType(value) : null
@@ -168,7 +186,7 @@ export function FieldPopover() {
   if (desk.reading)
     return (
       <div ref={away} className="float field" style={at}>
-        <Cited raw={value} />
+        <Cited raw={value} openReferences={(key) => (closeField(desk.view, false), openReferences(key))} addReference={(q) => (closeField(desk.view, false), addReference(q))} />
       </div>
     )
   return (
@@ -184,6 +202,8 @@ export function FieldPopover() {
         <GlossField key={current.pos} gloss={gloss} set={(raw) => setFieldValue(desk.view, raw)} close={close} strip={() => stripGloss(desk.view)} />
       ) : note !== null ? (
         <FootnoteField key={current.pos} text={note} set={(raw) => setFieldValue(desk.view, raw)} close={close} />
+      ) : fm ? (
+        <FrontmatterField key={current.pos} data={fm} yaml={value} set={(next) => setFieldValue(desk.view, next)} close={close} source={() => setRawYaml(true)} />
       ) : (
         <>
           <textarea
@@ -207,12 +227,41 @@ export function FieldPopover() {
             }}
           />
           {hints.list}
-          {node.type.name === 'cite' && <Cited raw={value} />}
+          {node.type.name === 'cite' && <Cited raw={value} openReferences={(key) => (closeField(desk.view, false), openReferences(key))} addReference={(q) => (closeField(desk.view, false), addReference(q))} />}
           <div className="foot">
             <span>{t(NAMES[`${node.type.name}.${current.attr}`] ?? '')}</span>
             {field === 'figure.src' && (
-              <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => (closeField(desk.view, false), desk.replaceFigure(node.attrs.bid))}>
-                {t('ファイルを選択…')}
+              <>
+                <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => (closeField(desk.view, false), desk.replaceFigure(node.attrs.bid))}>
+                  {t('ファイルを選択…')}
+                </button>
+                {!TOUCH && value.trim() && !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(value.trim()) && (
+                  <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => (closeField(desk.view, false), void desk.openFigureExternal(node.attrs.bid))}>
+                    {t('別のアプリで開く')}
+                  </button>
+                )}
+              </>
+            )}
+            {field === 'figure.attrs' && (
+              <button
+                type="button"
+                className={`btn is-small${isTwoCol(value, 'fig') ? ' is-on' : ''}`}
+                aria-pressed={isTwoCol(value, 'fig')}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setFieldValue(desk.view, setTwoCol(value, 'fig', !isTwoCol(value, 'fig')))}
+              >
+                {isTwoCol(value, 'fig') ? t('2段通し') : t('1段')}
+              </button>
+            )}
+            {field === 'rawBlock.text' && /^(:|Table:)\s/.test(value) && (
+              <button
+                type="button"
+                className={`btn is-small${isTableTwoCol(value) ? ' is-on' : ''}`}
+                aria-pressed={isTableTwoCol(value)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setFieldValue(desk.view, setTableTwoCol(value, !isTableTwoCol(value)))}
+              >
+                {isTableTwoCol(value) ? t('2段通し') : t('1段')}
               </button>
             )}
             {now && (

@@ -138,6 +138,8 @@ Desktop versions use the `git` command to communicate, so that the user's own au
 
 Moving a section to another chapter (`src/transplant.ts`) keeps its paragraph IDs. Notes, evidence, and findings move to the other chapter's metadata, and logic links are updated to the new file. The move isn't part of either chapter's undo history, because undoing only one side would delete the section from both. Undoing immediately after a move restores both chapters.
 
+A section is moved only after fude has checked both files on disk, and both chapters are written right after the move (`Desk.relocate`), so a move rarely meets a conflict. If one happens anyway and the author chooses to discard their edits and reload, `Desk.reload` follows two rules (`carried` in `src/transplant.ts`). Moved paragraphs that aren't on disk yet stay, at the end of their new chapter. Paragraphs that have moved out are removed from the reloaded chapter only if the file still has exactly the same paragraph. fude doesn't try to merge anything else. It keeps the text and tells the author that something may now appear twice. References follow whichever label is still defined.
+
 ## Editions in other languages (`src/editions/`)
 
 - An edition is a folder such as `en/` inside the book, with its own `_quarto.yml` and the same chapter paths. It is a complete Quarto book.
@@ -145,6 +147,24 @@ Moving a section to another chapter (`src/transplant.ts`) keeps its paragraph ID
 - Paragraphs with no stored pairing are aligned in order by type, label, equations, citations, numbers, and length (`pairs.ts`). The aligner is cautious about treating two originals as one translation, because a mistake would hide an untranslated paragraph. On the two versions of the manual, with a fifth of the translations removed, it pairs 99% of paragraphs correctly (`tests/editions.test.ts`).
 - AI drafts (`Sidecar.proposals`) don't enter the manuscript until they are applied. `slipsIn` looks for missing equations, references, and citations, and fude asks once more if any are missing.
 - An edition uses the original book's figures unless it has its own. Quarto can't include images from outside the book's folder, so they are copied before export (`figures.ts`).
+
+## Split view (`Desk.split`, `SplitPane.tsx`)
+
+- It uses the same second editor (`twin`) as parallel editing. With `split` on, the two chapters are unrelated, so `pairNow` returns null and nothing is matched or moved together.
+- `Desk.aside` alone decides the chapter on the right. When another panel or Zen hides the right column, `foldBeside` keeps the chapter you were writing and its tabs on the left (`flipped`), and `openBeside` puts both back.
+- A chapter is never open in both columns, because each chapter has one ProseMirror document and one undo history. The same chapter, vertical text, and iPhone show the read-only `ChapterPane` instead.
+- Notes, search, and review follow the column with the cursor (`on`).
+
+## Tabs (`Column.tabs`, `Tabs.tsx`)
+
+- Each column has its own tabs. The tabs of the side that isn't on screen are kept in `Desk.hidden`.
+- A chapter has one tab across both columns. Opening a chapter that has a tab in the other column goes there, so the same chapter can never be edited in two places.
+- A chapter you have only looked at (`glance`) gives its tab to the next one you open. Editing it, ⌘-clicking it, opening it with ⌘T, or double-clicking its tab keeps the tab.
+- Dropping a tab on the right side of the manuscript (the lower side in a narrow window) makes the second column and moves it there. With two columns, it can be dropped anywhere on the other one (`DropSeat`).
+- Closing a tab keeps the manuscript and the undo history. A tab only says which chapters are at hand.
+- Closing the last tab of a column removes the column. ⌘W on the only tab left closes the window. If the preview window is in front, ⌘W closes that one (`lib.rs`).
+- Tabs and the two sides are remembered per book on the device (`places`), not in the book's folder.
+- iPhone, which has no room, and Zen, which shows only the text, have no tabs.
 
 ## AI (`ai.rs`, `http.rs`, `src/ai.ts`)
 

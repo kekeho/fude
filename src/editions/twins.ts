@@ -32,7 +32,7 @@ export interface Slot {
 
 export function pairNow(desk: Desk): Pair | null {
   const { main, twin } = desk
-  return twin?.path ? desk.project.pairing(main.path, twin.path) : null
+  return twin?.path && !desk.split ? desk.project.pairing(main.path, twin.path) : null
 }
 
 /** カーソルのある、最上位の段落。 */

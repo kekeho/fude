@@ -8,6 +8,9 @@
 | Find in chapter | ⌘F |
 | Find in book | ⇧⌘F |
 | Back, forward | ⌘[, ⌘] |
+| Open a chapter in a tab, close a tab | ⌘T, ⌘W |
+| Previous tab, next tab | ⇧⌘[, ⇧⌘] |
+| Show another chapter beside this one | ⌘5 |
 | Next unwritten section (in the parallel view, the next paragraph to translate or update) | ⌘J |
 | Show or hide the sidebar | ⌘\\ |
 | Show only the manuscript (Zen) | ⌘. |

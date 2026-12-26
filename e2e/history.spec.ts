@@ -197,7 +197,7 @@ test('メモを移す前の時点に戻しても、執筆メモが二重にな�
   await page.evaluate(() => window.__desk!.liftDrafts())
   await page.keyboard.press('Meta+4')
   const pane = page.getByRole('region', { name: '履歴', exact: true })
-  await expect(pane.getByRole('button', { name: /^1 章/ }).first()).toContainText('移動した執筆メモ 3')
+  await expect(pane.getByRole('button', { name: /^章/ }).first()).toContainText('移動した執筆メモ 3')
   await pane.getByRole('button', { name: /^移す前/ }).click()
   await pane.getByRole('region', { name: 'コミット履歴' }).getByRole('button', { name: 'この章をこの時点の内容に戻す' }).click()
   await expect(page.getByText('執筆メモ3件は余白に残しています）')).toBeVisible()

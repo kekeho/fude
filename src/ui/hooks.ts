@@ -75,6 +75,8 @@ export function useOutside<T extends HTMLElement>(open: boolean, close: () => vo
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || composing(e)) return
       e.stopPropagation()
+      // 止めないと、Mac のフルスクリーンまで一緒に終わる。
+      e.preventDefault()
       ref.current()
     }
     // 指の端末では、外を押した最初の一押しは、閉じるだけに使う。下の原稿には届かせない。

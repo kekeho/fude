@@ -6,8 +6,8 @@ const KEEP = /\.(pdf|svg|png|jpe?g|gif|webp)$/i
 /** PDF に組めない形式。図にするときは PNG に直す。 */
 const UNPRINTABLE = /\.(gif|webp|avif|bmp)$/
 
-/** 選べる画像。HEIC などは、入れるときに直す。 */
-export const PICTURES = 'image/svg+xml,image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,.svg'
+/** 選べる画像。HEIC などは、入れるときに直す。PDF も図として受け付ける。 */
+export const PICTURES = 'image/svg+xml,image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,application/pdf,.svg,.pdf'
 /** ファイルを選ばせる。やめたら空。ボタンやキーを押した、その場で呼ぶこと。 */
 export function choose(accept = PICTURES, multiple = false): Promise<File[]> {
   const input = Object.assign(document.createElement('input'), { type: 'file', accept, multiple, hidden: true })

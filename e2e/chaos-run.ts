@@ -6,9 +6,10 @@ import { rowsOf, topicAt } from '../src/topics'
 
 /**
  * でたらめな順で操作を重ね、原稿とメモが壊れないかを見る。壊れたら、その様子を返す。無事なら空の文字列。
+ * `split` なら、2分割にしたり戻したりしながら、左右の章を行き来する。
  * 画面の試験（chaos.spec.ts、Chromium）と、実際の Mac アプリの通し（scripts/selftest.js、WebKit）の両方から使う。
  */
-export async function chaos(seed: number, steps = 400): Promise<string> {
+export async function chaos(seed: number, steps = 400, split = false): Promise<string> {
   const d = window.__desk!
   const { project } = d
   const { backend } = project
@@ -138,6 +139,23 @@ export async function chaos(seed: number, steps = 400): Promise<string> {
       await d.checkDisk()
     }],
   ]
+  if (split) {
+    const col = () => d.columns[rnd(d.columns.length)]
+    ops.push(
+      ['横に出す', () => (d.putBeside(chapters[rnd(chapters.length)]), d.openBeside())],
+      ['横に出す', () => (d.putBeside(chapters[rnd(chapters.length)]), d.openBeside())],
+      ['列を移る', () => d.show(col().path)],
+      ['列を移る', () => d.show(col().path)],
+      ['左右を入れ替える', () => d.swapBeside()],
+      ['畳む', () => d.foldBeside()],
+      ['戻す', () => d.openBeside()],
+      ['閉じる', () => rnd(3) || d.closeTwin()],
+      ['新しいタブ', () => d.openTab(chapters[rnd(chapters.length)], col())],
+      ['隣のタブ', () => d.turnTab(rnd(2) ? 1 : -1)],
+      ['タブを閉じる', () => d.closeTab(rnd(2) ? undefined : chapters[rnd(chapters.length)])],
+      ['タブを動かす', () => d.moveTab(chapters[rnd(chapters.length)], col(), chapters[rnd(chapters.length)])],
+    )
+  }
   if (folder) {
     const pair = () => pairNow(d)
     const slots = () => { const p = pair(); return p ? d.columns.flatMap((c) => slotsOf(d, p, c)) : [] }
@@ -191,16 +209,27 @@ export async function chaos(seed: number, steps = 400): Promise<string> {
     }
     return ''
   }
+  /** タブのおかしな所。1つの章のタブは1つだけで、出している章は必ずその列に並ぶ。 */
+  const tabs = () => {
+    const sides = [...d.columns.map((c) => ({ ...c.tabs, path: c.path })), d['hidden']]
+    const all = sides.flatMap((x) => x.list)
+    const odd = new Set(all).size !== all.length || sides.some((x) => (x.path ? !x.list.includes(x.path) : x.list.length) || (x.glance && !x.list.includes(x.glance)))
+    return odd ? `タブがおかしい: ${JSON.stringify(sides)}` : ''
+  }
   for (let i = 0; i < steps; i++) {
     const [name, run] = ops[rnd(ops.length)]
     log.push(`${name}@${d.path.split('/').at(-1)}`)
     try {
       await run()
+      if (split && tabs()) return `${tabs()} … ${log.slice(-12).join(' ')}`
       if (i % 8 === 7) {
         if (!(await d.save())) return `保存できない: ${JSON.stringify(d.status)} … ${log.slice(-12).join(' ')}`
         if (notes() !== want) return `メモの数が ${want} ではなく ${notes()} … ${log.slice(-12).join(' ')}`
-        if (folder) {
+        if (split && new Set(d.columns.map((c) => c.path)).size !== d.columns.length) return `左右に同じ章が出ている … ${log.slice(-12).join(' ')}`
+        if (folder || split) {
           for (const c of d.columns) if (!c.editor.state.doc.eq(project.chapter(c.path).doc)) return `${c.path} の画面と原稿が違う … ${log.slice(-12).join(' ')}`
+        }
+        if (folder) {
           const wrong = await same()
           if (wrong) return `${wrong}\n… ${log.slice(-14).join(' ')}`
         }

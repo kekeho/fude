@@ -45,20 +45,24 @@ test('見出しと箇条書きを記号から作る', async ({ app, page }) => {
   expect(await app.read(TIME)).toContain('半分だけ狂う．\n\n### 小見出し\n\n- 一つ\n- 二つ\n- 時計は進みも遅れもする．\n- 合わせ直すと')
 })
 
-test('@ で参照と文献を選んで入れる', async ({ app, page }) => {
+test('@ で参照を選んで入れ、/ から文献を選んで入れる', async ({ app, page }) => {
   await app.caretAfter('逆は成り立たない．')
   await page.keyboard.type('@hb')
-  const menu = page.getByRole('listbox', { name: '参照と文献' })
+  const menu = page.getByRole('listbox', { name: '参照' })
   await expect(menu.getByRole('option').first()).toContainText('先行関係')
   await page.keyboard.press('Enter')
   await expect(menu).toBeHidden()
-  await page.keyboard.type('と@matt')
+  await page.keyboard.type('と /文献')
+  await page.keyboard.press('Enter')
+  const picker = page.getByRole('dialog', { name: '文献を引用' })
+  await expect(picker).toBeVisible()
+  await page.keyboard.type('matt')
   // 最後の1つは「検索して文献を追加」
-  await expect(menu.getByRole('option')).toHaveCount(2)
+  await expect(picker.getByRole('option')).toHaveCount(2)
   await page.keyboard.press('Tab')
   await page.keyboard.type('を見よ．')
   await app.save()
-  expect(await app.read(TIME)).toMatch(/逆は成り立たない．\[@(def|sec)-hb\]と\[@mattern1989virtual\]を見よ．/)
+  expect(await app.read(TIME)).toMatch(/逆は成り立たない．\[@(def|sec)-hb\]と \[@mattern1989virtual\]を見よ．/)
 })
 
 test('/ の候補を Ctrl+N と Ctrl+P で移って選べる', async ({ app, page }) => {
@@ -101,7 +105,7 @@ test('/ から参照の候補とメモの欄を開ける', async ({ app, page })
   await page.keyboard.press('Enter')
   await page.keyboard.type('/参照')
   await page.keyboard.press('Enter')
-  const list = page.getByRole('listbox', { name: '参照と文献' })
+  const list = page.getByRole('listbox', { name: '参照' })
   await expect(list).toBeVisible()
   await list.getByRole('option').first().click()
   await expect(cites).toHaveCount(before + 1)
@@ -364,4 +368,36 @@ test('書きかけの数式では、前に組めた形を残す。閉じたら�
   await expect(block).not.toHaveClass(/is-stale/)
   await expect(block.locator('.broken')).toHaveText("L(e) < L(e') \\fra")
   await page.keyboard.press('Meta+z')
+})
+
+test('読み直しを待つあいだに章を替えても、別の章に中身が入らない', async ({ app, page }) => {
+  await expect(app.manuscript).toBeVisible()
+  await page.evaluate(
+    async ([time, other]) => {
+      const d = window.__desk!
+      const { backend } = d.project
+      const real = backend.readText
+      const now = (await real(time))!
+      await backend.writeText(time, now.replace('NTPは', 'NTP（よその編集）は'), now)
+      let go = () => {}
+      const gate = new Promise<void>((done) => (go = done))
+      backend.readText = async (path) => (path === time && (await gate), real(path))
+      const done = d.reload(time)
+      d.show(other)
+      go()
+      await done
+      backend.readText = real
+    },
+    [TIME, CONSENSUS],
+  )
+  await expect(app.manuscript).toContainText('合意とは')
+  await app.caretAfter('選んだ値は後から変わらない．')
+  await page.keyboard.type('書き足す．')
+  await app.save()
+  const text = (await app.read(CONSENSUS))!
+  expect(text).toContain('# 合意')
+  expect(text).toContain('書き足す．')
+  expect(text).not.toContain('NTP')
+  await app.show(TIME)
+  await expect(app.manuscript).toContainText('よその編集')
 })

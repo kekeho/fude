@@ -105,6 +105,8 @@ test('同じ所がぶつかったら、見比べて選ぶ。メモは両方残�
 })
 
 test('iCloud で同じ章がぶつかったら知らせ、選ばなかった版も残す', async ({ app, page }) => {
+  // 次に調べるまで十数秒待つので、遅い機械では、ふつうの制限に収まらない。
+  test.slow()
   const text = (await app.read(TIME))!
   await page.evaluate(
     ([path, text]) => {

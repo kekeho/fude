@@ -8,7 +8,7 @@ import { bookLang } from '../src/book'
 
 const JA = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/
 /** 訳さなくてよいもの。書き出すファイルの断り書き、探すときの読み、AI への依頼文など。 */
-const EXEMPT = new Set(['日本語', 'さんしょう ぶんけん いんよう ref cite', 'めも memo note', 'nooto note hosoku 補足 callout koramu', 'keikoku warning chuui 注意 callout', 'renshuu enshuu 演習 exercise', '- message は日本語で書く。', 'はじめに', '第一章', '最初の章', '参考文献', '參考文獻', 'fude が作ったファイル', '節', '章', '# 本の設定。章の並びもここで決まる。\n'])
+const EXEMPT = new Set(['日本語', 'ぶんけん いんよう bib cite ref literature', 'ぶんけん いんよう bib cite literature', 'さんしょう ref', 'ぶんけん いちらん かんり bib ref references list literature', 'めも memo note', 'nooto note hosoku 補足 callout koramu', 'keikoku warning chuui 注意 callout', 'renshuu enshuu 演習 exercise', '- message は日本語で書く。', 'はじめに', '第一章', '最初の章', '参考文献', '參考文獻', 'fude が作ったファイル', '節', '章', '# 本の設定。章の並びもここで決まる。\n', '# 論文の設定。\n'])
 const OWN = /^src\/(en\.ts|speech\/words\.ts|platform\/blocks\.ts)$/
 
 function japanese(file: string): string[] {

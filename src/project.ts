@@ -1,11 +1,14 @@
 import { isWired, wire } from './cover/wiring'
 import { FILTER, ownGloss, RUBY_FILES, RUBY_YML, usesGloss } from './qmd/ruby'
+import { ownScience, SCIENCE_FILES, SCIENCE_FILTER, SCIENCE_YML, scienceReason, type ScienceReason } from './qmd/science'
 import type { Node } from '@tiptap/pm/model'
 import { parse as parseYaml } from 'yaml'
 import { appendChapter, canArrange, insertChapter, listedChapters as chapterFiles } from './chapters'
 import { backPageIn, dropRefTitle, INDEX_FILES, INDEX_FILTER, INDEX_YML, PAGE_FILES, pageText, usesExtension, type BackPage } from './qmd/backmatter'
-import { langOf, numbers, plainHead, type Part } from './book'
-import { editionFrom, inFolder, isLanguage, wordsFor, type Edition } from './editions/edition'
+import { bookParts, langOf, numbers, plainHead, type Part } from './book'
+import { bare, editionFrom, inFolder, isLanguage, wordsFor, type Edition } from './editions/edition'
+import { readFrontmatter } from './qmd/frontmatter'
+import { resolvePath } from './qmd/paths'
 import { digests, markOf, markText } from './editions/marks'
 import { anchorOf, keptAnchor, pair, unitFor, unitsOf, type Pairing } from './editions/pairs'
 import { schema } from './editor/schema'
@@ -16,19 +19,22 @@ import type { Backend, ProjectInfo } from './platform/backend'
 import { LOGIC_FILE, readLogic, refuse, writeLogic, type Edge, type Logic, type Ref } from './logic/graph'
 import { divLabel, REF_KINDS } from './qmd/attrs'
 import { parseBib, type BibEntry } from './qmd/bib'
+import { citeNumbersOf, detectCiteStyle, type CiteStyle } from './qmd/citeStyle'
 import { formatEntry, insertEntry, keyFor, mannerOf, readEntries, removeEntry, replaceEntry, type Found, type RawEntry } from './qmd/bibfile'
 import { countDrafts, liftDrafts, lowerDrafts } from './qmd/drafts'
-import { readMacros, texFiles } from './qmd/macros'
+import { mergeMacros, readMacros, readMacroWarnings, texFiles, type MacroWarning } from './qmd/macros'
 import { readNotes } from './qmd/texWords'
 import { openQmd, type Opened } from './qmd/open'
 import type { Json } from './qmd/parse'
 import { blockQmd, faithful, serialize } from './qmd/serialize'
+import { sameIds } from './transplant'
 import type { Trace } from './history/track'
 import { labelOf, placeAt, plain, reattach } from './sidecar/match'
 import { mergeLogic, mergeSidecar } from './sidecar/merge'
 import { isEmpty, readSidecar, writeSidecar, type Anchor, type DraftKind, type Evidence, type Finding, type Note, type Place, type Proposal, type Sidecar, type Topic } from './sidecar/types'
 import { inBook, setBookLang, t, withBookLang } from './i18n'
 import { addTerm, dropTerm, loadTerms, TERMS_FILE, type Term } from './review/terms'
+import { readSymbols, SYMBOLS_FILE, symbolsMarkdown, writeSymbols, type SymbolEntry } from './review/symbols'
 
 export interface Chapter {
   path: string
@@ -38,6 +44,10 @@ export interface Chapter {
   opened: Opened
   /** いまの文書。編集のたびに差し替わる。 */
   doc: Node
+  /** 最後に読んだか書いたときの文書。 */
+  saved: Node
+  /** `saved` のときまでに、ラベルを替えた回数（`Project.renames`）。 */
+  renames: number
   sidecar: Sidecar
   dirty: boolean
 }
@@ -105,17 +115,23 @@ export class Project {
   }
   /** 書いている章と、左の列の章を知らせる。 */
   attend(path: string, front = path) {
+    const prevFront = this.front
     this.front = this.editionOf(front).folder
     this.writing = this.editionOf(path).folder
     setBookLang(wordsFor(this.editionOf(path).lang))
+    if (this.front !== prevFront && this.chapters.size > 0) {
+      void this.readCiteStyle().then(() => this.changed())
+    }
   }
   /** その章の版の言葉で描く。 */
   speaking = <T>(path: string, f: () => T): T => withBookLang(wordsFor(this.editionOf(path).lang), f)
   bib: BibEntry[] = []
   /** 本が定めた数式の命令。 */
   macros: Record<string, string> = {}
+  /** 読み取れなかったマクロ定義（ファイル名付き）。 */
+  macroWarnings: (MacroWarning & { file: string })[] = []
   /** 命令の、引数の数と説明。 */
-  notation: Record<string, { args: number; note: string }> = {}
+  notation: Record<string, { args: number; optional?: string; note: string }> = {}
   /** 本が決めた表記のルール（`prh.yml`）。元の本の言語のものなので、言語版では使わない。 */
   get terms(): Term[] {
     return this.front || this.writing ? NONE : this.rules
@@ -124,6 +140,9 @@ export class Project {
   logic: Logic = { version: 1, edges: [] }
   private logicDisk: string | null = null
   private logicDirty = false
+  /** 本で使う記号の一覧（.fude/symbols.json）。 */
+  symbols: SymbolEntry[] = []
+  private symbolsDisk: string | null = null
   private listeners = new Set<() => void>()
   version = 0
 
@@ -138,6 +157,8 @@ export class Project {
     p.attend('')
     p.logicDisk = await backend.readText(LOGIC_FILE)
     p.logic = readLogic(p.logicDisk)
+    p.symbolsDisk = await backend.readText(SYMBOLS_FILE).catch(() => null)
+    p.symbols = readSymbols(p.symbolsDisk)
     await Promise.all(p.order.map((path) => p.read(path)))
     await p.readBib()
     await p.readTerms()
@@ -185,6 +206,7 @@ export class Project {
     this.info = (await this.backend.currentProject()) ?? this.info
     await this.lineUp()
     await Promise.all(this.order.filter((path) => !this.chapters.has(path)).map((path) => this.read(path)))
+    await this.readCiteStyle()
     this.reindex()
     this.changed()
   }
@@ -243,14 +265,51 @@ export class Project {
     this.chapters.set(path, this.build(path, text ?? '', meta, readSidecar(meta)))
   }
 
-  private build(path: string, disk: string, sidecarDisk: string | null, sidecar: Sidecar): Chapter {
-    const opened = openQmd(schema, disk, (parsed) => void reattach(parsed.doc, sidecar.anchors))
-    return { path, disk, sidecarDisk, opened, doc: opened.doc, sidecar, dirty: false }
+  private build(path: string, disk: string, sidecarDisk: string | null, sidecar: Sidecar, was?: Map<string, string>, before: readonly Node[] = []): Chapter {
+    const opened = openQmd(schema, disk, (parsed) => (reattach(parsed.doc, sidecar.anchors), sameIds(parsed.doc, before).forEach((id, now) => was?.set(now, id))))
+    return { path, disk, sidecarDisk, opened, doc: opened.doc, saved: opened.doc, renames: this.renames.length, sidecar, dirty: false }
+  }
+
+  citeStyle: CiteStyle = 'author-year'
+  /** いま開いている版での、引用の登場順番号。 */
+  citeNumbers = (): Map<string, number> =>
+    citeNumbersOf(
+      this.here.book.map((p) => this.chapters.get(p)?.doc).filter((d): d is Node => !!d),
+      new Set(this.bib.map((b) => b.key)),
+    )
+
+  private async readCiteStyle() {
+    let cslPath: string | null = null
+    try {
+      const csl = (parseYaml(this.here?.quarto ?? this.info.quarto ?? '') as { csl?: unknown } | null)?.csl
+      if (typeof csl === 'string' && csl.trim()) cslPath = csl.trim()
+    } catch {
+      // 書きかけの設定ファイル
+    }
+    if (!cslPath) {
+      for (const path of this.order) {
+        const fm = this.chapters.get(path)?.doc.firstChild
+        if (fm?.type.name !== 'frontmatter') continue
+        try {
+          const csl = (parseYaml(String(fm.attrs.text ?? '')) as { csl?: unknown } | null)?.csl
+          if (typeof csl === 'string' && csl.trim()) {
+            cslPath = resolvePath(path, csl.trim()) ?? csl.trim()
+            break
+          }
+        } catch {
+          // 書きかけの YAML
+        }
+      }
+    }
+    const resolved = cslPath && this.front ? (resolvePath(inFolder('_quarto.yml', '', this.front), cslPath) ?? cslPath) : cslPath
+    const xml = resolved ? await this.backend.readText(resolved).catch(() => null) : null
+    this.citeStyle = detectCiteStyle(xml, cslPath)
   }
 
   /** 文献ファイル。1つ目に書き足す。 */
   private bibFiles: { path: string; text: string }[] = []
   private async readBib() {
+    await this.readCiteStyle()
     const paths = new Set<string>()
     const add = (x: unknown) => [x].flat().forEach((v) => typeof v === 'string' && paths.add(v))
     try {
@@ -258,11 +317,28 @@ export class Project {
     } catch {
       // 書きかけの設定ファイル
     }
+    // 原稿の YAML だけに bibliography を書いた論文フォルダからも読む。
+    for (const path of this.order) {
+      const fm = this.chapters.get(path)?.doc.firstChild
+      if (fm?.type.name !== 'frontmatter') continue
+      try {
+        const bib = (parseYaml(String(fm.attrs.text ?? '')) as { bibliography?: unknown } | null)?.bibliography
+        for (const v of [bib].flat()) {
+          if (typeof v !== 'string') continue
+          const resolved = resolvePath(path, v)
+          if (resolved) paths.add(resolved)
+        }
+      } catch {
+        // 書きかけの YAML
+      }
+    }
     const texts = await Promise.all([...paths].map(async (path) => ({ path, text: await this.backend.readText(path).catch(() => null) })))
     this.bibFiles = texts.map((f) => ({ path: f.path, text: f.text ?? '' }))
     this.bib = this.bibFiles.flatMap((f) => parseBib(f.text))
-    const macros = await Promise.all(texFiles(this.info.quarto).map((p) => this.backend.readText(p).catch(() => null)))
-    this.macros = Object.assign({}, ...macros.map((t) => (t ? readMacros(t) : {})))
+    const texPaths = texFiles(this.info.quarto)
+    const macros = await Promise.all(texPaths.map((p) => this.backend.readText(p).catch(() => null)))
+    this.macros = mergeMacros(macros.map((t) => (t ? readMacros(t) : {})))
+    this.macroWarnings = macros.flatMap((t, i) => (t ? readMacroWarnings(t).map((w) => ({ ...w, file: texPaths[i] })) : []))
     this.notation = Object.assign({}, ...macros.map((t) => (t ? readNotes(t) : {})))
   }
   /** ほかの道具が文献ファイルを直していたら読み直す。 */
@@ -277,7 +353,41 @@ export class Project {
   }
 
   /** 原稿のほかに、本をつくるのに要るもの。fude が書き換えることがあるので、原稿と一緒にコミットする。 */
-  isPart = (path: string): boolean => path.startsWith('figures/') || /^sources\/(?:[^/]+\.svg|\.gitignore)$/.test(path) || /^(?:[\w-]+\/)?_filters\/fude-(?:ruby|index)\.(?:lua|yml)$/.test(path) || path === BOOK_FILE || path === TERMS_FILE || this.editions.some((e) => e.folder && (path === `${e.folder}/${BOOK_FILE}` || path.startsWith(`${e.folder}/figures/`) || path.startsWith(`.fude/${e.folder}/`))) || this.bibFiles.some((f) => f.path === path)
+  isPart = (path: string): boolean => path.startsWith('figures/') || /^sources\/(?:[^/]+\.svg|\.gitignore)$/.test(path) || /^(?:[\w-]+\/)?_filters\/fude-(?:ruby|index|science)\.(?:lua|yml)$/.test(path) || /^(?:[\w-]+\/)?_styles\/[\w-]+\.csl$/.test(path) || path === BOOK_FILE || path === TERMS_FILE || this.editions.some((e) => e.folder && (path === `${e.folder}/${BOOK_FILE}` || path.startsWith(`${e.folder}/figures/`) || path.startsWith(`.fude/${e.folder}/`))) || this.bibFiles.some((f) => f.path === path)
+
+  /** 記号の一覧を更新して `.fude/symbols.json` に保存する。 */
+  saveSymbols(next: SymbolEntry[]): Promise<void> {
+    return this.enqueue(async () => {
+      const text = writeSymbols(next)
+      await this.backend.writeText(SYMBOLS_FILE, text, this.symbolsDisk).catch(() => this.backend.writeText(SYMBOLS_FILE, text, null))
+      this.symbolsDisk = text
+      this.symbols = next
+      this.changed()
+    })
+  }
+  /** 巻末の記号一覧ページ（`symbols.qmd`）を書き出し、目次に未登録なら本の終わりに追加する。 */
+  async writeSymbolsPage(file = 'symbols.qmd'): Promise<string> {
+    const { folder, quarto } = this.here
+    const path = inFolder(file, '', folder)
+    const content = symbolsMarkdown(this.symbols)
+    const chapters = chapterFiles(quarto ?? '')
+    const canAdd = canArrange(quarto) && !chapters.includes(file)
+    if (canAdd) {
+      const edit = (q: string) => {
+        const list = chapterFiles(q)
+        if (list.includes(file)) return q
+        const before = list.includes(PAGE_FILES.references) ? PAGE_FILES.references : list.includes(PAGE_FILES.index) ? PAGE_FILES.index : null
+        return before ? insertChapter(q, file, before, 'before') : appendChapter(q, file)
+      }
+      await this.arrangeTwins(edit, await this.arrange(edit, { path, text: content }, folder), folder)
+      return path
+    }
+    await this.enqueue(async () => {
+      const before = await this.backend.readText(path).catch(() => null)
+      await this.backend.writeText(path, content, before)
+    })
+    return path
+  }
 
   /**
    * ルビと圏点を使っている本に、書き出し用のフィルターを置き、本の設定に1行足す。足したときだけ true。
@@ -299,6 +409,35 @@ export class Project {
     })()
   }
   private glossed = new Set<string>()
+
+  /** 直近の `readyScience()` でフィルターを追加した理由。 */
+  lastScienceReason: ScienceReason = 'chem'
+
+  /**
+   * 化学式・単位・微分・ブラケット・結合表・PDF 図を使っている本に、書き出し用のフィルターを置き、本の設定に1行足す。
+   */
+  readyScience(): Promise<boolean> {
+    return (async () => {
+      let added = false
+      for (const { folder, shelf } of this.editions) {
+        if (this.scienced.has(folder)) continue
+        let reason: ScienceReason | null = null
+        for (const path of shelf) {
+          reason = scienceReason(this.chapter(path).disk)
+          if (reason) break
+        }
+        if (!reason) continue
+        this.scienced.add(folder)
+        const quarto = await this.backend.readText(inFolder(BOOK_FILE, '', folder))
+        if (quarto === null || ownScience(quarto) || isWired(quarto, SCIENCE_FILES.yml)) continue
+        await this.addFilter(folder, SCIENCE_FILES, SCIENCE_FILTER, SCIENCE_YML)
+        this.lastScienceReason = reason
+        added = true
+      }
+      return added
+    })()
+  }
+  private scienced = new Set<string>()
 
   // ───── 文献 ─────
 
@@ -413,15 +552,26 @@ export class Project {
     })
   }
 
-  /** ディスクの中身を読み直す。メモなどは、いまの段落から付け直す。 */
-  async reload(path: string): Promise<Chapter> {
+  /**
+   * ディスクの中身を読み直す。メモなどは、いまの段落から付け直す。
+   * `keep` は、読み終えてから呼ぶ。返した `came` の段落はディスクにないので、付け直す先を探さない。`into` で、ほかから見える前に章を直す。
+   * `gently` なら、書いていない編集があるときは読み直さず、null を返す。
+   */
+  async reload(path: string, keep?: (old: Chapter) => { came: ReadonlySet<string>; into: (fresh: Chapter, was: ReadonlyMap<string, string>) => void }, gently = false): Promise<Chapter | null> {
     const old = this.chapters.get(path)!
+    if (gently && old.dirty) return null
     this.settlePairs(path)
+    const { doc } = old
     const [text, meta] = await Promise.all([this.backend.readText(path), this.backend.readText(sidecarPath(path))])
+    // 対訳の記録を書き直すだけでも `dirty` になるので、原稿そのものが変わったかを見る。
+    if (gently && this.chapters.get(path)?.doc !== doc) return null
+    const kept = keep?.(old)
     const replaced = meta !== null && meta !== old.sidecarDisk
-    const sidecar = replaced ? readSidecar(meta) : { ...old.sidecar, anchors: this.anchorsFor(old) }
-    const fresh = this.build(path, text ?? '', replaced ? meta : old.sidecarDisk, sidecar)
+    const sidecar = replaced ? readSidecar(meta) : { ...old.sidecar, anchors: Object.fromEntries(Object.entries(this.anchorsFor(old)).filter(([bid]) => !kept?.came.has(bid))) }
+    const was = new Map<string, string>()
+    const fresh = this.build(path, text ?? '', replaced ? meta : old.sidecarDisk, sidecar, was, old.saved.children)
     fresh.dirty = old.dirty && !replaced // まだ書いていないメモがあれば、次の保存で書く
+    kept?.into(fresh, was)
     this.chapters.set(path, fresh)
     this.reindex()
     this.changed()
@@ -434,16 +584,34 @@ export class Project {
 
   title(path: string): string {
     const chapter = this.chapters.get(path)
-    let title = ''
+    const edition = this.editions.find((e) => e.shelf.includes(path))
+    const hasChapters =
+      !!edition &&
+      bookParts(
+        edition.shelf.map((f) => bare(f, edition.folder)),
+        edition.quarto,
+      ).length > 0
+    const fmTitle = chapter?.doc.firstChild?.type.name === 'frontmatter' ? (readFrontmatter(String(chapter.doc.firstChild.attrs.text ?? ''))?.title ?? '') : ''
+    let headTitle = ''
     chapter?.doc.forEach((n) => {
-      if (!title && n.type.name === 'heading') title = readable(n)
+      if (!headTitle && n.type.name === 'heading') headTitle = readable(n)
     })
-    if (!title && chapter?.doc.firstChild?.type.name === 'frontmatter') title = /^title:\s*["']?(.*?)["']?\s*$/m.exec(chapter.doc.firstChild.attrs.text)?.[1] ?? ''
-    return title || path
+    // 目次のない単一原稿（論文など）では YAML の title を優先し、章のある本では見出しを優先する。
+    return (hasChapters ? headTitle || fmTitle : fmTitle || headTitle) || path
   }
 
-  /** 章の番号。付録は A, B, C。どの版の章も入る。 */
-  numbers = () => new Map(this.editions.flatMap((e) => (e.numbered ? [...numbers(e.parts, (p) => plainHead(this.chapter(p).doc))] : [])))
+  /** 章の番号。付録は A, B, C。どの版の章も入る。目次のない単一原稿（論文など）には付けない。 */
+  numbers = () =>
+    new Map(
+      this.editions.flatMap((e) => {
+        if (!e.numbered) return []
+        const hasChapters = bookParts(
+          e.shelf.map((f) => bare(f, e.folder)),
+          e.quarto,
+        ).length > 0
+        return hasChapters ? [...numbers(e.parts, (p) => plainHead(this.chapter(p).doc))] : []
+      }),
+    )
 
   reindex() {
     const number = this.numbers()
@@ -909,7 +1077,15 @@ export class Project {
 
   /** 原稿、メタデータの順に書く。`force` は、ほかの道具の変更を承知で上書きする。 */
   save(path: string, force = false): Promise<SaveResult> {
-    return this.enqueue(() => this.write(path, force))
+    return this.enqueue(async () => {
+      const res = await this.write(path, force)
+      if (res === 'saved' && this.chapters.get(path)?.doc.firstChild?.type.name === 'frontmatter') {
+        const before = this.citeStyle
+        await this.readCiteStyle()
+        if (this.citeStyle !== before) this.changed()
+      }
+      return res
+    })
   }
 
   /** 本の章に書かれている執筆メモの数。本に載っていない原稿（書き方の見本など）は数えず、移しもしない。 */
@@ -1033,7 +1209,10 @@ export class Project {
     }
     try {
       this.beforeSave(path)
-      const text = serialize(c.doc, c.opened.source)
+      const { doc } = c
+      const renames = this.renames.length
+      const landed = [...this.landing].flatMap(([id, to]) => (to === path ? [id] : []))
+      const text = serialize(doc, c.opened.source)
       c.sidecar.anchors = this.anchorsFor(c)
       const meta = c.sidecarDisk !== null || !isEmpty(c.sidecar) ? writeSidecar(this.tidy(c)) : null
       const logic = writeLogic(this.logic)
@@ -1053,6 +1232,9 @@ export class Project {
         // 訳の側のメタデータには、いまの原文も手がかりとして残す。
         for (const peer of this.peers(path)) if (this.editionOf(peer).folder && this.chapter(peer).sidecar.pairs) this.chapter(peer).dirty = true
       }
+      // 書いているあいだにも、編集は進む。書いた中身のほうを覚えておく。
+      Object.assign(c, { saved: doc, renames })
+      for (const id of landed) if (this.landing.get(id) === path) this.landing.delete(id)
       if (meta !== null) c.sidecarDisk = await put(sidecarPath(path), meta, c.sidecarDisk)
       if (touched.logic) this.logicDisk = await put(LOGIC_FILE, logic, this.logicDisk)
     } catch (e) {
@@ -1069,28 +1251,43 @@ export class Project {
   /** 変わったものを全部書く。ぶつかった原稿のパスを返す。`waiting` は、前にぶつかって、書かずに待たせる原稿。 */
   async saveAll(waiting: string[] = []): Promise<string[]> {
     const conflicts = [...waiting]
-    for (const [path, c] of this.chapters) {
-      // 節を移したときは、受け取った章を先に書く。途中で止まっても、文がどちらかには残る。
-      const into = this.after.get(path)
-      if (into && this.chapters.get(into)?.dirty && (conflicts.includes(into) || (await this.save(into)) === 'conflict')) {
-        if (!conflicts.includes(into)) conflicts.push(into)
-        continue
+    const writing = new Set<string>()
+    /** 受け取った章を先に書いてから、`path` を書く。途中で止まっても、移した文がどちらかには残る。書けなければ false。 */
+    const put = async (path: string): Promise<boolean> => {
+      // 互いに渡し合っているときは、どちらかを先に書くしかない。
+      if (writing.has(path)) return true
+      writing.add(path)
+      let ready = true
+      for (const into of [...(this.after.get(path) ?? [])]) {
+        if (!(await put(into)) || (this.chapters.get(into)?.dirty && !writing.has(into))) ready = false
+        else this.after.get(path)!.delete(into)
       }
-      this.after.delete(path)
-      if (c.dirty && !conflicts.includes(path) && (await this.save(path)) === 'conflict') conflicts.push(path)
+      writing.delete(path)
+      if (!ready || conflicts.includes(path)) return false
+      if (!this.chapters.get(path)?.dirty || (await this.save(path)) !== 'conflict') return true
+      conflicts.push(path)
+      return false
     }
+    for (const path of [...this.chapters.keys()]) await put(path)
     // 原文を書くと、訳のメタデータにも書き足すことが出る。
-    for (const [path, c] of this.chapters) if (c.dirty && !this.after.has(path) && !conflicts.includes(path) && (await this.save(path)) === 'conflict') conflicts.push(path)
-    const free = this.order.find((path) => !conflicts.includes(path) && !this.after.has(path))
+    for (const [path, c] of this.chapters) if (c.dirty) await put(path)
+    const free = this.order.find((path) => !conflicts.includes(path) && !this.after.get(path)?.size)
     if (this.logicDirty && free) await this.save(free)
     return conflicts
   }
 
   /** 文を渡した章と、受け取った章。渡した章は、相手を書いたあとに書く。 */
-  private after = new Map<string, string>()
-  gave(from: string, to: string) {
-    this.after.delete(to)
-    this.after.set(from, to)
+  private after = new Map<string, Set<string>>()
+  /** 章をまたいで移したことのある段落と、最後に移した先。 */
+  readonly shifted = new Map<string, string>()
+  /** そのうち、移した先にまだ書いていないもの。 */
+  readonly landing = new Map<string, string>()
+  /** 替えたラベルと、そのときに参照を書き換えた章。古い順。 */
+  readonly renames: { undone?: true; from: string; to: string; paths: ReadonlySet<string>; /** 替えたあとで `to` の付いていた段落。 */ block: string | undefined }[] = []
+  gave(from: string, to: string, ids: ReadonlySet<string> = new Set()) {
+    this.after.get(to)?.delete(from)
+    this.after.set(from, (this.after.get(from) ?? new Set<string>()).add(to))
+    for (const id of ids) (this.shifted.set(id, to), this.landing.set(id, to))
   }
 
   /** 本の中身にあたるファイル。原稿と、それに結んだメモなど。 */

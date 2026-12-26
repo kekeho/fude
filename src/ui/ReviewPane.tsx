@@ -1,15 +1,22 @@
 import { legible } from '../history/diff'
 import { Pieces } from './Diff'
 import { Reading } from './Unit'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { annotations } from '../editor/annotations'
 import { qmdInlineHtml } from '../editor/render'
 import { ASPECTS, lintFindings, review, units, type Aspect, type Scope } from '../review/review'
+import { checkAcronyms } from '../review/acronyms'
+import { checkRetractions, type RetractionNotice } from '../review/retractions'
+import { captureBaseline, emptyRebuttal, splitReviewText, writeDiffHtml, writeResponseLetter, type PeerComment, type RebuttalState } from '../review/rebuttal'
+import { importTexEdits } from '../review/texImport'
+import { newId } from '../editor/ids'
+import { remember } from '../settings'
 import { outlineOf, partTitle } from '../book'
 import { fileName } from '../evidence/name'
-import type { Problem } from '../review/refs'
+import { citedIn, type Problem } from '../review/refs'
+import { inFolder } from '../editions/edition'
 import type { Finding } from '../sidecar/types'
-import { useDesk } from './hooks'
+import { useDesk, useStored } from './hooks'
 import { TermGroups, type Variant } from './Terms'
 import { Icon } from './icons'
 import { TOUCH } from '../platform/screen'
@@ -183,10 +190,17 @@ export function ReviewPane({ range, setRange, problems, variants, addTerm }: { r
         </div>
         {message && <p className="alert" role="alert">{message}</p>}
         <Problems name={t('参照と数式の問題 {n}件', { n: problems.filter((p) => !p.minor).length })} list={problems.filter((p) => !p.minor)} />
+        <AcronymIssues />
+        <RetractionCheck />
+        <RebuttalSection />
+        <TexImportSection />
         <Stale />
         <MissingSources />
         {!project.front && <TermGroups variants={variants} add={addTerm} />}
-        <Problems name={t('本文から参照されていない図と表 {n}件', { n: problems.filter((p) => p.minor).length })} list={problems.filter((p) => p.minor)} folded />
+        <SymbolsSection />
+        <Problems name={t('記号と数式の確認 {n}件', { n: problems.filter((p) => p.minor && (p.kind === 'symbol' || p.kind === 'macro' || p.kind === 'export')).length })} list={problems.filter((p) => p.minor && (p.kind === 'symbol' || p.kind === 'macro' || p.kind === 'export'))} folded />
+        <Problems name={t('単位の表記のゆれ {n}件', { n: problems.filter((p) => p.minor && p.kind === 'unit').length })} list={problems.filter((p) => p.minor && p.kind === 'unit')} folded />
+        <Problems name={t('本文から参照されていない図と表 {n}件', { n: problems.filter((p) => p.minor && (!p.kind || p.kind === 'unreferenced')).length })} list={problems.filter((p) => p.minor && (!p.kind || p.kind === 'unreferenced'))} folded />
         {findings.length > 0 && (
           <div className="group">
             {t('指摘 {n}件', { n: findings.length })}
@@ -228,6 +242,305 @@ export function ReviewPane({ range, setRange, problems, variants, addTerm }: { r
           </article>
         ))}
       </div>
+    </section>
+  )
+}
+
+/** 略語の未定義・重複定義・正式名称の揺れ（#53）。見送った略語は次から出さない。 */
+function AcronymIssues() {
+  const desk = useDesk()
+  const { project } = desk
+  const [open, setOpen] = useState(false)
+  const [ignored, setIgnored] = useStored<string[]>(`ignoredAcronyms:${project.info.path}`, [])
+  const issues = useMemo(() => checkAcronyms(project, project.book, new Set(ignored)), [project, project.version, ignored])
+  if (!issues.length) return null
+  const name = t('略語の確認 {n}件', { n: issues.length })
+  return (
+    <section aria-label={name}>
+      <div className="group">
+        <button type="button" className="fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'down' : 'right'} />
+          {name}
+        </button>
+      </div>
+      {open &&
+        issues.map((item, i) => (
+          <article key={`${item.path}:${item.block}:${item.acronym}:${i}`} className="finding" onClick={() => desk.reveal(item.path, item)}>
+            <header>
+              <span className="category">{item.acronym}</span>
+              <span>{project.title(item.path)}</span>
+            </header>
+            <p>{item.message}</p>
+            <div className="replies" onClick={(e) => e.stopPropagation()}>
+              <button type="button" className="btn is-small" onClick={() => setIgnored([...new Set([...ignored, item.acronym])])}>
+                {t('見送る')}
+              </button>
+            </div>
+          </article>
+        ))}
+    </section>
+  )
+}
+
+/** 文献の撤回・懸念の表明・訂正を Crossref で確認する（#53）。ボタンを押したときだけ DOI を送る。 */
+function RetractionCheck() {
+  const desk = useDesk()
+  const { project } = desk
+  const [checking, setChecking] = useState(false)
+  const [status, setStatus] = useState('')
+  const [notices, setNotices] = useState<RetractionNotice[]>([])
+  const [ignored, setIgnored] = useStored<string[]>(`ignoredRetractions:${project.info.path}`, [])
+  useEffect(() => {
+    setNotices([])
+    setStatus('')
+  }, [project])
+  if (!project.references.length) return null
+  const visible = notices.filter((n) => !ignored.includes(`${n.doi}:${n.kind}`))
+  const run = async () => {
+    setChecking(true)
+    setStatus(t('Crossref に照会中…'))
+    try {
+      const res = await checkRetractions(project, undefined, (done, total) => setStatus(t('Crossref に照会中… {done}/{total}', { done, total })))
+      setNotices(res.notices)
+      setStatus(
+        res.checked === 0 && res.failed === 0
+          ? t('DOI のある文献がありません。')
+          : res.failed > 0
+            ? t('{checked}件を確認しました（{failed}件は通信エラーで確認できませんでした）。', { checked: res.checked, failed: res.failed })
+            : res.notices.length === 0
+              ? t('{n}件の文献を確認し、撤回・訂正の記録は見つかりませんでした。', { n: res.checked })
+              : '',
+      )
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : String(e))
+    }
+    setChecking(false)
+  }
+  const jump = (key: string) => {
+    const place = citedIn(project).get(key)?.[0]
+    if (place) desk.reveal(place.path, { block: place.block, quote: null })
+  }
+  return (
+    <section aria-label={t('撤回された文献の確認')}>
+      <div className="group">
+        <span>{t('文献の撤回・訂正')}</span>
+        <button type="button" className="btn is-small" style={{ marginLeft: 'auto' }} disabled={checking} onClick={() => void run()}>
+          {checking ? t('確認中…') : t('撤回・訂正を確認')}
+        </button>
+      </div>
+      {status && <p className="quiet" style={{ margin: '4px 10px' }}>{status}</p>}
+      {visible.map((n) => (
+        <article key={`${n.doi}:${n.kind}:${n.noticeUrl}`} className="finding" onClick={() => jump(n.key)}>
+          <header>
+            <span className="category">{n.kind === 'retraction' ? t('撤回') : n.kind === 'concern' ? t('懸念の表明') : t('訂正')}</span>
+            <span>{n.title}</span>
+          </header>
+          <p>{n.message}</p>
+          <div className="replies" onClick={(e) => e.stopPropagation()}>
+            <a className="btn is-small" href={n.noticeUrl} target="_blank" rel="noreferrer">
+              {t('告知を開く')}
+            </a>
+            <button type="button" className="btn is-small" onClick={() => setIgnored([...new Set([...ignored, `${n.doi}:${n.kind}`])])}>
+              {t('見送る')}
+            </button>
+          </div>
+        </article>
+      ))}
+    </section>
+  )
+}
+
+/** 査読コメントの紐付け・回答書・色付き差分（#54）。査読文は端末内だけに保存し、Git や AI には送らない。 */
+function RebuttalSection() {
+  const desk = useDesk()
+  const { project, path, state } = desk
+  const [open, setOpen] = useState(false)
+  const [paste, setPaste] = useState('')
+  const [rebuttal, setRebuttal] = useStored<RebuttalState>(`rebuttal:${project.info.path}`, emptyRebuttal())
+  const remaining = rebuttal.comments.filter((c) => !c.done).length
+  const total = rebuttal.comments.length
+  const label = total ? t('査読コメント（残り {left}/{total}件）', { left: remaining, total }) : t('査読コメント')
+
+  const currentBlock = () => {
+    const $pos = state.selection.$from
+    for (let d = $pos.depth; d >= 1; d--) {
+      const bid = $pos.node(d).attrs.bid
+      if (bid) return String(bid)
+    }
+    return null
+  }
+
+  const addComments = () => {
+    const parsed = splitReviewText(paste)
+    if (!parsed.length) return
+    const fresh: PeerComment[] = parsed.map((p) => ({ id: newId(), reviewer: p.reviewer, body: p.body, reply: '', target: null, done: false }))
+    const baseline = Object.keys(rebuttal.baseline).length ? rebuttal.baseline : captureBaseline(project)
+    const baselineAt = rebuttal.baselineAt ?? new Date().toISOString()
+    setRebuttal({ baseline, baselineAt, comments: [...rebuttal.comments, ...fresh] })
+    setPaste('')
+  }
+
+  const patchComment = (id: string, patch: Partial<PeerComment>) =>
+    setRebuttal({ ...rebuttal, comments: rebuttal.comments.map((c) => (c.id === id ? { ...c, ...patch } : c)) })
+  const removeComment = (id: string) => setRebuttal({ ...rebuttal, comments: rebuttal.comments.filter((c) => c.id !== id) })
+  const takeBaseline = () => {
+    setRebuttal({ ...rebuttal, baseline: captureBaseline(project), baselineAt: new Date().toISOString() })
+    desk.say(t('現在の原稿を査読前の基準版として記録しました'))
+  }
+  const exportLetter = async () => {
+    try {
+      const out = await writeResponseLetter(project, rebuttal)
+      desk.say(t('{path} に書き出しました', { path: out }), { name: t('Finder で表示'), run: () => void project.backend.exporter.open(out, true).catch((e) => desk.say(String(e))) }, 15_000)
+    } catch (e) {
+      desk.say(e instanceof Error ? e.message : String(e))
+    }
+  }
+  const exportDiff = async () => {
+    try {
+      const out = await writeDiffHtml(project, rebuttal)
+      desk.say(t('{path} に書き出しました', { path: out }), { name: t('Finder で表示'), run: () => void project.backend.exporter.open(out, true).catch((e) => desk.say(String(e))) }, 15_000)
+    } catch (e) {
+      desk.say(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  return (
+    <section aria-label={label}>
+      <div className="group">
+        <button type="button" className="fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'down' : 'right'} />
+          {label}
+        </button>
+      </div>
+      {open && (
+        <div style={{ display: 'grid', gap: 8, padding: '4px 10px 8px' }}>
+          <p className="quiet" style={{ margin: 0 }}>
+            {t('査読文は端末内だけに保存され、Git や AI には送られません。')}
+          </p>
+          <textarea rows={3} value={paste} placeholder={t('査読コメントを貼り付け（Reviewer 1 / 番号 / 箇条書きで自動分割）')} onChange={(e) => setPaste(e.target.value)} />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            <button type="button" className="btn is-small is-main" disabled={!paste.trim()} onClick={addComments}>
+              {t('コメントを取り込む')}
+            </button>
+            <button type="button" className="btn is-small" onClick={takeBaseline}>
+              {t('いまの原稿を基準版にする')}
+            </button>
+            {total > 0 && (
+              <>
+                <button type="button" className="btn is-small" onClick={() => void exportLetter()}>
+                  {t('回答書を書き出す')}
+                </button>
+                <button type="button" className="btn is-small" onClick={() => void exportDiff()}>
+                  {t('色付き差分を書き出す')}
+                </button>
+              </>
+            )}
+          </div>
+          {rebuttal.comments.map((c) => (
+            <article key={c.id} className="finding">
+              <header>
+                <span className="category">{c.reviewer || t('コメント')}</span>
+                <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <input type="checkbox" checked={c.done} onChange={(e) => patchComment(c.id, { done: e.target.checked })} />
+                  {t('対応済み')}
+                </label>
+              </header>
+              <p>{c.body}</p>
+              <textarea rows={2} value={c.reply} placeholder={t('回答の下書きを入力')} onChange={(e) => patchComment(c.id, { reply: e.target.value })} />
+              <div className="replies">
+                {c.target ? (
+                  <button type="button" className="btn is-small" onClick={() => desk.reveal(c.target!.path, { block: c.target!.block, quote: null })}>
+                    {t('紐付け段落へ移動')}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn is-small"
+                  onClick={() => {
+                    const bid = currentBlock()
+                    if (bid) {
+                      const node = project.block({ file: path, block: bid })
+                      const anchorText = node ? node.textContent.trim() : undefined
+                      patchComment(c.id, { target: { path, block: bid, anchorText } })
+                    }
+                  }}
+                >
+                  {t('現在の段落に紐付け')}
+                </button>
+                <button type="button" className="btn is-small" onClick={() => removeComment(c.id)}>
+                  {t('削除')}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** 書き出した TeX に共著者が加えた修正を「提案」として取り込む（#55）。 */
+function TexImportSection() {
+  const desk = useDesk()
+  const { project } = desk
+  const [open, setOpen] = useState(false)
+  const [returned, setReturned] = useState('')
+  const [status, setStatus] = useState('')
+  useEffect(() => {
+    setReturned('')
+    setStatus('')
+  }, [project])
+  const apply = () => {
+    const base = remember<string>(`texBase:${project.info.path}:${project.front}`, '').get()
+    if (!base) {
+      setStatus(t('先に「書き出し」から TeX（\\input 用）を書き出してください。'))
+      return
+    }
+    const res = importTexEdits(project, project.book, base, returned)
+    const scope = new Set(project.book)
+    if (res.findings.length) desk.addFindings(res.findings, (f, p) => scope.has(p) && f.category === t('TeX の修正'))
+    let addedNotes = 0
+    for (const u of res.unmatched) {
+      if (!project.chapter(u.path).sidecar.notes.some((n) => n.block === u.place.block && n.body === u.body)) {
+        project.addNote(u.path, u.place, u.body)
+        addedNotes++
+      }
+    }
+    setStatus(
+      res.findings.length || addedNotes
+        ? t('提案 {n}件、メモ {m}件を取り込みました。', { n: res.findings.length, m: addedNotes })
+        : t('書き出した TeX との違いは見つかりませんでした。'),
+    )
+    setReturned('')
+  }
+  return (
+    <section aria-label={t('TeX の修正を取り込む')}>
+      <div className="group">
+        <button type="button" className="fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'down' : 'right'} />
+          {t('TeX の修正を取り込む')}
+        </button>
+      </div>
+      {open && (
+        <div style={{ display: 'grid', gap: 6, padding: '4px 10px 8px' }}>
+          <input
+            type="file"
+            accept=".tex"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) void file.text().then(setReturned)
+              e.target.value = ''
+            }}
+          />
+          <textarea rows={3} value={returned} placeholder={t('共著者が修正した body.tex を選択するか、ここに貼り付け')} onChange={(e) => setReturned(e.target.value)} />
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <button type="button" className="btn is-small is-main" disabled={!returned.trim()} onClick={apply}>
+              {t('提案として取り込む')}
+            </button>
+          </div>
+          {status && <p className="quiet" style={{ margin: 0 }}>{status}</p>}
+        </div>
+      )}
     </section>
   )
 }
@@ -366,6 +679,124 @@ function Problems({ name, list, folded = false }: { name: string; list: Problem[
             )}
           </article>
         ))}
+    </section>
+  )
+}
+
+/** 本で使う記号の一覧。数式のない本では出さず、普段は畳んでおく (#45)。 */
+function SymbolsSection() {
+  const desk = useDesk()
+  const { project, path } = desk
+  const [open, setOpen] = useState(false)
+  const [sym, setSym] = useState('')
+  const [meaning, setMeaning] = useState('')
+  const [unit, setUnit] = useState('')
+  const entries = project.symbols
+
+  const hasMath = useMemo(() => {
+    if (entries.length > 0) return true
+    for (const p of project.book) {
+      let found = false
+      project.chapter(p).doc.descendants((n) => {
+        if (n.type.name === 'mathInline' || n.type.name === 'mathBlock') found = true
+        return !found
+      })
+      if (found) return true
+    }
+    return false
+  }, [project, project.version, entries.length])
+
+  if (!hasMath) return null
+
+  // 同じ記号に複数の意味が登録されている組（見送り済みも含めてトグル可能にする）。
+  const bySymbol = new Map<string, Set<string>>()
+  for (const e of entries) {
+    const set = bySymbol.get(e.symbol) ?? new Set<string>()
+    set.add(e.meaning)
+    bySymbol.set(e.symbol, set)
+  }
+  const duplicated = new Set([...bySymbol.entries()].filter(([, set]) => set.size > 1).map(([s]) => s))
+  const symbolsPath = inFolder('symbols.qmd', '', project.here.folder)
+  const hasPage = project.shelf.includes(symbolsPath)
+  const label = entries.length ? t('記号一覧 {n}件', { n: entries.length }) : t('記号一覧')
+
+  const add = (ev: React.FormEvent) => {
+    ev.preventDefault()
+    if (!sym.trim() || !meaning.trim()) return
+    const next = [...entries, { id: `sym-${Date.now()}`, symbol: sym.trim(), meaning: meaning.trim(), unit: unit.trim(), chapter: path }]
+    void project.saveSymbols(next)
+    setSym('')
+    setMeaning('')
+    setUnit('')
+  }
+  const remove = (id: string) => {
+    const target = entries.find((e) => e.id === id)
+    if (!target) return
+    const before = entries
+    void project.saveSymbols(entries.filter((e) => e.id !== id))
+    desk.say(t('記号「{x}」を削除しました', { x: target.symbol }), { name: t('取り消す'), run: () => void project.saveSymbols(before) }, 10_000)
+  }
+  const toggleAllow = (id: string) => void project.saveSymbols(entries.map((e) => (e.id === id ? { ...e, allowed: !e.allowed } : e)))
+  const exportPage = () => {
+    void project.writeSymbolsPage().then(
+      (pagePath) => desk.say(t('巻末の記号一覧（symbols.qmd）を書き出しました'), { name: t('ページを表示'), run: () => desk.open(pagePath) }, 10_000),
+      (e) => desk.say(e instanceof Error ? e.message : String(e)),
+    )
+  }
+
+  return (
+    <section aria-label={label}>
+      <div className="group">
+        <button type="button" className="fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'down' : 'right'} />
+          {label}
+        </button>
+      </div>
+      {open && (
+        <div className="finding symbols-box">
+          <form className="symbols-form" onSubmit={add}>
+            <input type="text" className="sym-in" placeholder={t('記号')} value={sym} onChange={(e) => setSym(e.target.value)} />
+            <input type="text" className="meaning-in" placeholder={t('意味')} value={meaning} onChange={(e) => setMeaning(e.target.value)} />
+            <input type="text" className="unit-in" placeholder={t('単位')} value={unit} onChange={(e) => setUnit(e.target.value)} />
+            <button type="submit" className="btn is-small is-on" disabled={!sym.trim() || !meaning.trim()}>
+              {t('追加')}
+            </button>
+          </form>
+          {entries.length > 0 && (
+            <ul className="rules symbols-list">
+              {entries.map((e) => (
+                <li key={e.id} className={e.allowed ? 'is-allowed' : ''}>
+                  <span dangerouslySetInnerHTML={{ __html: qmdInlineHtml(e.symbol.startsWith('$') ? e.symbol : `$${e.symbol}$`) }} />
+                  <span>{e.meaning}</span>
+                  {e.unit && <span className="quiet">({e.unit})</span>}
+                  <span className="symbols-acts">
+                    {duplicated.has(e.symbol) && (
+                      <button type="button" className="btn is-small" onClick={() => toggleAllow(e.id)}>
+                        {e.allowed ? t('見送りを解除') : t('見送る')}
+                      </button>
+                    )}
+                    <button type="button" className="btn is-small" onClick={() => remove(e.id)}>
+                      {t('削除')}
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {entries.length > 0 && (
+            <div className="replies">
+              <button type="button" className="btn is-small" onClick={exportPage}>
+                {t('記号一覧を書き出す')}
+              </button>
+              {hasPage && (
+                <button type="button" className="btn is-small" onClick={() => desk.open(symbolsPath)}>
+                  {t('ページを表示')}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   )
 }
