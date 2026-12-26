@@ -17,6 +17,7 @@ import { askPlugin } from './ask'
 import { twinPlugin } from './twin'
 import { pastedPlugin } from './pasted'
 import { openAfter, roomPlugin } from './room'
+import { steadyPlugin } from './steady'
 import { enterBlock, headingAttrsPlugin, inlineRules } from './typed'
 import { base } from './schema'
 import { views } from './views'
@@ -251,6 +252,7 @@ const Writing = Extension.create({
     annotationsPlugin(),
     herePlugin(),
     roomPlugin(),
+    steadyPlugin(),
     askPlugin(),
     twinPlugin(),
     clipboardPlugin(),

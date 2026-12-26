@@ -388,3 +388,31 @@ test.describe('細い窓', () => {
     expect(await app.read(CONSENSUS)).toContain('下の文．')
   })
 })
+
+test('右の列でカーソルから離れた所を読んでいて Zen に入っても、読んでいた所が残る', async ({ app, page }) => {
+  // 章の終わりで止まると、測り損ねても合ってしまう。窓を低くして、前後に余裕を持たせる。
+  await page.setViewportSize({ width: 1440, height: 420 })
+  await open(page)
+  await app.caretAfter('選んだ値は後から変わらない．', RIGHT)
+  const seen = () => page.evaluate(() => {
+    const { view, state, sheet } = window.__desk!
+    const { top } = sheet!.getBoundingClientRect()
+    const el = [...view.dom.children].find((x) => x.getBoundingClientRect().bottom > top)!
+    return { text: el.textContent!.slice(0, 12), y: Math.round(el.getBoundingClientRect().top), caret: view.coordsAtPos(state.selection.head).bottom - top }
+  })
+  // Zen では画面が縦に広がる。終わりまで送ると、その分を送れないので、手前で止める。
+  await page.evaluate(() => {
+    const sheet = window.__desk!.sheet!
+    sheet.scrollTop = sheet.scrollHeight - sheet.clientHeight - 260
+    // いちばん上の段落の途中を、画面の上端に合わせる。頭にそろえると、測り損ねても、たまたま合う。
+    const { top } = sheet.getBoundingClientRect()
+    sheet.scrollTop += [...window.__desk!.view.dom.children].find((x) => x.getBoundingClientRect().top > top)!.getBoundingClientRect().top - top + 30
+  })
+  const before = await seen()
+  expect(before.caret).toBeLessThan(0)
+  await page.keyboard.press('Meta+.')
+  await expect(page.locator('.app.is-zen')).toBeVisible()
+  await expect(pane(page)).toBeHidden()
+  const y = await page.evaluate((text) => Math.round([...window.__desk!.view.dom.children].find((x) => x.textContent!.startsWith(text))!.getBoundingClientRect().top), before.text)
+  expect(Math.abs(y - before.y)).toBeLessThanOrEqual(2)
+})

@@ -179,10 +179,13 @@ export function roomPlugin() {
   // マウスを押しているあいだに段落を消すと、下の文が指の下で動いて、選ぶ所がずれる。離してから消す。
   let pressed = false
   let waiting: string | null = null
+  // 押した所。押しているあいだに画面が動くと、離した所は別の場所になる。文を押したのに、隙間を押したことにしない。
+  let origin: EventTarget | null = null
   return new Plugin<number | null>({
     key: room,
     view(view) {
-      const down = () => {
+      const down = (e: MouseEvent) => {
+        origin = e.target
         pressed = true
         waiting = null
       }
@@ -234,7 +237,7 @@ export function roomPlugin() {
           return drawn.set
         }
       })(),
-      handleClick: (view, _pos, event) => event.button === 0 && !event.shiftKey && !event.metaKey && clickGap(view, event),
+      handleClick: (view, _pos, event) => event.button === 0 && !event.shiftKey && !event.metaKey && event.target === origin && clickGap(view, event),
       handleKeyDown(view, event) {
         if (event.isComposing || event.keyCode === 229) return false
         const { selection, doc } = view.state

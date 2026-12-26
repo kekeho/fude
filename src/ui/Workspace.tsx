@@ -47,7 +47,7 @@ import { GlossaryDialog, NewEdition, Survey } from './Editions'
 import { TouchMenu } from './TouchMenu'
 import { nextUnwritten } from './tree'
 import { partTitle } from '../book'
-import { afterPaint, covered, SLIM, tall, TOUCH } from '../platform/screen'
+import { afterPaint, covered, SLIM, TOUCH } from '../platform/screen'
 import { getBookLang, t, keys } from '../i18n'
 import { languageName } from '../editions/edition'
 import { lendFigures } from '../editions/figures'
@@ -203,11 +203,18 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
 
   // ───── Zen ─────
   const lineTop = () => desk.view.coordsAtPos(desk.state.selection.head).top
-  /** Zen を出入りしても、書いている行は画面の同じ高さに残す。 */
-  const level = useRef<number | null>(null)
+  /** Zen を出入りしても、書いている行は画面の同じ高さに残す。その行が見えていなければ、見えているいちばん上の段落を残す。 */
+  const level = useRef<{ block: string | null; top: number } | null>(null)
   const toggleZen = useCallback(
     (on: boolean) => {
-      if (!on) level.current = lineTop()
+      const box = desk.sheet?.getBoundingClientRect()
+      const line = lineTop()
+      level.current = { block: null, top: line }
+      if (box && (line < box.top || line >= box.bottom)) {
+        const seen = [...desk.view.dom.children].find((el) => el.getBoundingClientRect().bottom > box.top)
+        // 左右に分けていると、右の列は Zen で片づけられる。部品ではなく、段落の ID で覚える。
+        desk.state.doc.forEach((n, pos) => void (seen && n.attrs.bid && desk.view.nodeDOM(pos) === seen && (level.current = { block: n.attrs.bid, top: seen.getBoundingClientRect().top })))
+      }
       setZen(on)
       void backend.setFullscreen(on)
       desk.focusSoon()
@@ -215,17 +222,18 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     [backend, desk],
   )
   useLayoutEffect(() => {
-    if (zen || level.current === null) return
-    desk.sheet?.scrollBy({ top: lineTop() - Math.max(120, Math.min(level.current, tall() - 160)), behavior: 'instant' })
+    if (!level.current) return
+    const { block, top } = level.current
     level.current = null
+    const { sheet } = desk
+    if (!sheet) return
+    const still = block ? desk.blockElement(block) : null
+    if (still) return void sheet.scrollBy({ top: still.getBoundingClientRect().top - top, behavior: 'instant' })
+    // Zen を出ると、上に見出しの帯が戻る。書いている行が、その下に隠れないようにする。
+    const box = sheet.getBoundingClientRect()
+    const { top: from, bottom } = desk.view.coordsAtPos(desk.state.selection.head)
+    sheet.scrollBy({ top: from - Math.max(box.top, Math.min(top, box.bottom - (bottom - from))), behavior: 'instant' })
   }, [zen])
-  // いまの行を、いつも画面の同じ高さに保つ。
-  const head = state.selection.head
-  useEffect(() => {
-    if (!zen || desk.view.composing) return
-    const at = desk.view.coordsAtPos(head).top
-    sheet.current!.scrollBy({ top: at - tall() * 0.46, behavior: 'instant' })
-  }, [zen, head, state.doc, desk])
   const [moved, setMoved] = useState(false)
   useEffect(() => {
     if (!zen) return

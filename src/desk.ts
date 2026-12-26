@@ -264,6 +264,14 @@ export class Desk {
     })
     if (editor.state.schema !== schema) throw new Error(t('エディタの内部形式が原稿と一致しません'))
     const own: Column = (col = { editor, host, path: '', plugins: editor.state.plugins, near: new Near(editor.view), tabs: { list: [], glance: '' } })
+    // WebKit は、`preventScroll` を付けて呼んでも、前にカーソルのあった所まで送る。目次などから原稿を押すと、押した所が指の下から動いてしまうので、元の高さに戻す。
+    const { dom } = editor.view
+    dom.focus = (options) => {
+      const sheet = options && host.closest('.sheet')
+      const level = sheet?.scrollTop
+      HTMLElement.prototype.focus.call(dom, options)
+      if (sheet && sheet.scrollTop !== level) sheet.scrollTop = level!
+    }
     editor.on('transaction', ({ transaction, appendedTransactions }) => {
       if (transaction.docChanged || appendedTransactions.some((t) => t.docChanged)) {
         const history = [transaction, ...appendedTransactions].some(isHistoryTransaction)

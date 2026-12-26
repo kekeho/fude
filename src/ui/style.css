@@ -130,7 +130,7 @@ select, input[type='text'], textarea { border: 1px solid var(--line-strong); bor
 .tab .news { position: absolute; right: 3px; top: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 @media (max-width: 860px) { .tab .word, .crumb .part-name, .crumb .part-name + span { display: none; } .tab { padding: 0 6px; } }
 
-.sheet { position: relative; overflow: auto; min-width: 0; scroll-padding: 90px; }
+.sheet { position: relative; overflow: auto; min-width: 0; }
 .banner { position: sticky; top: 0; z-index: 6; display: flex; gap: 10px; align-items: center; padding: 8px 18px; background: var(--flash); color: var(--ink); }
 .banner p { flex: 1; }
 .banner.is-warning { background: var(--finding-bg); }
@@ -223,7 +223,9 @@ select, input[type='text'], textarea { border: 1px solid var(--line-strong); bor
 .has-margin .page { grid-template-columns: minmax(64px, 1fr) var(--measure) 28px 224px minmax(40px, 1fr); }
 .page > .host { grid-column: 2; grid-row: 1; min-width: 0; }
 .manuscript { outline: none; padding: 44px 0 45vh; font-family: var(--serif); font-size: var(--size); line-height: var(--leading); white-space: pre-wrap; overflow-wrap: anywhere; line-break: strict; text-align: left; hanging-punctuation: allow-end; font-feature-settings: 'palt' 0; caret-color: var(--accent); }
+/* 移動した先の段落を、画面の端に付けない。`.sheet` の `scroll-padding` にすると、WebKit は端の近くの行を見えていないとみなし、1文字打っただけで画面の中央へ送る。 */
 .manuscript > * { margin: 0 0 0.95em; }
+.manuscript > *, .manuscript .content > * { scroll-margin: 90px; }
 .manuscript > .twin-slot { content-visibility: auto; contain-intrinsic-block-size: auto 60px; }
 .manuscript .is-late { visibility: hidden; }
 .manuscript.is-coming > * { content-visibility: auto; contain-intrinsic-block-size: auto 100px; }
@@ -404,7 +406,6 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 .is-zen .gutter { display: none; }
 .is-zen .sheet { scrollbar-width: none; }
 .is-zen .page, .is-zen.has-margin .page { grid-template-columns: 1fr minmax(0, var(--measure)) 1fr; }
-.is-zen .manuscript { padding: 48vh 0 52vh; }
 .is-zen .manuscript > * { opacity: 0.42; transition: opacity 0.35s; }
 .is-zen .manuscript > :is(.is-here + *, :has(+ .is-here)) { opacity: 0.75; }
 .is-zen .manuscript > .is-here { opacity: 1; }

@@ -108,3 +108,65 @@ for (const where of ['下へ', '上へ'] as const)
       expect(await off()).toBeLessThan(60)
     }
   })
+
+test('長い章に戻ったとき、カーソルのある段落は遠くても組んであり、カーソルが置き直してある', async ({ page }) => {
+  // WebKit は、組んでいない段落に置いたカーソルを、段落の頭のものと覚える。Chromium では起こらないので、組んだあとで置き直すことを確かめる。
+  const text = `# 長い章\n\n${Array.from({ length: 150 }, (_, i) => `${i}番目の段落です。`).join('\n\n')}\n`
+  await open(page, { 'a.qmd': text, 'b.qmd': '# 次の章\n\n本文。\n' })
+  await expect(page.locator('.sheet .manuscript')).toBeVisible()
+  const got = await page.evaluate(async () => {
+    const desk = window.__desk!
+    const wait = () => new Promise((r) => setTimeout(r, 200))
+    desk.show('a.qmd')
+    let at = 0
+    desk.state.doc.forEach((n, pos) => void (n.textContent.startsWith('120番目') && (at = pos + 5)))
+    const { constructor: Text } = desk.state.selection as unknown as { constructor: { create(doc: unknown, at: number): never } }
+    desk.view.focus()
+    desk.view.dispatch(desk.state.tr.setSelection(Text.create(desk.state.doc, at)))
+    desk.sheet!.scrollTop = 0
+    await wait()
+    desk.show('b.qmd')
+    await wait()
+    let set = 0
+    const { setBaseAndExtent } = Selection.prototype
+    Selection.prototype.setBaseAndExtent = function (...a) {
+      set++
+      return setBaseAndExtent.apply(this, a)
+    }
+    desk.show('a.qmd')
+    await wait()
+    const result = { far: desk.on.near.isFarAt(at), others: desk.on.near.isFarAt(at - 300), set, caret: desk.state.selection.head === at }
+    Selection.prototype.setBaseAndExtent = setBaseAndExtent
+    return result
+  })
+  expect(got).toEqual({ far: false, others: true, set: expect.any(Number), caret: true })
+  expect(got.set).toBeGreaterThan(0)
+  await page.keyboard.type('字')
+  await expect(page.locator('.manuscript > p', { hasText: '120番' }).first()).toHaveText('120番字目の段落です。')
+})
+
+test('遠くへ移った直後に自分で送ったら、カーソルの所へ引き戻さない', async ({ page }) => {
+  await open(page, { 'a.qmd': LONG })
+  await expect(page.locator('.sheet .manuscript')).toBeVisible()
+  const got = await page.evaluate(async (stay) => {
+    const { view, state } = window.__desk!
+    const sheet = window.__desk!.sheet!
+    const Text = state.selection.constructor as unknown as { create(doc: unknown, at: number): never }
+    let at = 0
+    state.doc.forEach((n, pos) => void (n.textContent.startsWith('第150段落') && (at = pos + 5)))
+    view.focus()
+    view.dom.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, inputType: 'insertText' }))
+    view.dispatch(view.state.tr.setSelection(Text.create(view.state.doc, at)))
+    sheet.scrollTop = 5000
+    await new Promise((r) => requestAnimationFrame(r))
+    const arrived = sheet.scrollTop
+    sheet.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 600 }))
+    // カーソルを、画面の上へ追い出す。
+    sheet.scrollTop += stay
+    const left = sheet.scrollTop
+    for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r))
+    return { arrived, drift: Math.abs(sheet.scrollTop - left) }
+  }, 1200)
+  expect(got.arrived).toBeGreaterThan(6000)
+  expect(got.drift).toBeLessThan(400)
+})
