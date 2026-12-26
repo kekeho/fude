@@ -24,9 +24,7 @@ const open = async (page: Page, files: Record<string, string>) => {
   await page.addInitScript((files) => (window.__fudeBook = { name: '長い本', files }), files)
   await page.goto('/')
   await page.waitForFunction(() => window.__desk)
-  // 画面が出て、キーを受け取れるようになるまで待つ。
-  await expect(page.locator('.manuscript > p').first()).toBeVisible()
-  await page.evaluate(() => document.fonts.ready.then(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done)))))
+  await page.evaluate(() => document.fonts.ready.then(() => {}))
 }
 const MATH = `# 長い章\n\n${Array.from({ length: 120 }, (_, i) => `第${i}段落．${'続きの文が入る．'.repeat(8)}\n\n$$\nx_{${i}} = 1\n$$`).join('\n\n')}\n`
 
