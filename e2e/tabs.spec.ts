@@ -73,9 +73,12 @@ test('+ から章を探して、新しいタブで開く', async ({ app, page })
   await expect(page.getByText('該当する章はありません')).toBeVisible()
   await expect(box).not.toHaveAttribute('aria-activedescendant')
   // 使った Esc は、アプリの窓まで届かせない。Mac ではフルスクリーンが終わる
-  const esc = page.evaluate(() => new Promise<boolean>((done) => window.addEventListener('keydown', (e) => setTimeout(() => done(e.defaultPrevented)), { capture: true, once: true })))
+  await page.evaluate(() => {
+    const w = window as unknown as { __stopped?: boolean }
+    window.addEventListener('keydown', (e) => setTimeout(() => (w.__stopped = e.defaultPrevented)), { capture: true, once: true })
+  })
   await page.keyboard.press('Escape')
-  expect(await esc).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __stopped?: boolean }).__stopped)).toBe(true)
   await expect(box).toBeHidden()
   await expect(app.manuscript).toBeFocused()
 })
