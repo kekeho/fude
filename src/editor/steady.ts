@@ -81,8 +81,11 @@ export function steadyPlugin() {
         arm(to)
       }
       const input = () => arm(null)
-      // 自分で送り始めたら、カーソルの所へ引き戻さない。
-      const leave = () => cancelAnimationFrame(later)
+      // 自分で送り始めたら、カーソルの所へ引き戻さない。忙しくて後始末がまだなら、送る前に済ませる。あとに回すと、自分で送った分まで戻してしまう。
+      const leave = () => {
+        settle()
+        cancelAnimationFrame(later)
+      }
       const down = () => void (pressed = true)
       const up = () => void (pressed = false)
       // 並べた対訳が、飛んだ先に合わせて動く前に直す。
@@ -96,7 +99,7 @@ export function steadyPlugin() {
       return {
         destroy() {
           cancelAnimationFrame(frame)
-          leave()
+          cancelAnimationFrame(later)
           soon.port1.close()
           view.dom.removeEventListener('keydown', key, true)
           view.dom.removeEventListener('beforeinput', input, true)
