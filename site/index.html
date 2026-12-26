@@ -230,6 +230,45 @@ small a + i { display: inline-block; width: 1.4em }
 .colophon dl > div { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 4px 20px; padding: 15px 0; border-bottom: 1px solid #3a4459; font-size: 15px; line-height: 1.8 }
 .colophon dt { color: #aab1bf }
 
+/* ───── ダウンロードのあとの、OS ごとの入れ方 ───── */
+.guide { width: min(680px, 100% - 32px); max-height: min(880px, 100dvh - 32px); padding: 0; border: 0; border-radius: 10px; background: var(--bg); color: var(--ink); overflow: auto; overscroll-behavior: contain; box-shadow: 0 0 0 1px var(--rule), 0 40px 90px -30px rgb(10 16 30 / 70%) }
+.guide::backdrop { background: rgb(10 14 22 / 58%) }
+.guide form { position: sticky; top: 0; z-index: 1; height: 0; text-align: right }
+.guide form button { width: 44px; height: 44px; margin: 14px 14px 0 0; border: 0; border-radius: 50%; background: var(--tint); color: inherit; font: 24px/1 Figtree, sans-serif; cursor: pointer }
+.guide .in { padding: 34px clamp(20px, 6vw, 44px) 40px }
+.page .guide h2 { margin-right: 48px; font-size: clamp(25px, 4vw, 32px); line-height: 1.4; outline: 0 }
+.guide fieldset { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 0; padding: 0; border: 0 }
+.guide fieldset label { position: relative; padding: 6px 15px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--rule); font-size: 15px; cursor: pointer }
+.guide fieldset input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer }
+.guide fieldset label:has(:checked) { background: var(--ink); color: var(--bg); box-shadow: none }
+.guide fieldset label:has(:focus-visible) { outline: 3px solid var(--tie); outline-offset: 2px }
+.guide .file { margin-top: 22px; font-size: 15px }
+.guide a { color: inherit; text-underline-offset: .2em }
+.guide ol { margin: 24px 0 0; padding: 0; list-style: none; counter-reset: step }
+.guide li { position: relative; padding: 18px 0 18px 46px; border-top: 1px solid var(--rule); counter-increment: step }
+.guide li::before { content: counter(step); position: absolute; left: 6px; top: 13px; font: 500 25px/1.5 var(--mincho); color: var(--soft) }
+.guide li > b { display: block }
+.guide li p, .guide .why { font-size: 15px; line-height: 1.75; color: var(--soft) }
+.guide .why { padding-top: 18px; border-top: 1px solid var(--rule) }
+.guide code { font: 13px/1.6 'IBM Plex Mono', ui-monospace, Menlo, monospace; padding: 2px 6px; border-radius: 3px; background: var(--tint); overflow-wrap: anywhere }
+/* macOS の警告と設定の、押す所を示す略図 */
+.guide .mock { margin-top: 14px; padding: 16px; border-radius: 10px; background: var(--tint); font: 13px/1.6 system-ui, sans-serif }
+.guide .mock > b { display: block; margin-bottom: 4px }
+.guide .mock div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px }
+.guide .mock i { padding: 3px 14px; border-radius: 6px; font-style: normal; background: light-dark(#fff, #2a3344); box-shadow: 0 0 0 1px var(--rule) }
+.guide h3 { margin-top: 34px; font-size: 20px }
+.guide h3 + p, .guide .file + p { margin-top: 4px; font-size: 15px; line-height: 1.75; color: var(--soft) }
+.guide h3 ~ ol { margin-top: 14px }
+.guide pre { margin: 8px 0; padding: 10px 14px; border-radius: 6px; background: var(--tint); color: var(--ink); font: 13px/1.7 'IBM Plex Mono', ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere }
+.guide li p + p, .guide details p + p { margin-top: 8px }
+.guide details { border-top: 1px solid var(--rule); padding: 14px 0; font-size: 15px; line-height: 1.75 }
+.guide summary { font-weight: 700; cursor: pointer }
+.guide details p { margin-top: 8px; color: var(--soft) }
+.guide .file + p { margin-top: 12px }
+.guide .mock + p { margin-top: 12px }
+.guide .mock u { display: inline-block; margin-top: 6px; padding: 0 4px; border-radius: 3px }
+.guide .mock .hit { outline: 3px solid var(--tie); outline-offset: 2px }
+
 /* ───── 英語の組み ───── */
 :root[data-lang=ja] .page[lang=en], :root:not([data-lang=ja]) .page[lang=ja] { display: none }
 .page[lang=en] { font-family: Figtree, system-ui, sans-serif; line-height: 1.62; font-size: 17px; --mincho: Newsreader, Georgia, serif }
@@ -454,6 +493,102 @@ For events <i>$e$</i> and <i>$e'$</i>, we say that <i>$e$</i> <i>**</i>happened 
   <div><div class="logo"><img src="img/logo-icon.webp" width="240" height="240" alt="" loading="lazy"><span>fude</span></div><a class="btn dl" href="https://github.com/kekeho/fude/releases/tag/latest" data-os="Download for {os}">Download</a><a class="btn go sub" href="demo/en.html">Try it here</a><small><span>macOS, Windows, Linux,</span> <span>Android, and iOS (in development)</span><br><a href="https://github.com/kekeho/fude/releases/tag/latest">Other platforms</a><i></i><a href="manual-en/index.html">Manual</a></small></div>
   <dl><div><dt>Runs on</dt><dd>macOS 15 or later, and iOS 18 or later (iOS so far tested only in the simulator)<br>Windows, Linux, and Android: automated development builds, not yet tested by hand</dd></div><div><dt>Interface</dt><dd>English and Japanese</dd></div><div><dt>Desktop only</dt><dd>Preview and export</dd></div><div><dt>Also needed</dt><dd>Preview and export: Quarto<br>AI review and translation: the Claude Code, Codex, or Antigravity command (desktop only), or an Anthropic, OpenAI, or Google API key</dd></div><div><dt>On this page</dt><dd>The book, notes, and review findings shown are samples.</dd></div></dl>
 </div></footer>
+
+<dialog class="guide" aria-labelledby="guide-en">
+  <form method="dialog"><button aria-label="Close">×</button></form>
+  <div class="in">
+    <h2 id="guide-en" tabindex="-1" autofocus>Installing fude</h2>
+    <fieldset aria-label="OS"><label><input type="radio" name="os-en" value="mac">macOS</label><label><input type="radio" name="os-en" value="windows">Windows</label><label><input type="radio" name="os-en" value="linux">Linux</label><label><input type="radio" name="os-en" value="android">Android</label><label><input type="radio" name="os-en" value="ios">iOS</label></fieldset>
+    <div data-for="mac" hidden>
+      <p class="file">File: <a href="https://github.com/kekeho/fude/releases/download/latest/fude-macos-universal.dmg">fude-macos-universal.dmg</a> (macOS 15 or later)</p>
+      <ol>
+      <li><b>Move fude to Applications</b><p>Open the downloaded dmg, and drag the fude icon to the Applications folder.</p></li>
+      <li><b>Open it once, and close the warning</b><p>When you open fude from Applications, this warning appears. Click Done, not Move to Trash.</p><div class="mock" aria-hidden="true"><b>“fude” Not Opened</b>Apple could not verify “fude” is free of malware that may harm your Mac or compromise your privacy.<div><i>Move to Trash</i><i class="hit">Done</i></div></div></li>
+      <li><b>Allow it in System Settings</b><p>Open System Settings &gt; Privacy &amp; Security, scroll down to Security, and click Open Anyway.</p><div class="mock" aria-hidden="true"><b>Security</b>“fude” was blocked to protect your Mac.<div><i class="hit">Open Anyway</i></div></div></li>
+      <li><b>Click Open Anyway once more</b><p>Confirm with Open Anyway, then your Mac password or Touch ID, and fude opens. From then on, it opens normally.</p></li>
+      </ol>
+      <p class="why">The warning appears because fude has not been notarized by Apple yet. Only allow a copy you downloaded from this page or from GitHub. <a href="https://support.apple.com/en-us/102445">Apple’s guide</a> has more details.</p>
+    </div>
+    <div data-for="windows" hidden>
+      <p class="file">File: <a href="https://github.com/kekeho/fude/releases/download/latest/fude-windows-x64-setup.exe">fude-windows-x64-setup.exe</a> (Windows 10 or later, x64)</p>
+      <ol>
+        <li><b>Check the downloaded file</b><p>Look for <code>fude-windows-x64-setup.exe</code> in your Downloads folder.</p><p>If Microsoft Edge holds it back, saying it isn’t commonly downloaded, open the list of downloads, click … next to the file, and choose Keep. If it asks again, open Show more and click Keep anyway.</p></li>
+        <li><b>Open the file, and click More info</b><p>When you double-click it, a blue warning may appear. At first its only button is Don’t run, so click More info under the text.</p><div class="mock" aria-hidden="true"><b>Windows protected your PC</b>Microsoft Defender SmartScreen prevented an unrecognized app from starting.<br><u class="hit">More info</u><div><i>Don’t run</i></div></div></li>
+        <li><b>Click Run anyway</b><p>Check that the app is <code>fude-windows-x64-setup.exe</code>, and click Run anyway. The publisher is shown as unknown because the file is unsigned.</p><div class="mock" aria-hidden="true">App: fude-windows-x64-setup.exe<br>Publisher: Unknown publisher<div><i class="hit">Run anyway</i><i>Don’t run</i></div></div></li>
+        <li><b>Go through the installer</b><p>Click Next, then Install. You can leave the install location as it is. fude is installed only for the current user, so no administrator password is needed.</p><p>fude uses Microsoft Edge WebView2 to draw its window. If your PC does not have it, the installer downloads it, so stay connected to the internet.</p></li>
+        <li><b>Open fude</b><p>Click Finish to close the installer. From then on, search for “fude” in the Start menu.</p></li>
+      </ol>
+      <details><summary>Smart App Control blocked it, and there is no Run anyway</summary><p>On a Windows 11 PC with Smart App Control turned on, unsigned apps cannot start, and there is no way to allow fude alone.</p><p>You could turn it off under App &amp; browser control in Windows Security, but that weakens the protection of the whole PC. We suggest leaving it on and using the trial on this page instead. <a href="https://support.microsoft.com/en-us/topic/285ea03d-fa88-4d56-882e-6698afdb7003">Microsoft’s guide</a> has more details.</p></details>
+      <details><summary>I want to use the msi</summary><p>To install fude for everyone who uses the PC, use <a href="https://github.com/kekeho/fude/releases/download/latest/fude-windows-x64.msi">fude-windows-x64.msi</a>. It needs administrator permission. Install either the exe or the msi, not both.</p></details>
+      <p class="why">The warning appears because fude does not yet carry a signature that identifies its developer. The Windows version is an automated development build, not yet tested by hand.</p>
+    </div>
+    <div data-for="linux" hidden>
+      <p class="file">File: <a href="https://github.com/kekeho/fude/releases/download/latest/fude-linux-x64.AppImage">fude-linux-x64.AppImage</a> (x64; also available as <a href="https://github.com/kekeho/fude/releases/download/latest/fude-linux-x64.deb">deb</a> and <a href="https://github.com/kekeho/fude/releases/download/latest/fude-linux-x64.rpm">rpm</a>)</p>
+      <p>Choose the one that suits your distribution. The Download button gives you the AppImage.</p>
+      <h3>Ubuntu, Debian, and similar (deb)</h3>
+      <p>On Ubuntu 22.04 or later and Debian 12 or later, we recommend the deb, which adds fude to your apps. Download <a href="https://github.com/kekeho/fude/releases/download/latest/fude-linux-x64.deb">fude-linux-x64.deb</a>.</p>
+      <ol>
+        <li><b>Install it</b><p>Open a terminal and run these commands. The libraries fude needs (WebKitGTK and GTK 3) are installed along with it.</p><pre>cd "$(xdg-user-dir DOWNLOAD)"
+sudo apt update
+sudo apt install ./fude-linux-x64.deb</pre><p>Keep the <code>./</code> before the file name. Without it, apt looks for a package in its repositories instead of the file.</p></li>
+        <li><b>Open fude</b><p>Find “fude” among your apps, or run <code>fude</code> in a terminal.</p></li>
+      </ol>
+      <h3>Fedora and similar (rpm)</h3>
+      <p>Download <a href="https://github.com/kekeho/fude/releases/download/latest/fude-linux-x64.rpm">fude-linux-x64.rpm</a>.</p>
+      <ol>
+        <li><b>Install it</b><p>Open a terminal and run these commands. The libraries fude needs are installed along with it.</p><pre>cd "$(xdg-user-dir DOWNLOAD)"
+sudo dnf install ./fude-linux-x64.rpm</pre><p>The package is unsigned. If your system refuses it for that reason, use the AppImage below.</p></li>
+        <li><b>Open fude</b><p>Find “fude” among your apps, or run <code>fude</code> in a terminal.</p></li>
+      </ol>
+      <h3>Other distributions (AppImage)</h3>
+      <p>The AppImage runs as a single file, with nothing to install. It needs glibc 2.35 or later.</p>
+      <ol>
+        <li><b>Choose a place for it, and make it executable</b><p>Updates replace the file where it is, so decide on its place first. This example uses an Applications folder in your home folder.</p><pre>cd "$(xdg-user-dir DOWNLOAD)"
+mkdir -p ~/Applications
+mv fude-linux-x64.AppImage ~/Applications/
+chmod +x ~/Applications/fude-linux-x64.AppImage</pre><p>You can also allow it to run as a program in the file’s properties.</p></li>
+        <li><b>Open fude</b><p>Double-click the file, or run the command below. It is not added to your apps automatically.</p><pre>~/Applications/fude-linux-x64.AppImage</pre></li>
+      </ol>
+      <details><summary>The AppImage does not open, or says it needs FUSE</summary><p>AppImages need FUSE 2, and newer distributions may include only FUSE 3. Add it with the command for your system.</p><pre>sudo apt install libfuse2t64   # Ubuntu 24.04 or later
+sudo apt install libfuse2      # Ubuntu 22.04, Debian 12
+sudo dnf install fuse-libs     # Fedora</pre><p>On Ubuntu 22.04 or later, do not install the package named <code>fuse</code>. It can remove FUSE 3, which the system needs.</p><p>If you cannot add it, you can open fude without FUSE. It starts more slowly.</p><pre>~/Applications/fude-linux-x64.AppImage --appimage-extract-and-run</pre></details>
+      <p class="why">The Linux version is an automated development build, not yet tested by hand.</p>
+    </div>
+    <div data-for="android" hidden>
+      <p class="file">File: <a href="https://github.com/kekeho/fude/releases/download/latest/fude-android-arm64.apk">fude-android-arm64.apk</a> (Android 7 or later, arm64)</p>
+      <p>The wording and the place of each setting vary a little by device and Android version.</p>
+      <ol>
+        <li><b>Download the apk</b><p>Your browser may warn that the file could be harmful. Check that its name is <code>fude-android-arm64.apk</code>, and continue the download.</p></li>
+        <li><b>Open the downloaded apk</b><p>Tap the notification that the download is complete. If it is gone, open Files or another file manager, and look in Downloads.</p></li>
+        <li><b>Allow installs from your browser</b><p>If you are told that apps from this source cannot be installed, tap Settings, turn on Allow from this source, and go back. If you opened the file from a file manager, allow that app instead.</p><div class="mock" aria-hidden="true"><b>Install unknown apps</b>Chrome<div><i class="hit">Allow from this source: on</i></div></div><p>If the setting does not appear, search for “unknown apps” in the Settings app.</p></li>
+        <li><b>Tap Install</b><p>If Google Play Protect suggests scanning the app, scan it before you go on. When it finishes, tap Open. From then on, open fude from your apps.</p></li>
+        <li><b>Turn the permission off again</b><p>Turn off Allow from this source from step 3. fude keeps working.</p></li>
+      </ol>
+      <details><summary>It was blocked as an app from an unverified developer</summary><p>In September 2026, Google began restricting apps from developers it has not verified in some countries, and it is extending this to others. On those devices you need the setting below. The first time you turn it on, there is a 24-hour wait.</p><p>1. In Settings, open About phone and tap Build number seven times to show Developer options.<br>2. Under System &gt; Developer options, turn on Allow apps from unverified developers, and follow the instructions.<br>3. After 24 hours, choose how long to allow them. You can limit it to seven days.<br>4. Open the apk again, and tap Install anyway in the warning.</p><p>This setting applies to other apps too, not only fude. <a href="https://support.google.com/android/answer/17588095?hl=en">Google’s guide</a> has more details.</p></details>
+      <details><summary>It says “App not installed”</summary><p>32-bit devices and devices with Intel processors are not supported. The message can also appear when storage is low or the download was cut short, so check your free space and download the file again.</p></details>
+      <p class="why">The permission is needed because fude is not distributed through Google Play. The Android version is an automated development build, not yet tested by hand.</p>
+    </div>
+    <div data-for="ios" hidden>
+      <p class="file">File: <a href="https://github.com/kekeho/fude/releases/download/latest/fude-ios-unsigned.ipa">fude-ios-unsigned.ipa</a> (iOS 18 or iPadOS 18, or later)</p>
+      <p>fude is not on the App Store. The ipa we distribute is unsigned, so an iPhone or iPad cannot install it as it is. To put fude on your device, build it from the source code on a Mac and sign it with your own Apple ID. You need a Mac, a cable for your device, and an Apple ID. A free one is enough.</p>
+      <h3>Install from the source code with a Mac and Xcode</h3>
+      <p>You need Xcode, Node.js 24 or later, and Rust.</p>
+      <ol>
+        <li><b>Add your Apple ID to Xcode</b><p>Add it under Settings &gt; Accounts in Xcode, and note your team ID.</p></li>
+        <li><b>Connect your device, and trust the Mac</b><p>Connect it with the cable. When the device asks whether to trust this computer, tap Trust and enter your passcode.</p></li>
+        <li><b>Turn on Developer Mode</b><p>On the device, go to Settings &gt; Privacy &amp; Security &gt; Developer Mode, turn it on, and restart. After the restart, tap Enable and enter your passcode.</p><p>This item appears once the device is connected to Xcode. Developer Mode reduces the security of your device, so turn it off when you no longer need it.</p></li>
+        <li><b>Build and install</b><p>Run these commands. Replace <code>TEAM_ID</code> with your own.</p><pre>git clone https://github.com/kekeho/fude.git
+cd fude
+npm ci
+rustup target add aarch64-apple-ios
+APPLE_DEVELOPMENT_TEAM=TEAM_ID sh scripts/ios-device.sh</pre></li>
+        <li><b>Trust the developer</b><p>If fude does not open, go to Settings &gt; General &gt; VPN &amp; Device Management, and trust your Apple ID. This check needs an internet connection.</p></li>
+      </ol>
+      <details><summary>It stopped opening after a while</summary><p>An app signed with a free Apple ID works for 7 days. Without deleting fude, install it again with the same Apple ID. With a paid Apple Developer Program membership, it works for a year.</p></details>
+      <p class="why">The iOS version is in development, so far tested only in the simulator and not on a device. To use fude without installing it, choose “Try it here” on this page.</p>
+    </div>
+  </div>
+</dialog>
 </div>
 
 <div class="page" lang="ja">
@@ -577,6 +712,102 @@ For events <i>$e$</i> and <i>$e'$</i>, we say that <i>$e$</i> <i>**</i>happened 
   <div><div class="logo"><img src="img/logo-icon.webp" width="240" height="240" alt="" loading="lazy"><span>fude</span></div><a class="btn dl" href="https://github.com/kekeho/fude/releases/tag/latest" data-os="{os} 版をダウンロード">ダウンロード</a><a class="btn go sub" href="demo/index.html">試してみる</a><small><span>macOS、Windows、Linux、</span><span>Android、iOS（開発版）</span><br><a href="https://github.com/kekeho/fude/releases/tag/latest">ほかの OS 版</a><i></i><a href="manual/index.html">マニュアル</a></small></div>
   <dl><div><dt>対応する機種</dt><dd>macOS 15 以降、iOS 18 以降（iOS はシミュレータで確認した段階）<br>Windows、Linux、Android: 自動で作成した開発版（動作は未確認）</dd></div><div><dt>表示言語</dt><dd>日本語、英語</dd></div><div><dt>パソコン版のみの機能</dt><dd>プレビュー、書き出し</dd></div><div><dt>別に必要なもの</dt><dd>プレビューと書き出し: Quarto<br>AI による校正と翻訳: Claude Code、Codex、Antigravity のコマンド（パソコン版のみ）か、Anthropic、OpenAI、Google の API</dd></div><div><dt>このページの画面</dt><dd>本、メモ、指摘はサンプルです。</dd></div></dl>
 </div></footer>
+
+<dialog class="guide" aria-labelledby="guide-ja">
+  <form method="dialog"><button aria-label="閉じる">×</button></form>
+  <div class="in">
+    <h2 id="guide-ja" tabindex="-1" autofocus>fude のインストール</h2>
+    <fieldset aria-label="OS"><label><input type="radio" name="os-ja" value="mac">macOS</label><label><input type="radio" name="os-ja" value="windows">Windows</label><label><input type="radio" name="os-ja" value="linux">Linux</label><label><input type="radio" name="os-ja" value="android">Android</label><label><input type="radio" name="os-ja" value="ios">iOS</label></fieldset>
+    <div data-for="mac" hidden>
+      <p class="file">ファイル: <a href="https://github.com/kekeho/fude/releases/download/latest/fude-macos-universal.dmg">fude-macos-universal.dmg</a>（macOS 15 以降）</p>
+      <ol>
+      <li><b>fude を「アプリケーション」に入れる</b><p>ダウンロードした dmg を開き、fude のアイコンを「アプリケーション」フォルダへドラッグします。</p></li>
+      <li><b>一度開いて、警告を閉じる</b><p>「アプリケーション」の fude を開くと、次の警告が出ます。「ゴミ箱に入れる」ではなく「完了」を押してください。</p><div class="mock" aria-hidden="true"><b>“fude”は開いていません</b>Appleは、“fude”にMacに損害を与えたり、プライバシーを侵害する可能性のあるマルウェアが含まれていないことを検証できませんでした。<div><i>ゴミ箱に入れる</i><i class="hit">完了</i></div></div></li>
+      <li><b>システム設定で許可する</b><p>「システム設定」の「プライバシーとセキュリティ」を開き、下の「セキュリティ」までスクロールして、「このまま開く」を押します。</p><div class="mock" aria-hidden="true"><b>セキュリティ</b>お使いのMacを保護するために“fude”がブロックされました。<div><i class="hit">このまま開く</i></div></div></li>
+      <li><b>もう一度「このまま開く」を押す</b><p>確認の画面でも「このまま開く」を押し、Mac のパスワードか Touch ID で許可すると、fude が開きます。次からは、ふつうに開けます。</p></li>
+      </ol>
+      <p class="why">警告が出るのは、fude がまだ Apple の公証を受けていないためです。許可するのは、このページか GitHub からダウンロードした fude だけにしてください。詳しくは、<a href="https://support.apple.com/ja-jp/102445">Apple の説明</a>にあります。</p>
+    </div>
+    <div data-for="windows" hidden>
+      <p class="file">ファイル: <a href="https://github.com/kekeho/fude/releases/download/latest/fude-windows-x64-setup.exe">fude-windows-x64-setup.exe</a>（Windows 10 以降、x64）</p>
+      <ol>
+        <li><b>ダウンロードしたファイルを確かめる</b><p>「ダウンロード」フォルダに <code>fude-windows-x64-setup.exe</code> があれば、次へ進みます。</p><p>Microsoft Edge が「一般的にダウンロードされていません」などと表示して止めたときは、ダウンロードの一覧でファイルの右の「…」を押し、「保存」を選びます。続けて確認が出たら、「詳細表示」を開いて「保持する」を押します。</p></li>
+        <li><b>ファイルを開き、「詳細情報」を押す</b><p>ダブルクリックすると、青い警告の画面が出ることがあります。最初は「実行しない」しかボタンがないので、文の下の「詳細情報」を押します。</p><div class="mock" aria-hidden="true"><b>Windows によって PC が保護されました</b>Microsoft Defender SmartScreen は認識されないアプリの起動を停止しました。<br><u class="hit">詳細情報</u><div><i>実行しない</i></div></div></li>
+        <li><b>「実行」を押す</b><p>アプリの名前が <code>fude-windows-x64-setup.exe</code> であることを確かめて、「実行」を押します。署名がないので、発行元は「不明な発行元」と表示されます。</p><div class="mock" aria-hidden="true">アプリ: fude-windows-x64-setup.exe<br>発行元: 不明な発行元<div><i class="hit">実行</i><i>実行しない</i></div></div></li>
+        <li><b>インストーラを進める</b><p>インストーラの画面は英語です。「Next」で進み、「Install」が出たら押します。インストール先は、変えなくてかまいません。いまのユーザーだけに入るので、管理者のパスワードは要りません。</p><p>画面の表示に使う Microsoft Edge WebView2 が PC にないときは、途中で自動でダウンロードされます。インターネットにつないだまま進めてください。</p></li>
+        <li><b>fude を開く</b><p>「Finish」で閉じます。次からは、スタートメニューで「fude」と検索すると開けます。</p></li>
+      </ol>
+      <details><summary>「実行」が出ず、スマート アプリ コントロールにブロックされた</summary><p>Windows 11 のスマート アプリ コントロールが有効な PC では、署名のないアプリは起動できません。fude だけを許可する方法もありません。</p><p>「Windows セキュリティ」の「アプリとブラウザーの制御」でオフにすれば入れられますが、PC 全体の保護が弱まります。オフにせず、このページの試用版を使うことをおすすめします。詳しくは、<a href="https://support.microsoft.com/ja-jp/topic/285ea03d-fa88-4d56-882e-6698afdb7003">Microsoft の説明</a>にあります。</p></details>
+      <details><summary>msi で入れたい</summary><p>PC を使う全員に入れるときは、<a href="https://github.com/kekeho/fude/releases/download/latest/fude-windows-x64.msi">fude-windows-x64.msi</a> を使います。管理者の許可が必要です。exe と msi は、どちらか一方だけを入れてください。</p></details>
+      <p class="why">警告が出るのは、開発元を証明する署名がまだ付いていないためです。Windows 版は自動で作成した開発版で、動作は未確認です。</p>
+    </div>
+    <div data-for="linux" hidden>
+      <p class="file">ファイル: <a href="https://github.com/kekeho/fude/releases/download/latest/fude-linux-x64.AppImage">fude-linux-x64.AppImage</a>（x64。<a href="https://github.com/kekeho/fude/releases/download/latest/fude-linux-x64.deb">deb</a> と <a href="https://github.com/kekeho/fude/releases/download/latest/fude-linux-x64.rpm">rpm</a> もあります）</p>
+      <p>お使いのディストリビューションに合うものを、1つ選んでください。「ダウンロード」で始まるのは、AppImage です。</p>
+      <h3>Ubuntu、Debian など（deb）</h3>
+      <p>Ubuntu 22.04 以降、Debian 12 以降なら、アプリの一覧に登録される deb をおすすめします。<a href="https://github.com/kekeho/fude/releases/download/latest/fude-linux-x64.deb">fude-linux-x64.deb</a> をダウンロードしてください。</p>
+      <ol>
+        <li><b>インストールする</b><p>端末を開き、次のコマンドを実行します。必要なライブラリ（WebKitGTK と GTK 3）も一緒に入ります。</p><pre>cd "$(xdg-user-dir DOWNLOAD)"
+sudo apt update
+sudo apt install ./fude-linux-x64.deb</pre><p>ファイル名の前の <code>./</code> を省くと、ファイルではなく配布元のパッケージを探してしまいます。</p></li>
+        <li><b>fude を開く</b><p>アプリの一覧で「fude」を探すか、端末で <code>fude</code> を実行します。</p></li>
+      </ol>
+      <h3>Fedora など（rpm）</h3>
+      <p><a href="https://github.com/kekeho/fude/releases/download/latest/fude-linux-x64.rpm">fude-linux-x64.rpm</a> をダウンロードしてください。</p>
+      <ol>
+        <li><b>インストールする</b><p>端末を開き、次のコマンドを実行します。必要なライブラリも一緒に入ります。</p><pre>cd "$(xdg-user-dir DOWNLOAD)"
+sudo dnf install ./fude-linux-x64.rpm</pre><p>このパッケージに署名はありません。署名がないという理由で断られたときは、下の AppImage を使ってください。</p></li>
+        <li><b>fude を開く</b><p>アプリの一覧で「fude」を探すか、端末で <code>fude</code> を実行します。</p></li>
+      </ol>
+      <h3>そのほか（AppImage）</h3>
+      <p>インストールせずに、1つのファイルのまま使えます。glibc 2.35 以降が必要です。</p>
+      <ol>
+        <li><b>置き場所を決めて、実行を許可する</b><p>更新のたびに同じ場所のファイルが入れ替わるので、先に置き場所を決めます。例では、ホームの Applications フォルダに置きます。</p><pre>cd "$(xdg-user-dir DOWNLOAD)"
+mkdir -p ~/Applications
+mv fude-linux-x64.AppImage ~/Applications/
+chmod +x ~/Applications/fude-linux-x64.AppImage</pre><p>ファイルのプロパティで、プログラムとしての実行を許可してもかまいません。</p></li>
+        <li><b>fude を開く</b><p>ファイルをダブルクリックするか、次のコマンドを実行します。アプリの一覧には、自動では登録されません。</p><pre>~/Applications/fude-linux-x64.AppImage</pre></li>
+      </ol>
+      <details><summary>AppImage が開かない、FUSE が必要と表示される</summary><p>AppImage には FUSE 2 が必要です。新しいディストリビューションには FUSE 3 しか入っていないことがあるので、次のどれかで追加します。</p><pre>sudo apt install libfuse2t64   # Ubuntu 24.04 以降
+sudo apt install libfuse2      # Ubuntu 22.04、Debian 12
+sudo dnf install fuse-libs     # Fedora</pre><p>Ubuntu 22.04 以降では、<code>fuse</code> という名前のパッケージは入れないでください。システムに必要な FUSE 3 が外れることがあります。</p><p>追加できないときは、FUSE を使わずに開くこともできます。起動は遅くなります。</p><pre>~/Applications/fude-linux-x64.AppImage --appimage-extract-and-run</pre></details>
+      <p class="why">Linux 版は自動で作成した開発版で、動作は未確認です。</p>
+    </div>
+    <div data-for="android" hidden>
+      <p class="file">ファイル: <a href="https://github.com/kekeho/fude/releases/download/latest/fude-android-arm64.apk">fude-android-arm64.apk</a>（Android 7 以降、arm64）</p>
+      <p>画面の言葉や設定の場所は、機種と Android の版によって少し違います。</p>
+      <ol>
+        <li><b>apk をダウンロードする</b><p>ブラウザが、有害なファイルの可能性があると警告することがあります。ファイル名が <code>fude-android-arm64.apk</code> であることを確かめて、ダウンロードを続けます。</p></li>
+        <li><b>ダウンロードした apk を開く</b><p>ダウンロード完了の通知を押します。通知が消えたときは、「Files」などのファイル管理アプリを開き、「ダウンロード」から選びます。</p></li>
+        <li><b>ブラウザからのインストールを許可する</b><p>この提供元からはインストールできないと表示されたら、「設定」を押し、「この提供元のアプリを許可」をオンにして、前の画面に戻ります。ファイル管理アプリから開いたときは、そのアプリを許可します。</p><div class="mock" aria-hidden="true"><b>不明なアプリのインストール</b>Chrome<div><i class="hit">この提供元のアプリを許可　オン</i></div></div><p>設定の画面が出ないときは、設定アプリで「不明なアプリ」を検索すると見つかります。</p></li>
+        <li><b>「インストール」を押す</b><p>Google Play プロテクトがアプリのスキャンを勧めたら、スキャンしてから進めてください。終わったら「開く」を押します。次からは、アプリの一覧から開けます。</p></li>
+        <li><b>許可を元に戻す</b><p>手順 3 の「この提供元のアプリを許可」をオフに戻します。オフにしても、fude はそのまま使えます。</p></li>
+      </ol>
+      <details><summary>未確認のデベロッパーのアプリとしてブロックされた</summary><p>Google は、開発元の確認を受けていないアプリの制限を、2026年9月から一部の国で始め、ほかの国にも広げています。対象の端末では、次の設定が必要です。初めてオンにするときは、24時間の待ち時間があります。</p><p>1. 設定の「デバイス情報」で「ビルド番号」を7回押し、開発者向けオプションを出します。<br>2.「システム」の「開発者向けオプション」で、「未確認のデベロッパーのアプリを許可する」をオンにし、案内に沿って進めます。<br>3. 24時間たったら、許可する期間を選びます。7日間だけにもできます。<br>4. もう一度 apk を開き、警告で「インストールする」を選びます。</p><p>この設定は、fude 以外のアプリにも効きます。詳しくは、<a href="https://support.google.com/android/answer/17588095?hl=ja">Google の説明</a>にあります。</p></details>
+      <details><summary>「アプリがインストールされていません」と表示される</summary><p>32 ビットの端末や、Intel の CPU を使う端末には対応していません。空き容量が足りないときや、ダウンロードが途中で切れたときにも表示されるので、容量を確かめて、ダウンロードし直してください。</p></details>
+      <p class="why">許可が必要なのは、Google Play を通さずに配布しているためです。Android 版は自動で作成した開発版で、動作は未確認です。</p>
+    </div>
+    <div data-for="ios" hidden>
+      <p class="file">ファイル: <a href="https://github.com/kekeho/fude/releases/download/latest/fude-ios-unsigned.ipa">fude-ios-unsigned.ipa</a>（iOS 18、iPadOS 18 以降）</p>
+      <p>App Store では配布していません。配布している ipa には署名がなく、iPhone や iPad で開いてもインストールできません。端末に入れるには、Mac でソースコードから組み立て、自分の Apple ID で署名します。Mac、端末とつなぐケーブル、Apple ID を用意してください。無料の Apple ID でもかまいません。</p>
+      <h3>Mac と Xcode で、ソースコードから入れる</h3>
+      <p>Xcode、Node.js 24 以降、Rust が必要です。</p>
+      <ol>
+        <li><b>Xcode に Apple ID を登録する</b><p>Xcode の「Settings」→「Accounts」で追加し、チーム ID を控えます。</p></li>
+        <li><b>端末をつないで、信頼する</b><p>ケーブルでつなぎ、端末に「このコンピュータを信頼しますか?」と出たら「信頼」を押して、パスコードを入力します。</p></li>
+        <li><b>デベロッパモードをオンにする</b><p>端末の「設定」→「プライバシーとセキュリティ」→「デベロッパモード」をオンにして、再起動します。再起動のあとの確認で「オンにする」を押し、パスコードを入力します。</p><p>この項目は、端末を Xcode とつなぐと現れます。オンにすると端末の保護が弱まるので、使わなくなったらオフに戻してください。</p></li>
+        <li><b>組み立てて入れる</b><p>次のコマンドを実行します。<code>チームID</code> は、控えたものに置き換えます。</p><pre>git clone https://github.com/kekeho/fude.git
+cd fude
+npm ci
+rustup target add aarch64-apple-ios
+APPLE_DEVELOPMENT_TEAM=チームID sh scripts/ios-device.sh</pre></li>
+        <li><b>開発元を信頼する</b><p>開けないときは、「設定」→「一般」→「VPNとデバイス管理」で、自分の Apple ID を信頼します。この確認には、インターネット接続が必要です。</p></li>
+      </ol>
+      <details><summary>しばらくしたら開けなくなった</summary><p>無料の Apple ID の署名は、7日で切れます。アプリを削除せずに、同じ Apple ID でもう一度入れてください。有料の Apple Developer Program なら、1年使えます。</p></details>
+      <p class="why">iOS 版は開発中で、シミュレータで確認した段階です。端末での動作は未確認です。インストールせずに使うには、このページの「試してみる」をご利用ください。</p>
+    </div>
+  </div>
+</dialog>
 </div>
 
 <script>
@@ -674,10 +905,26 @@ For events <i>$e$</i> and <i>$e'$</i>, we say that <i>$e$</i> <i>**</i>happened 
     close.addEventListener('click', () => { show(false); open.focus({ preventScroll: true }) })
     for (const b of page.querySelectorAll('.go')) b.addEventListener('click', (e) => { if (!plain(e)) return; e.preventDefault(); stage.scrollIntoView({ block: innerWidth <= 760 ? 'start' : 'center', behavior: still.matches ? 'auto' : 'smooth' }); start() })
   }
-  // 見ている機種のファイルを、直接ダウンロードできるようにする。分からないときは、一覧のページへ送る。
+  // 見ている機種のファイルを、直接ダウンロードできるようにし、押したら入れ方も出す。分からないときは、一覧のページへ送る。
   const ua = navigator.userAgent, touchMac = /Mac/.test(ua) && navigator.maxTouchPoints > 1
-  const os = /Android/.test(ua) ? ['Android', 'fude-android-arm64.apk'] : /Windows/.test(ua) ? ['Windows', 'fude-windows-x64-setup.exe'] : /iPhone|iPad/.test(ua) || touchMac ? null : /Mac/.test(ua) ? ['Mac', 'fude-macos-universal.dmg'] : /Linux/.test(ua) ? ['Linux', 'fude-linux-x64.AppImage'] : null
-  if (os) for (const a of document.querySelectorAll('.btn.dl')) { a.textContent = a.dataset.os.replace('{os}', os[0]); a.href = a.href.replace(/releases\/tag\/latest$/, 'releases/download/latest/' + os[1]) }
+  const os = /Android/.test(ua) ? ['android', 'Android'] : /Windows/.test(ua) ? ['windows', 'Windows'] : /iPhone|iPad/.test(ua) || touchMac ? ['ios'] : /Mac/.test(ua) ? ['mac', 'Mac'] : /Linux/.test(ua) ? ['linux', 'Linux'] : null
+  if (os) for (const page of document.querySelectorAll('.page')) {
+    const guide = page.querySelector('.guide'), panels = [...guide.querySelectorAll('[data-for]')]
+    const pick = (id) => { for (const p of panels) p.hidden = p.dataset.for !== id }
+    guide.addEventListener('change', (e) => pick(e.target.value))
+    guide.addEventListener('click', (e) => { if (e.target === guide) guide.close() })
+    addEventListener('hashchange', () => guide.close())
+    for (const a of page.querySelectorAll('.btn.dl')) {
+      // iOS のファイルは、端末で開いても入れられない。ダウンロードせずに、入れ方だけを出す。
+      if (os[1]) { a.textContent = a.dataset.os.replace('{os}', os[1]); a.href = panels.find((p) => p.dataset.for === os[0]).querySelector('.file a').href }
+      a.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return
+        if (!os[1]) e.preventDefault()
+        guide.querySelector(`[value=${os[0]}]`).checked = true
+        pick(os[0]); guide.showModal(); guide.scrollTop = 0
+      })
+    }
+  }
   // #ja と #en で言語を替える。ほかの画面に行かないので、見ていた高さも変わらない。
   addEventListener('hashchange', () => {
     const l = location.hash.slice(1)
