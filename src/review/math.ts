@@ -1,4 +1,7 @@
 import katex from 'katex'
+import 'katex/contrib/mhchem'
+import { expandOptionalMacros, katexMacros } from '../qmd/macros'
+import { expandScienceMath } from '../qmd/science'
 import { t } from '../i18n'
 
 const known = new Map<string, string | null>()
@@ -16,17 +19,18 @@ const SURE: [RegExp, () => string][] = [
  */
 export function mathTrouble(tex: string, macros: Record<string, string> = {}): string | null {
   if (!tex.trim()) return null
-  const hit = known.get(tex)
+  const macroKey = Object.keys(macros).length ? `${Object.keys(macros).sort().join(',')}\0${tex}` : tex
+  const hit = known.get(macroKey)
   if (hit !== undefined) return hit
   let said: string | null = null
   try {
-    katex.renderToString(tex, { throwOnError: true, strict: false, displayMode: true, macros: { ...macros } })
+    katex.renderToString(expandScienceMath(expandOptionalMacros(tex, macros), macros), { throwOnError: true, strict: false, displayMode: true, macros: katexMacros(macros) })
   } catch (e) {
     const why = String((e as Error).message)
     said = SURE.find(([sign]) => sign.test(why))?.[1]() ?? null
   }
   // 書いている途中の式が次々にたまるので、増えすぎたら捨てる。
   if (known.size > 50_000) known.clear()
-  known.set(tex, said)
+  known.set(macroKey, said)
   return said
 }

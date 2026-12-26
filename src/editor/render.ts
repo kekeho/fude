@@ -1,5 +1,8 @@
 import { glossOf } from '../qmd/ruby'
+import { expandOptionalMacros, katexMacros } from '../qmd/macros'
+import { expandScienceMath } from '../qmd/science'
 import katex from 'katex'
+import 'katex/contrib/mhchem'
 import pseudocode from 'pseudocode'
 import type { Node } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
@@ -9,13 +12,13 @@ import { formatNumericList, type CiteStyle } from '../qmd/citeStyle'
 import { md, parseCite } from '../qmd/markdown'
 import { figureParts } from '../qmd/parse'
 import { toQmd } from '../qmd/serialize'
-import { forScreen } from '../qmd/table'
+import { forScreen, isCovered, readTable, spanAt, type Table } from '../qmd/table'
 import type { Label } from '../project'
 import { inBook, t } from '../i18n'
 
 // pseudocode.js は katex を大域変数として使い、宣言していない変数にも代入する。ES モジュールでは先に作っておかないと止まる。
 // 記号の命令は、呼ぶたびに写しを渡す。KaTeX は渡された表に書き足すので、使い回すと1つの数式の定義が漏れる。
-const withMacros = { ...katex, renderToString: (tex: string, options?: katex.KatexOptions) => katex.renderToString(tex, { ...options, macros: { ...refs.macros } }) }
+const withMacros = { ...katex, renderToString: (tex: string, options?: katex.KatexOptions) => katex.renderToString(expandScienceMath(expandOptionalMacros(tex, refs.macros), refs.macros), { ...options, macros: katexMacros(refs.macros) }) }
 Object.assign(globalThis, { katex: withMacros, attrVal: undefined, ifCond: undefined, uponCond: undefined })
 
 /** 表示に要る、文書の外の情報。プロジェクトを開いたときと保存したときに差し替わる。 */
@@ -194,8 +197,12 @@ rule('raw_inline', (raw) => {
   return `<span class="raw-inline raw-${r.kind}" title="${esc(r.title)}">${esc(r.text)}</span>`
 })
 rule('html_inline', (s) => `<code>${esc(s)}</code>`)
-// 読むだけの所では、本に出ないコメントは見せない。
-rule('html_block', (s) => (isComment(s) ? '' : `<pre class="raw">${esc(s)}</pre>`))
+// 読むだけの所では、本に出ないコメントは見せない。結合セル付きの HTML 表は、そのまま表として描く。
+rule('html_block', (s) => {
+  if (isComment(s)) return ''
+  const tbl = readTable(s)
+  return tbl ? renderTableHtml(tbl) : `<pre class="raw">${esc(s)}</pre>`
+})
 rule('div_open', (_, info) => {
   const d = divLabel(info)
   return `<section class="div div-${d.kind}"><div class="div-label">${esc(guideText(info)?.text ?? d.name)}</div>`
@@ -211,6 +218,42 @@ rule('fence', (text, info) => {
 
 export const qmdHtml = (qmd: string): string => md.render(forScreen(qmd))
 export const qmdInlineHtml = (qmd: string): string => md.renderInline(qmd)
+
+/** 表のセル内の Markdown を HTML にする。表の注の印 `<sup>a</sup>` はそのまま上付き文字として保つ。 */
+function cellHtml(raw: string): string {
+  const marks: string[] = []
+  const safe = raw.replace(/<sup>([a-zA-Z0-9]+)<\/sup>/g, (_, m: string) => {
+    const id = marks.length
+    marks.push(m)
+    return `\uE000${id}\uE001`
+  })
+  return qmdInlineHtml(safe).replace(/\uE000(\d+)\uE001/g, (_, id: string) => `<sup class="table-note-mark">${esc(marks[Number(id)] ?? '')}</sup>`)
+}
+
+/** パイプ表・結合セル付き HTML 表の両方を、論理座標 `data-row` / `data-col` 付きで画面用に描画する。 */
+export function renderTableHtml(table: Table): string {
+  const cols = table.head.length
+  const renderRow = (cells: string[], r: number, tag: 'th' | 'td') => {
+    const out: string[] = []
+    for (let c = 0; c < cols; c++) {
+      if (isCovered(table, r, c)) continue
+      const sp = spanAt(table, r, c)
+      const attrs = [`data-row="${r}"`, `data-col="${c}"`]
+      if (sp.col > 1) attrs.push(`colspan="${sp.col}"`)
+      if (sp.row > 1) attrs.push(`rowspan="${sp.row}"`)
+      const align = table.aligns[c]
+      if (align) attrs.push(`style="text-align:${align}"`)
+      out.push(`<${tag} ${attrs.join(' ')}>${cellHtml(cells[c] ?? '')}</${tag}>`)
+    }
+    return `<tr>${out.join('')}</tr>`
+  }
+  const head = renderRow(table.head, 0, 'th')
+  const body = table.rows.map((r, i) => renderRow(r, i + 1, 'td')).join('')
+  const notes = table.notes?.length
+    ? `<div class="table-notes">${table.notes.map((n) => `<p><sup class="table-note-mark">${esc(n.mark)}</sup> ${qmdInlineHtml(n.text)}</p>`).join('')}</div>`
+    : ''
+  return `<table><thead>${head}</thead><tbody>${body}</tbody></table>${notes}`
+}
 
 /** 段落1つを、読むための HTML にする。 */
 export function nodeHtml(node: Node): string {
