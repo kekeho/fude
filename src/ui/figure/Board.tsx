@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { boundsOf, drawItem, ordered, placeOf, rectOf, wordsRect, SIZE, type Rect } from '../../figure/draw'
-import { labelRuns, widthOf } from '../../figure/label'
+import { labelRuns, unknownCommands, widthOf } from '../../figure/label'
 import { anchor, byId, GRID, move, newId, patch, pathOf, pointOn, round, type End, type Event, type Figure, type Interval, type Item, type Link, type Point, type Process, type Shape, type Shaped } from '../../figure/model'
 import { SIZES } from '../../figure/symbols'
 import { edgeUp, inRatio, lineUp, type Guide } from '../../figure/snap'
@@ -541,24 +541,33 @@ function LabelField({ f, i, view, macros, done }: { f: Figure; i: Item; view: Vi
     over.current = true
     done(value)
   }
+  const top = (p.y - p.size * 0.98 - view.y) * view.k - 4
+  const unknown = unknownCommands(text, macros)
   return (
-    <textarea
-      ref={ref}
-      className="label-field no-draw"
-      aria-label={t('ラベル|図')}
-      spellCheck={false}
-      autoCapitalize="none"
-      rows={lines.length}
-      value={text}
-      style={{ left, top: (p.y - p.size * 0.98 - view.y) * view.k - 4, width: w, fontSize: size, textAlign: p.align === 'start' ? 'left' : p.align === 'end' ? 'right' : 'center' }}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => end(text)}
-      onKeyDown={(e) => {
-        e.stopPropagation()
-        if (composing(e)) return
-        if (e.key === 'Escape') (e.preventDefault(), end(null))
-        else if (e.key === 'Enter' && !e.shiftKey) (e.preventDefault(), end(text))
-      }}
-    />
+    <>
+      <textarea
+        ref={ref}
+        className="label-field no-draw"
+        aria-label={t('ラベル|図')}
+        spellCheck={false}
+        autoCapitalize="none"
+        rows={lines.length}
+        value={text}
+        style={{ left, top, width: w, fontSize: size, textAlign: p.align === 'start' ? 'left' : p.align === 'end' ? 'right' : 'center' }}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => end(text)}
+        onKeyDown={(e) => {
+          e.stopPropagation()
+          if (composing(e)) return
+          if (e.key === 'Escape') (e.preventDefault(), end(null))
+          else if (e.key === 'Enter' && !e.shiftKey) (e.preventDefault(), end(text))
+        }}
+      />
+      {unknown.length > 0 && (
+        <div className="label-warn no-draw" role="status" style={{ left: Math.max(8, left), top: top + lines.length * size * 1.35 + 10 }}>
+          {t('図のラベルで未対応の命令: {cmds}', { cmds: unknown.join('、') })}
+        </div>
+      )}
+    </>
   )
 }

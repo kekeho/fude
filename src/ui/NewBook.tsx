@@ -7,6 +7,7 @@ import { Dialog } from './Sync'
 const KINDS: { id: Kind; name: string; about: string }[] = [
   { id: 'story', name: '小説・読み物', about: '章番号を付けない。小説、エッセイ、伝記など' },
   { id: 'practical', name: '実用書・技術書', about: '章と節に番号を付け、参考文献を使える' },
+  { id: 'paper', name: '論文', about: '1つの原稿で書き、著者・所属・要旨や参考文献を扱える' },
 ]
 
 /** 新しい本を作る。決めることは少なくし、どれもあとから変えられる。 */

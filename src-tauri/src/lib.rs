@@ -419,6 +419,20 @@ async fn put_figure(project: State<'_, Project>, request: tauri::ipc::Request<'_
     in_background(project, move |root| files::put_figure(&root, &path, &data)).await
 }
 
+/// SVG を PDF に変換する（TeX 書き出しで図を同梱するために使う）。
+#[tauri::command]
+async fn svg_to_pdf(svg: String) -> Result<tauri::ipc::Response, String> {
+    #[cfg(desktop)]
+    {
+        apart(move || cover::pdf(&svg).map(tauri::ipc::Response::new)).await?
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = svg;
+        Err(say("この端末では SVG の PDF 変換に対応していません", "SVG to PDF conversion isn’t available on this device").into())
+    }
+}
+
 /// 設定で選んだ AI に頼む。
 #[tauri::command]
 async fn ask_ai(running: State<'_, Running>, via: String, model: String, system: String, prompt: String, schema: String) -> Result<String, String> {
@@ -744,6 +758,8 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let file = SubmenuBuilder::new(app, say("ファイル", "File"))
         .item(&item("new", say("新しい本を作成…", "New Book…"), "CmdOrCtrl+Shift+N")?)
         .item(&item("open", say("フォルダを開く…", "Open Folder…"), "CmdOrCtrl+O")?)
+        .item(&item("new-tab", say("章をタブで開く…", "Open Chapter in Tab…"), "CmdOrCtrl+T")?)
+        .item(&item("close-tab", say("タブを閉じる", "Close Tab"), "CmdOrCtrl+W")?)
         .item(&folders.build()?)
         .separator()
         .item(&item("save", say("保存", "Save"), "CmdOrCtrl+S")?)
@@ -777,6 +793,9 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .build()?;
     let place = SubmenuBuilder::new(app, say("移動", "Go"))
         .item(&item("find-book", say("見出しやメモへ移動…", "Go to Heading or Note…"), "CmdOrCtrl+P")?)
+        .separator()
+        .item(&item("tab-back", say("前のタブ", "Previous Tab"), "CmdOrCtrl+Shift+[")?)
+        .item(&item("tab-next", say("次のタブ", "Next Tab"), "CmdOrCtrl+Shift+]")?)
         .separator()
         .item(&item("back", say("戻る", "Back"), "CmdOrCtrl+[")?)
         .item(&item("forward", say("進む", "Forward"), "CmdOrCtrl+]")?)
@@ -821,7 +840,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .minimize_with_text(say("しまう", "Minimize"))
         .fullscreen_with_text(say("フルスクリーンにする", "Enter Full Screen"))
         .separator()
-        .close_window_with_text(say("閉じる", "Close"))
+        .item(&item("close-window", say("ウインドウを閉じる", "Close Window"), "CmdOrCtrl+Shift+W")?)
         .build()?;
     let help = SubmenuBuilder::new(app, say("ヘルプ", "Help")).item(&item("manual", say("fude の使い方…", "fude Manual…"), "")?).build()?;
     MenuBuilder::new(app).items(&[&main, &file, &edit, &place, &add, &view, &window, &help]).build()
@@ -849,6 +868,15 @@ pub fn run() {
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
             "quit" => quit(app),
+            // プレビューの窓が前にあるときの ⌘W は、その窓を閉じる。
+            id @ ("close-tab" | "close-window") => match app.webview_windows().values().find(|w| w.is_focused().unwrap_or(false)) {
+                Some(window) if id == "close-window" || window.label() != "main" => {
+                    let _ = window.close();
+                }
+                _ => {
+                    let _ = app.emit("menu", id);
+                }
+            },
             id => {
                 let _ = app.emit("menu", id);
             }
@@ -920,6 +948,7 @@ pub fn run() {
             take_manuscript,
             add_file,
             put_figure,
+            svg_to_pdf,
             ask_ai,
             ai_state,
             ai_models,

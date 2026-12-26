@@ -1,6 +1,8 @@
-# PR ごとにテストする。main へのプッシュでは Build がこのワークフローを呼び、通ったときだけ配信する。
+# PR ごとと main へのプッシュでテストする。release へのプッシュでは Build がこのワークフローを呼び、通ったときだけ配信する。
 name: Test
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_call:
 concurrency:

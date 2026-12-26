@@ -15,6 +15,7 @@ import { composing, useDesk, useOutside } from './hooks'
 import { Icon, type IconName } from './icons'
 import { HEIGHTS, isHit, progressOf, sectionAt, treeRows, type ChapterInfo, type Depth, type Only, type Row } from './tree'
 import { TOUCH } from '../platform/screen'
+import { cmdKey } from '../platform/keys'
 import { totalOf } from '../progress'
 import { getLang, t, keys } from '../i18n'
 
@@ -40,12 +41,15 @@ export const chapterInfo = (desk: ReturnType<typeof useDesk>) => (path: string):
 }
 
 /** 本全体の木。部、章、節、段落の一文目。まだ書いていない節には、何を書くかの覚え書きを出す。 */
-export function Sidebar({ style, head, foot, finding, done, over, openCover, note, beside, search: searchText }: { style: CSSProperties; head: ReactNode; foot: ReactNode; finding: number; openCover: () => void; done: () => void; over: boolean; note: () => void; search: (query: string) => void; beside: (path: string) => void }) {
+export function Sidebar({ style, head, foot, finding, done, over, openCover, note, beside, search: searchText, tabs }: { style: CSSProperties; head: ReactNode; foot: ReactNode; finding: number; openCover: () => void; done: () => void; over: boolean; note: () => void; search: (query: string) => void; tabs: boolean; beside: (path: string) => void }) {
   const desk = useDesk()
   const { project } = desk
   // 対訳を並べているときも、左の列の章を出す。右へ移るたびに言語が変わると、落ち着かない。
-  const { path } = desk.main
-  const { state, view: pen } = desk.main.editor
+  // 2分割では、カーソルのある章を出し、もう片方の章には薄い印を付ける。
+  const col = desk.split ? desk.on : desk.main
+  const { path } = col
+  const { state, view: pen } = col.editor
+  const other = desk.split ? desk.columns.find((c) => c !== col)?.path : undefined
   const stored = useMemo(() => remember<Shape>(`tree:${project.info.path}`, { depth: 'auto', alone: false, opened: {} }), [project])
   const [shape, setShape] = useState(stored.get)
   const change = (next: Partial<Shape>) => {
@@ -75,8 +79,8 @@ export function Sidebar({ style, head, foot, finding, done, over, openCover, not
   const total = useMemo(() => totalOf(project), [project, project.version])
   const progress = useMemo(() => progressOf(project.book.map(info)), [project, project.version, state.doc])
   const rows = useMemo(
-    () => treeRows(project.parts, info, number, { current: path, ...shape, only, query }),
-    [project, project.version, state.doc, number, path, shape, only, query],
+    () => treeRows(project.parts, info, number, { current: path, beside: other, ...shape, only, query }),
+    [project, project.version, state.doc, number, path, other, shape, only, query],
   )
   const tops = useMemo(() => {
     const out = [0]
@@ -237,7 +241,12 @@ export function Sidebar({ style, head, foot, finding, done, over, openCover, not
     )
     if (row.kind === 'chapter') {
       const { path, title } = row
-      const side = item('half', t('横に表示'), () => (beside(path), done()), t('⌥クリック'))
+      const side = (
+        <>
+          {tabs && item('plus', t('新しいタブで開く'), () => (desk.openTab(path), done()), t('⌘クリック'))}
+          {item('half', t('横に表示'), () => (beside(path), done()), t('⌥クリック'))}
+        </>
+      )
       if (!isListed(quarto, own(path))) return <>{side}{item('plus', t('目次に追加'), () => void arrange((q) => insertChapter(q, own(path), lastBeside(q, own(path))!, 'after'), t('「{title}」を目次に追加しました', { title })))}</>
       const fixed = !placed(row)
       return (
@@ -376,6 +385,7 @@ export function Sidebar({ style, head, foot, finding, done, over, openCover, not
           const more = (e.target as HTMLElement).closest('.more')
           if (row.kind === 'part') return void (row.fold && change({ opened: { ...shape.opened, [UNLISTED]: !row.fold.open } }))
           if (e.altKey && row.kind === 'chapter') return beside(row.path)
+          if (cmdKey(e) && row.kind === 'chapter' && tabs) return (setChosen(row.key), desk.openTab(row.path))
           if (more) {
             const r = more.getBoundingClientRect()
             return void ask(row, r.right - 236, r.bottom + 4)
@@ -421,6 +431,7 @@ export function Sidebar({ style, head, foot, finding, done, over, openCover, not
               query={query}
               here={row === hereRow && !desk.covering}
               current={row.kind === 'chapter' && row.path === path && !desk.covering}
+              beside={row.kind === 'chapter' && row.path === other && !desk.covering}
               chosen={row.key === chosen}
               target={row.key === target}
               dragging={row.key === drag}
@@ -507,7 +518,7 @@ function marked(html: string, query: string): string {
 /** 覚え書きを1行で見せる。箇条書きの印などは落とす。 */
 const oneLine = (body: string) => body.replace(/^\s*(?:[-+*]|\d+\.)\s+/gm, '').replace(/\s*\n\s*/g, ' ').trim()
 
-function Line({ row, top, query, here, current, chosen, target, below, dragging, movable, more }: { row: Row; top: number; query: string; here: boolean; current: boolean; chosen: boolean; target: boolean; below: boolean; dragging: boolean; movable: boolean; more: boolean }) {
+function Line({ row, top, query, here, current, beside, chosen, target, below, dragging, movable, more }: { row: Row; top: number; query: string; here: boolean; current: boolean; beside: boolean; chosen: boolean; target: boolean; below: boolean; dragging: boolean; movable: boolean; more: boolean }) {
   const text = row.kind === 'part' ? partTitle(row.title) : row.kind === 'chapter' ? row.title : row.kind === 'note' ? oneLine(row.note.body) : row.item.text
   const html = useMemo(() => marked(qmdInlineHtml(text), query), [text, query])
   const words = <span className="t" dangerouslySetInnerHTML={{ __html: html || t('（空）') }} />
@@ -524,7 +535,7 @@ function Line({ row, top, query, here, current, chosen, target, below, dragging,
       )
     case 'chapter':
       return (
-        <div {...common} className={`row chapter${current ? ' is-current' : ''}${state}`} role="treeitem" aria-level={1} aria-expanded={row.more ? row.open : undefined} aria-selected={current} draggable={movable}>
+        <div {...common} className={`row chapter${current ? ' is-current' : ''}${beside ? ' is-beside' : ''}${state}`} role="treeitem" aria-level={1} aria-expanded={row.more ? row.open : undefined} aria-selected={current} draggable={movable}>
           <span className="chev">{row.more && <Icon name={row.open ? 'down' : 'right'} />}</span>
           <span className="no num">{row.number}</span>
           {words}

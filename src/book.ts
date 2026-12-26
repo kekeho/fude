@@ -152,8 +152,8 @@ export function plainHead(doc: Node): boolean {
   return attrs !== null && (parseAttrs(attrs).classes.includes('unnumbered') || String(attrs).trim() === '{-}')
 }
 
-/** 本の設定にある、書き出しの形式。拡張の形式（`textbook-pdf` など）も、中身の種類で見分ける。 */
-export async function bookFormats(quarto: string | null, read: (path: string) => Promise<string | null>): Promise<{ id: string; name: string }[]> {
+/** 本の設定にある、書き出しの形式。拡張の形式（`textbook-pdf` など）も、中身の種類で見分ける。`extra` は原稿先頭の YAML など。 */
+export async function bookFormats(quarto: string | null, read: (path: string) => Promise<string | null>, extra: (string | null)[] = []): Promise<{ id: string; name: string }[]> {
   const out: { id: string; name: string }[] = []
   const collect = (yaml: string | null): string[] => {
     try {
@@ -166,6 +166,7 @@ export async function bookFormats(quarto: string | null, read: (path: string) =>
     }
   }
   for (const file of collect(quarto)) collect(await read(file).catch(() => null))
+  for (const yaml of extra) collect(yaml)
   // 形式の決まりがなければ、Quarto の標準のものから選べるようにする。
   return out.length ? out : ['html', 'pdf', 'epub'].map((id) => ({ id, name: formatName(id) }))
 }

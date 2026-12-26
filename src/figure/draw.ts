@@ -3,7 +3,7 @@ import { esc, labelRuns, spans, widthOf } from './label'
 import { EMPTY, INK, pathOf, pointOn, byId, type Figure, type Item, type Link, type Point, type Shaped } from './model'
 
 /** 教科書の図と同じ書体と大きさ。書体のない環境では、後ろのものを使う。 */
-const FONT = `'Hiragino Mincho ProN','Noto Serif CJK JP','Yu Mincho',serif`
+const FONT = `'Hiragino Mincho ProN','Noto Serif CJK JP','Yu Mincho','STIXGeneral','Apple Symbols',serif`
 export const SIZE = 16
 const MARGIN = 10
 
@@ -69,9 +69,55 @@ function words(f: Figure, i: Item, macros: Record<string, string>): string {
   const p = placeOf(f, i)
   const color = i.color ?? INK
   const common = `${p.align === 'start' ? '' : ` text-anchor="${p.align}"`}${p.size === SIZE ? '' : ` font-size="${p.size}"`}${color === INK ? '' : ` fill="${color}"`}`
+  const colorAttr = color === INK ? '' : ` fill="${color}"`
   return i.label
     .split('\n')
-    .map((line, k) => (line ? `<text x="${n(p.x)}" y="${n(p.y + k * p.size * LINE)}"${common}>${spans(labelRuns(line, macros), p.size)}</text>` : ''))
+    .map((line, k) => {
+      if (!line) return ''
+      const runs = labelRuns(line, macros)
+      const y = p.y + k * p.size * LINE
+      if (!runs.some((r) => r.frac || r.vec)) return `<text x="${n(p.x)}" y="${n(y)}"${common}>${spans(runs, p.size)}</text>`
+      // 分数またはベクトル矢印を含む行は、横位置を揃えて分子・横線・分母や上付き矢印を描く。
+      const totalW = widthOf(runs) * p.size
+      let curX = p.align === 'middle' ? p.x - totalW / 2 : p.align === 'end' ? p.x - totalW : p.x
+      const small = Math.round(p.size * 0.78 * 10) / 10
+      const parts: string[] = []
+      let buf: typeof runs = []
+      const flush = () => {
+        if (!buf.length) return
+        const w = widthOf(buf) * p.size
+        parts.push(`<text x="${n(curX)}" y="${n(y)}"${p.size === SIZE ? '' : ` font-size="${p.size}"`}${colorAttr}>${spans(buf, p.size)}</text>`)
+        curX += w
+        buf = []
+      }
+      for (const r of runs) {
+        if (!r.frac && !r.vec) {
+          buf.push(r)
+          continue
+        }
+        flush()
+        const fw = widthOf([r]) * p.size
+        if (r.vec) {
+          parts.push(`<text x="${n(curX)}" y="${n(y)}"${p.size === SIZE ? '' : ` font-size="${p.size}"`}${colorAttr}>${spans([r], p.size)}</text>`)
+          const ay = y - p.size * 0.86
+          const x1 = curX + 1
+          const x2 = curX + Math.max(fw, p.size * 0.55)
+          parts.push(`<path d="M${n(x1)} ${n(ay)}H${n(x2)}M${n(x2 - 3)} ${n(ay - 2.2)}L${n(x2)} ${n(ay)}L${n(x2 - 3)} ${n(ay + 2.2)}" fill="none" stroke="${color}" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>`)
+          curX += fw
+          continue
+        }
+        const cx = curX + fw / 2
+        const barY = y - p.size * 0.32
+        parts.push(
+          `<text x="${n(cx)}" y="${n(barY - p.size * 0.16)}" text-anchor="middle" font-size="${small}"${colorAttr}>${spans(r.frac!.num, small)}</text>` +
+            `<line x1="${n(curX + 2)}" y1="${n(barY)}" x2="${n(curX + fw - 2)}" y2="${n(barY)}" stroke="${color}" stroke-width="1"/>` +
+            `<text x="${n(cx)}" y="${n(barY + p.size * 0.72)}" text-anchor="middle" font-size="${small}"${colorAttr}>${spans(r.frac!.den, small)}</text>`,
+        )
+        curX += fw
+      }
+      flush()
+      return parts.join('')
+    })
     .join('')
 }
 

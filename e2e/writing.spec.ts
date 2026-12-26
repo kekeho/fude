@@ -66,6 +66,26 @@ test('@ で参照を選んで入れ、/ から文献を選んで入れる', asyn
   expect(await app.read(TIME)).toMatch(/逆は成り立たない．\[@(def|sec)-hb\]と \[@mattern1989virtual\]を見よ．/)
 })
 
+test('/ の候補を Ctrl+N と Ctrl+P で移って選べる', async ({ app, page }) => {
+  await app.caretAfter('この仮定が崩れると，見積もりは遅延の差の半分だけ狂う．')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('/')
+  const list = page.getByRole('listbox', { name: '挿入' })
+  const options = list.getByRole('option')
+  await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Control+n')
+  await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Control+n')
+  await expect(options.nth(2)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Control+p')
+  await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Enter')
+  await expect(list).toBeHidden()
+  await page.keyboard.type('小見出しの題')
+  await app.save()
+  expect(await app.read(TIME)).toContain('### 小見出しの題')
+})
+
 test('/ で定理を入れ、ラベルを付ける', async ({ app, page }) => {
   await app.caretAfter('この仮定が崩れると，見積もりは遅延の差の半分だけ狂う．')
   await page.keyboard.press('Enter')
@@ -476,4 +496,36 @@ test('下が切れた擬似コードを押しても、画面は動かない', as
   const box = (await code.boundingBox())!
   await page.mouse.click(box.x + 200, box.y + 30)
   expect((await look(page)).top).toBe(top)
+})
+
+test('読み直しを待つあいだに章を替えても、別の章に中身が入らない', async ({ app, page }) => {
+  await expect(app.manuscript).toBeVisible()
+  await page.evaluate(
+    async ([time, other]) => {
+      const d = window.__desk!
+      const { backend } = d.project
+      const real = backend.readText
+      const now = (await real(time))!
+      await backend.writeText(time, now.replace('NTPは', 'NTP（よその編集）は'), now)
+      let go = () => {}
+      const gate = new Promise<void>((done) => (go = done))
+      backend.readText = async (path) => (path === time && (await gate), real(path))
+      const done = d.reload(time)
+      d.show(other)
+      go()
+      await done
+      backend.readText = real
+    },
+    [TIME, CONSENSUS],
+  )
+  await expect(app.manuscript).toContainText('合意とは')
+  await app.caretAfter('選んだ値は後から変わらない．')
+  await page.keyboard.type('書き足す．')
+  await app.save()
+  const text = (await app.read(CONSENSUS))!
+  expect(text).toContain('# 合意')
+  expect(text).toContain('書き足す．')
+  expect(text).not.toContain('NTP')
+  await app.show(TIME)
+  await expect(app.manuscript).toContainText('よその編集')
 })

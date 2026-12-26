@@ -23,6 +23,7 @@
 .board .knob.is-bend { fill: var(--accent); stroke: #fff; }
 .board .hint { color: var(--ink-2); max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
 .label-field { position: absolute; padding: 3px 5px; border: 0; border-radius: 5px; box-shadow: 0 0 0 2px var(--accent), var(--shadow); background: #fff; color: #1a1e21; font-family: 'Hiragino Mincho ProN', 'Noto Serif CJK JP', 'Yu Mincho', serif; line-height: 1.35; resize: none; overflow: hidden; outline: none; white-space: pre; }
+.label-warn { position: absolute; padding: 3px 8px; border-radius: 5px; background: var(--paper); color: var(--danger); box-shadow: 0 0 0 1px var(--line), var(--shadow); font-size: calc(12px * var(--ui)); white-space: nowrap; pointer-events: none; }
 .drawing .file-name { display: flex; align-items: center; gap: 2px; color: var(--ink-3); }
 .drawing .file-name input { width: 180px; height: 26px; }
 .drawing .props section { padding-bottom: 14px; }

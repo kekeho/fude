@@ -86,6 +86,7 @@ export function memory(files: Record<string, string>, more: Partial<Backend> = {
     git: memoryGit(store),
     setFullscreen: async () => {},
     onClose() {},
+    closeWindow() {},
     confirm: async () => true,
     ...more,
   }

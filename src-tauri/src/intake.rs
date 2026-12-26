@@ -25,14 +25,20 @@ pub struct Taken {
     bytes: Option<Vec<u8>>,
 }
 
-pub const KINDS: &[&str] = &["docx", "odt", "rtf", "txt", "text", "md", "markdown", "qmd", "html"];
+pub const KINDS: &[&str] = &["docx", "odt", "rtf", "txt", "text", "md", "markdown", "qmd", "html", "tex", "latex"];
 
-/// 原稿を読む。Word などは、Quarto に入っている Pandoc で Markdown にする。中の画像は `figures/` に置く。
+/// 原稿を読む。Word や LaTeX などは、Quarto に入っている Pandoc で Markdown にする。中の画像は `figures/` に置く。
 pub fn read(root: &Path, file: &Path) -> Result<Taken, String> {
     let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
     let ext = file.extension().unwrap_or_default().to_string_lossy().to_lowercase();
     match ext.as_str() {
-        "docx" | "odt" | "rtf" | "html" => Ok(Taken { text: Some(convert(root, file, &ext)?), name, kind: Kind::Markdown, commented: ext == "docx", bytes: None }),
+        "docx" | "odt" | "rtf" | "html" | "tex" | "latex" => Ok(Taken {
+            text: Some(convert(root, file, if ext == "tex" { "latex" } else { &ext })?),
+            name,
+            kind: Kind::Markdown,
+            commented: ext == "docx",
+            bytes: None,
+        }),
         _ => {
             let kind = if matches!(ext.as_str(), "md" | "markdown" | "qmd") { Kind::Markdown } else { Kind::Text };
             let bytes = fs::read(file).map_err(|e| format!("{}: {e}", say("ファイルを読み込めません", "Can’t read the file")))?;
@@ -138,16 +144,117 @@ fn prepared(file: &Path, work: &Path) -> Result<std::path::PathBuf, String> {
     Ok(copy)
 }
 
+/// `\input{...}` と `\include{...}` を再帰的に展開し、文中の `\ce{...}` を数式で包んで保護する。
+fn prepare_latex(file: &Path, work: &Path) -> Result<std::path::PathBuf, String> {
+    let mut seen = std::collections::HashSet::new();
+    let expanded = expand_tex(file, &mut seen)?;
+    let protected = protect_inline_ce(&expanded);
+    let copy = work.join("manuscript.tex");
+    fs::write(&copy, protected).map_err(|e| e.to_string())?;
+    Ok(copy)
+}
+
+fn expand_tex(file: &Path, seen: &mut std::collections::HashSet<std::path::PathBuf>) -> Result<String, String> {
+    let canon = fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    if !seen.insert(canon.clone()) {
+        return Ok(String::new());
+    }
+    let text = fs::read_to_string(file).map_err(|e| format!("{}: {e}", say("ファイルを読み込めません", "Can’t read the file")))?;
+    let base = file.parent().unwrap_or_else(|| Path::new("."));
+    let mut out = String::with_capacity(text.len());
+    for line in text.lines() {
+        let trimmed = line.trim();
+        let target = trimmed
+            .strip_prefix("\\input{")
+            .or_else(|| trimmed.strip_prefix("\\include{"))
+            .and_then(|s| s.strip_suffix('}'));
+        if let Some(rel) = target {
+            let mut sub = base.join(rel.trim());
+            if !sub.exists() && sub.extension().is_none() {
+                sub.set_extension("tex");
+            }
+            if sub.exists() {
+                out.push_str(&expand_tex(&sub, seen)?);
+                out.push('\n');
+                continue;
+            }
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    seen.remove(&canon);
+    Ok(out)
+}
+
+/// Pandoc は数式の外にある `\ce{...}` を消すので、`$\ce{...}$` にして守る。
+fn protect_inline_ce(tex: &str) -> String {
+    let bytes = tex.as_bytes();
+    let mut out = String::with_capacity(tex.len());
+    let mut i = 0;
+    let mut in_math = false;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 1 < bytes.len() && bytes[i + 1] == b'$' {
+            out.push_str("\\$");
+            i += 2;
+            continue;
+        }
+        if bytes[i] == b'$' {
+            in_math = !in_math;
+            out.push('$');
+            i += 1;
+            continue;
+        }
+        if !in_math && tex[i..].starts_with("\\ce{") {
+            let mut depth = 0usize;
+            let mut j = i + 3;
+            while j < bytes.len() {
+                if bytes[j] == b'\\' {
+                    j += 2;
+                    continue;
+                }
+                if bytes[j] == b'{' {
+                    depth += 1;
+                } else if bytes[j] == b'}' {
+                    depth -= 1;
+                    if depth == 0 {
+                        out.push('$');
+                        out.push_str(&tex[i..=j]);
+                        out.push('$');
+                        i = j + 1;
+                        break;
+                    }
+                }
+                j += 1;
+            }
+            if depth == 0 {
+                continue;
+            }
+        }
+        let ch = tex[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
 #[cfg(desktop)]
 fn convert(root: &Path, file: &Path, ext: &str) -> Result<String, String> {
     use crate::tools;
     let program = tools::find("quarto").ok_or(say("quarto コマンドが見つかりません。Quarto をインストールしてください", "The quarto command wasn’t found. Please install Quarto"))?;
     // 画像は、同じ名前のものを上書きしないよう、空いているフォルダに出す。
     let media = (1..).map(|n| if n == 1 { "figures/imported".to_string() } else { format!("figures/imported-{n}") }).find(|p| !root.join(p).exists()).unwrap();
-    let work = std::env::temp_dir().join(format!("fude-intake-{}", std::process::id()));
+    static SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let work = std::env::temp_dir().join(format!("fude-intake-{}-{seq}", std::process::id()));
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work).map_err(|e| e.to_string())?;
-    let source = if ext == "docx" { prepared(file, &work) } else { Ok(file.into()) };
+    let source = if ext == "docx" {
+        prepared(file, &work)
+    } else if ext == "latex" {
+        prepare_latex(file, &work)
+    } else {
+        Ok(file.into())
+    };
     let mut command = std::process::Command::new(program);
     command
         .current_dir(root)
@@ -248,5 +355,31 @@ mod tests {
         let text = read(dir.path(), &file).unwrap().text.unwrap();
         assert!(text.contains("# 第一章") && text.contains(&address), "{text}");
         assert!(server.accept().is_err());
+    }
+
+    #[test]
+    fn expands_latex_inputs_and_protects_inline_ce() {
+        let dir = tempfile::tempdir().unwrap();
+        let main = dir.path().join("main.tex");
+        let sub = dir.path().join("sec1.tex");
+        fs::write(&sub, "\\section{化学}\n水は \\ce{H2O} で、数式中は $\\ce{O2}$。\n\\input{main}\n").unwrap();
+        fs::write(&main, "\\chapter{序論}\n\\input{sec1}\n").unwrap();
+
+        let mut seen = std::collections::HashSet::new();
+        let expanded = expand_tex(&main, &mut seen).unwrap();
+        assert!(expanded.contains("\\chapter{序論}"));
+        assert!(expanded.contains("\\section{化学}"));
+        assert!(expanded.contains("\\ce{H2O}"));
+
+        let protected = protect_inline_ce(&expanded);
+        assert!(protected.contains("$\\ce{H2O}$"), "{protected}");
+        assert!(protected.contains("$\\ce{O2}$"), "{protected}");
+        assert!(!protected.contains("$$\\ce{O2}$$"), "{protected}");
+
+        // 本物の Pandoc があれば .tex 取り込みまで通す。
+        if crate::tools::find("quarto").is_some() {
+            let text = read(dir.path(), &main).unwrap().text.unwrap();
+            assert!(text.contains("\\ce{H2O}"), "{text}");
+        }
     }
 }

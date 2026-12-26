@@ -6,6 +6,7 @@ import { unask } from '../editor/ask'
 import { composing, useDesk, useKey } from './hooks'
 import { Icon } from './icons'
 import { tall, TOUCH } from '../platform/screen'
+import { APPLE } from '../platform/keys'
 import { t, keys } from '../i18n'
 
 interface Option {
@@ -49,12 +50,12 @@ export function SuggestMenu({ note, addReference, openReferences }: { note: () =
       setPickingBib(pos)
     }
     if (trigger.kind === 'inline') {
-      const inlines = INLINE_INSERTS.filter((i) => hit(i.key, i.name, t(i.name), i.words)).map((i) => ({ key: i.key, kind: '', name: t(i.name), more: '', run: () => insertInline(view, i.key, trigger.from, trigger.to) }))
+      const inlines = INLINE_INSERTS.filter((i) => (!i.onlyWhenTyped || q.length > 0) && hit(i.key, i.name, t(i.name), i.words)).map((i) => ({ key: i.key, kind: '', name: t(i.name), more: '', run: () => insertInline(view, i.key, trigger.from, trigger.to) }))
       const bib = { key: 'bib', kind: '', name: t('文献'), more: '', words: 'ぶんけん いんよう bib cite ref literature', run: openBibPicker }
       return [...inlines, ...(hit(bib.name, bib.words) ? [bib] : [])]
     }
     if (trigger.kind === 'insert') {
-      const blocks = INSERTS.filter((i) => hit(i.key, i.name, t(i.name), i.words)).map((i) => ({ key: i.key, kind: '', name: t(i.name), more: '', run: i.key === 'draw' || i.key === 'figure' ? () => (view.dispatch(state.tr.delete(trigger.from, trigger.to)), i.key === 'draw' ? void desk.drawFigure() : desk.pickFigure()) : () => insertBlock(view, i.key, trigger.from, trigger.to) }))
+      const blocks = INSERTS.filter((i) => (!i.onlyWhenTyped || q.length > 0) && hit(i.key, i.name, t(i.name), i.words)).map((i) => ({ key: i.key, kind: '', name: t(i.name), more: '', run: i.key === 'draw' || i.key === 'figure' ? () => (view.dispatch(state.tr.delete(trigger.from, trigger.to)), i.key === 'draw' ? void desk.drawFigure() : desk.pickFigure()) : () => insertBlock(view, i.key, trigger.from, trigger.to) }))
       const others = [
         { key: 'bib', kind: '', name: t('文献'), more: '', words: 'ぶんけん いんよう bib cite literature', run: openBibPicker },
         { key: '@', kind: '', name: t('参照'), more: '@', words: 'さんしょう ref', run: () => view.dispatch(state.tr.insertText('@', trigger.from, trigger.to)) },
@@ -87,8 +88,13 @@ export function SuggestMenu({ note, addReference, openReferences }: { note: () =
   useEffect(() => setPickingBib(null), [desk.path])
 
   useKey((e) => {
-    if (!open || e.metaKey || e.ctrlKey) return
-    if (e.key === 'ArrowDown') setOn((on + 1) % options.length)
+    if (!open || e.metaKey) return
+    const emacs = APPLE && e.ctrlKey && !e.altKey && !e.shiftKey
+    const key = e.key.toLowerCase()
+    if (emacs && key === 'n') setOn((on + 1) % options.length)
+    else if (emacs && key === 'p') setOn((on - 1 + options.length) % options.length)
+    else if (e.ctrlKey) return
+    else if (e.key === 'ArrowDown') setOn((on + 1) % options.length)
     else if (e.key === 'ArrowUp') setOn((on - 1 + options.length) % options.length)
     else if (e.key === 'Enter' || e.key === 'Tab') options[on]?.run()
     else if (e.key === 'Escape') (setClosed(id), unask(view))

@@ -8,6 +8,9 @@ import { decode, type Taken } from '../intake'
 import { t } from '../i18n'
 import { TOUCH } from './screen'
 
+/** 閉じられる窓があるか。タッチ画面の付いた Windows や Linux のパソコンは、指でも使えるが、窓もある。 */
+const WINDOWED = !TOUCH || /Windows NT|X11/.test(navigator.userAgent)
+
 export const tauriBackend: Backend = {
   kind: 'app',
   setLanguage: (lang) => invoke('set_language', { lang }),
@@ -35,6 +38,7 @@ export const tauriBackend: Backend = {
   },
   addFile: (folder, name, data) => invoke('add_file', data, { headers: { folder, name: encodeURIComponent(name) } }),
   putFigure: (path, data) => invoke('put_figure', data, { headers: { path: encodeURIComponent(path) } }),
+  ...(!TOUCH && { svgToPdf: async (svg) => new Uint8Array(await invoke<ArrayBuffer>('svg_to_pdf', { svg })) }),
   kana: (text) => invoke('kana', { text }),
   askAi: async ({ system, prompt, schema }) =>
     JSON.parse(await invoke<string>('ask_ai', { ...route(), system, prompt, schema: JSON.stringify(schema) })),
@@ -93,11 +97,12 @@ export const tauriBackend: Backend = {
   },
   updates: TOUCH ? undefined : { fetch: () => invoke('update_fetch'), restart: () => invoke('update_restart') },
   onClose(handler) {
-    if (TOUCH) return // 窓がない
+    if (!WINDOWED) return
     void getCurrentWindow().onCloseRequested(async (event) => {
       event.preventDefault()
       if (await handler()) await getCurrentWindow().destroy()
     })
   },
+  closeWindow: () => void (WINDOWED && getCurrentWindow().close()),
   confirm: (message, ok) => ask(message, { title: 'fude', kind: 'warning', okLabel: ok, cancelLabel: t('キャンセル') }),
 }

@@ -14,7 +14,8 @@ playwright-report/
 .quarto/
 _book/
 .DS_Store
-.claude/
+.claude/*
+!.claude/agents/
 fude-manual*.pdf
 icons-android/
 site/manual/

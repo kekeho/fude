@@ -67,6 +67,8 @@ const has = (text: string, q: string) => text.toLowerCase().includes(q)
 
 export interface Look {
   current: string
+  /** 2分割で、もう片方の列に出している章。 */
+  beside?: string
   depth: Depth
   /** 章ごとに、手で開け閉めしたもの。 */
   opened: Record<string, boolean>
@@ -79,23 +81,24 @@ export interface Look {
 export function treeRows(parts: Part[], chapter: (path: string) => ChapterInfo, number: Map<string, string>, look: Look): Row[] {
   const q = look.query.trim().toLowerCase()
   const rows: Row[] = []
+  const isShown = (path: string) => path === look.current || path === look.beside
   for (const part of parts) {
     const inside: Row[] = []
     const aside = part.title === UNLISTED
-    const shown = !aside || !!q || !!look.only || (look.opened[UNLISTED] ?? part.chapters.includes(look.current))
+    const shown = !aside || !!q || !!look.only || (look.opened[UNLISTED] ?? part.chapters.some(isShown))
     if (!shown && !look.alone) {
       rows.push({ kind: 'part', key: `part:${part.title}`, title: part.title, fold: { open: false, count: part.chapters.length } })
       continue
     }
     for (const path of part.chapters) {
-      if (look.alone && path !== look.current && !q) continue
+      if (look.alone && !isShown(path) && !q) continue
       const info = chapter(path)
       const notes = open(info.notes)
       const items = sections(info.doc, notes)
       const heads = headings(items)
       const byHead = new Map(heads.map((h) => [h.item.bid, h]))
       const counted = heads.filter((h) => h.counts)
-      const isOpen = look.opened[path] ?? (look.depth === 'auto' ? path === look.current : look.depth !== 'chapters')
+      const isOpen = look.opened[path] ?? (look.depth === 'auto' ? isShown(path) : look.depth !== 'chapters')
       const row: Row = {
         kind: 'chapter',
         key: path,

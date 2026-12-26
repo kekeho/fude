@@ -148,6 +148,24 @@ A section is moved only after fude has checked both files on disk, and both chap
 - AI drafts (`Sidecar.proposals`) don't enter the manuscript until they are applied. `slipsIn` looks for missing equations, references, and citations, and fude asks once more if any are missing.
 - An edition uses the original book's figures unless it has its own. Quarto can't include images from outside the book's folder, so they are copied before export (`figures.ts`).
 
+## Split view (`Desk.split`, `SplitPane.tsx`)
+
+- It uses the same second editor (`twin`) as parallel editing. With `split` on, the two chapters are unrelated, so `pairNow` returns null and nothing is matched or moved together.
+- `Desk.aside` alone decides the chapter on the right. When another panel or Zen hides the right column, `foldBeside` keeps the chapter you were writing and its tabs on the left (`flipped`), and `openBeside` puts both back.
+- A chapter is never open in both columns, because each chapter has one ProseMirror document and one undo history. The same chapter, vertical text, and iPhone show the read-only `ChapterPane` instead.
+- Notes, search, and review follow the column with the cursor (`on`).
+
+## Tabs (`Column.tabs`, `Tabs.tsx`)
+
+- Each column has its own tabs. The tabs of the side that isn't on screen are kept in `Desk.hidden`.
+- A chapter has one tab across both columns. Opening a chapter that has a tab in the other column goes there, so the same chapter can never be edited in two places.
+- A chapter you have only looked at (`glance`) gives its tab to the next one you open. Editing it, ⌘-clicking it, opening it with ⌘T, or double-clicking its tab keeps the tab.
+- Dropping a tab on the right side of the manuscript (the lower side in a narrow window) makes the second column and moves it there. With two columns, it can be dropped anywhere on the other one (`DropSeat`).
+- Closing a tab keeps the manuscript and the undo history. A tab only says which chapters are at hand.
+- Closing the last tab of a column removes the column. ⌘W on the only tab left closes the window. If the preview window is in front, ⌘W closes that one (`lib.rs`).
+- Tabs and the two sides are remembered per book on the device (`places`), not in the book's folder.
+- iPhone, which has no room, and Zen, which shows only the text, have no tabs.
+
 ## AI (`ai.rs`, `http.rs`, `src/ai.ts`)
 
 AI review only produces findings with suggested corrections. The author can use a command (Claude Code, Codex, or Antigravity) on desktop, or an API (Claude, OpenAI, or Google) on any device.
@@ -189,7 +207,7 @@ Searching for similar paragraphs first narrows the candidates with an index of f
 
 ## Updates (`src-tauri/src/update.rs`, `src/ui/updates.ts`)
 
-- Each build on `main` gets a higher version number, `0.1.<run number>`, and the release holds `latest.json` with the address and signature of each file. fude reads it 10 seconds after a book is opened and every 6 hours.
+- Each build on `release` gets a higher version number, `0.1.<run number>`, and the release holds `latest.json` with the address and signature of each file. fude reads it 10 seconds after a book is opened and every 6 hours.
 - A file is installed only if its signature matches the public key in `tauri.conf.json`. The private key is kept as a GitHub secret.
 - macOS and AppImage versions are replaced in place and take effect at the next launch. On Windows, installing closes the app, so it waits until the author clicks Restart to Update. The manuscript is always saved first.
 - macOS builds are signed with the same self-made certificate every time. An ad-hoc signature changes with each build, and the keychain would then ask for permission after every update. This certificate does not remove the warning on first launch, which requires a paid Developer ID.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { boundsOf, fromSvg, toSvg } from '../src/figure/draw'
-import { labelRuns, mathRuns, spans, widthOf } from '../src/figure/label'
+import { labelRuns, mathRuns, spans, unknownCommands, widthOf } from '../src/figure/label'
 import { anchor, copy, cut, graft, hasMessages, lamport, move, pathOf, remove, vector, type Figure, type Link } from '../src/figure/model'
 import { FORMS } from '../src/figure/shapes'
 import { SYMBOLS } from '../src/figure/symbols'
@@ -34,6 +34,30 @@ describe('図の中の数式', () => {
     expect(labelRuns('W($x$)1').map((r) => r.text)).toEqual(['W(', 'x', ')1'])
     expect(spans(labelRuns('$p_1$は<'), 16)).toBe('<tspan font-style="italic">p</tspan><tspan font-size="11.2" dy="4">1</tspan><tspan dy="-4">は&lt;</tspan>')
     expect(widthOf(labelRuns('漢字'))).toBe(2)
+  })
+  it('\\vec, \\hbar, \\dot, \\hat, \\bar, \\frac, \\ce を正しく組み、未知の命令は分かるように残す (#37)', () => {
+    expect(mathRuns('\\hbar\\omega').map((r) => r.text).join('')).toBe('ℏω')
+    const vecRun = mathRuns('\\vec{F}')
+    expect(vecRun[0].text).toBe('F')
+    expect(vecRun[0].vec).toBe(true)
+    const vecSvg = toSvg({ v: 1, items: [{ id: 'v', kind: 'text', label: '$\\vec{F}$', x: 100, y: 50 }] })
+    expect(vecSvg).toContain('<path d="M')
+    expect(vecSvg).not.toContain('\u20D7')
+    expect(mathRuns('\\dot{x}').map((r) => r.text).join('')).toBe('x\u0307')
+    expect(mathRuns('\\hat{n}').map((r) => r.text).join('')).toBe('n\u0302')
+    expect(mathRuns('\\bar{x}').map((r) => r.text).join('')).toBe('x\u0304')
+    expect(show('\\ce{H2O}')).toBe('H|_2|O')
+    const fracRuns = mathRuns('\\frac{mv^2}{r}')
+    expect(fracRuns[0].frac).toBeDefined()
+    const svg = toSvg({ v: 1, items: [{ id: 't', kind: 'text', label: '$\\frac{mv^2}{r}$', x: 100, y: 50 }] })
+    expect(svg).toContain('<line ')
+    expect(svg).toContain('>r</tspan>')
+    const unk = mathRuns('\\unknowncmd')
+    expect(unk[0].unknown).toBe(true)
+    expect(unk[0].text).toBe('\\unknowncmd')
+    // 書き出し SVG にはエラー色をハードコードせず、編集画面の案内用に関数で検出する。
+    expect(spans(unk, 16)).not.toContain('#b42318')
+    expect(unknownCommands('$\\unknowncmd + \\vec{F}$')).toEqual(['\\unknowncmd'])
   })
 })
 

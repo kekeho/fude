@@ -5,6 +5,9 @@ import { inBook, t } from '../i18n'
 import { parseAttrs, REF_KINDS } from '../qmd/attrs'
 import { parseCite } from '../qmd/markdown'
 import { mathTrouble } from './math'
+import { checkSymbolConflicts } from './symbols'
+import { checkUnitProblems } from './units'
+import { exportUnsafeCommands } from '../qmd/science'
 import { resolvePath } from '../qmd/paths'
 import type { Json } from '../qmd/parse'
 import { labelOf, quoteAt } from '../sidecar/match'
@@ -17,6 +20,8 @@ export interface Problem extends Place {
   suggestion: string | null
   /** 組版は通るもの。書きかけのうちは、よくある。 */
   minor: boolean
+  /** `minor` な指摘の分類。校正パネルで別の見出しに分ける。 */
+  kind?: 'unreferenced' | 'unit' | 'symbol' | 'macro' | 'export'
 }
 
 /** 原稿のブロックを、囲みの中まで順に見る。 */
@@ -90,10 +95,10 @@ function distance(a: string, b: string): number {
  */
 export async function checkRefs(project: Project, paths = project.book, there = (file: string) => project.backend.readBytes(file).then(() => true, () => false)): Promise<Problem[]> {
   const out: Problem[] = []
-  const add = (path: string, node: Node, message: string, part = '', suggestion: string | null = null, minor = false) => {
+  const add = (path: string, node: Node, message: string, part = '', suggestion: string | null = null, minor = false, kind?: Problem['kind']) => {
     const text = part ? flatten(node, 0).text : ''
     const at = part ? text.indexOf(part) : -1
-    out.push({ path, block: node.attrs.bid, quote: at >= 0 ? quoteAt(text, at, at + part.length) : null, message, suggestion: at >= 0 ? suggestion : null, minor })
+    out.push({ path, block: node.attrs.bid, quote: at >= 0 ? quoteAt(text, at, at + part.length) : null, message, suggestion: at >= 0 ? suggestion : null, minor, ...(kind && { kind }) })
   }
 
   // 参照先は本全体から探す。擬似コードの行のように、ブロックの中に書くラベルもある。
@@ -116,6 +121,14 @@ export async function checkRefs(project: Project, paths = project.book, there = 
   const prefix = (key: string) => /^([a-z]+)-/.exec(key)?.[1] ?? ''
   const prefixes = new Set([...Object.keys(REF_KINDS), ...[...defined.keys()].map(prefix)].filter(Boolean))
   const known = (key: string) => defined.has(key) || inner.has(key) || bib.has(key)
+
+  // 読み取れなかったマクロ定義があれば、最初の章に紐づけて知らせる。
+  if (project.macroWarnings.length && paths[0]) {
+    const firstBlock = project.chapter(paths[0]).doc.firstChild?.attrs.bid ?? ''
+    for (const w of project.macroWarnings) {
+      out.push({ path: paths[0], block: firstBlock, quote: null, message: t('{file}（{line}行目）のマクロ定義 {name} を読み取れませんでした。', { file: w.file, line: w.line, name: `\`${w.name}\`` }), suggestion: null, minor: true, kind: 'macro' })
+    }
+  }
 
   let since = performance.now()
   for (const path of paths) {
@@ -140,10 +153,18 @@ export async function checkRefs(project: Project, paths = project.book, there = 
           if (key && !notes.get(path)!.has(key)) add(path, node, t('脚注 {key} の内容が、この章にありません。', { key: `\`${key}\`` }), n.attrs.raw)
           const trouble = n.type.name === 'mathInline' && mathTrouble(n.attrs.tex, project.macros)
           if (trouble) add(path, node, trouble, `$${n.attrs.tex}$`)
+          else if (n.type.name === 'mathInline') {
+            const unsafe = exportUnsafeCommands(n.attrs.tex, project.macros)
+            if (unsafe.length) add(path, node, t('数式の中の {cmds} は、EPUB や Word への書き出しで表示できないことがあります。', { cmds: unsafe.join('、') }), `$${n.attrs.tex}$`, null, true, 'export')
+          }
         })
       if (node.type.name === 'mathBlock') {
         const trouble = mathTrouble(node.attrs.tex, project.macros)
         if (trouble) add(path, node, trouble)
+        else {
+          const unsafe = exportUnsafeCommands(node.attrs.tex, project.macros)
+          if (unsafe.length) add(path, node, t('数式の中の {cmds} は、EPUB や Word への書き出しで表示できないことがあります。', { cmds: unsafe.join('、') }), '', null, true, 'export')
+        }
       }
       if (node.type.name === 'figure') {
         const { src } = node.attrs
@@ -158,9 +179,11 @@ export async function checkRefs(project: Project, paths = project.book, there = 
       if (!label) return
       const all = defined.get(label)!
       if (all.length > 1 && all[0].node !== node) add(path, node, t('ラベル {key} は、「{title}」でも使われています。', { key: `\`${label}\``, title: project.title(all[0].path) }))
-      if (/^(fig|tbl)-./.test(label) && !used.has(label)) add(path, node, t('この{kind}は、本文から参照されていません。', { kind: inBook(REF_KINDS[label.slice(0, 3)]) }), '', null, true)
+      if (/^(fig|tbl)-./.test(label) && !used.has(label)) add(path, node, t('この{kind}は、本文から参照されていません。', { kind: inBook(REF_KINDS[label.slice(0, 3)]) }), '', null, true, 'unreferenced')
     })
     for (const f of figures) if (!(await there(f.file))) add(path, f.node, t('図のファイル {file} が見つかりません。', { file: `\`${f.src}\`` }))
   }
+  out.push(...checkSymbolConflicts(project, paths))
+  out.push(...checkUnitProblems(project, paths))
   return out
 }
