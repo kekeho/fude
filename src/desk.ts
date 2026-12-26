@@ -1,5 +1,5 @@
 import { cmdKey } from './platform/keys'
-import { bidsOf, moved, sliceAt } from './transplant'
+import { bidsOf, carried, labelsIn, moved, sliceAt } from './transplant'
 import type { Redline } from './review/redline'
 import { RUBY_FILES } from './qmd/ruby'
 import type { CoverStore } from './cover/store'
@@ -25,7 +25,7 @@ import { schema } from './editor/schema'
 import { onTap } from './editor/tap'
 import type { Ref } from './logic/graph'
 import type { Backend, ProjectInfo } from './platform/backend'
-import { unitAt, wordingAt, Project, type Lifted } from './project'
+import { unitAt, wordingAt, Project, type Chapter, type Lifted } from './project'
 import { outlineOf } from './book'
 import { countDrafts, liftDrafts } from './qmd/drafts'
 import { parseAttrs, retarget } from './qmd/attrs'
@@ -1428,8 +1428,12 @@ export class Desk {
     if (out.length) this.project.changed()
     return out
   }
+  /** ラベルを替えた書き換えの、`Project.renames` での番号。 */
+  private readonly renamed = new WeakMap<Amended[], number>()
   /** まとめて書き換えたものを、まとめて戻す。そのあとで手を入れた章は残し、その数を返す。 */
   unamend(done: Amended[]): number {
+    const at = this.renamed.get(done)
+    if (at !== undefined) this.project.renames[at].undone = true
     let left = 0
     for (const { path, before, after, tied } of done) {
       const col = this.columnOf(path)
@@ -1465,7 +1469,7 @@ export class Desk {
     const [a, b] = [project.chapter(from), project.chapter(to)]
     // 消すと、いまの場所の覚え書きも動く。先に写しを取っておく。
     const kept = { a: structuredClone(a.sidecar), b: structuredClone(b.sidecar), logic: project.logic }
-    project.gave(from, to)
+    project.gave(from, to, ids)
     // ⌘Z で片方の章だけが戻ると、節がどちらからも消える。章ごとの取り消しには入れない。
     const done = this.amend([from], (state) => state.tr.delete(range.from, range.to).setMeta('addToHistory', false))
     // 結び付きは、文を入れる前に渡す。入れたときに、新しい場所を覚え直せる。
@@ -1482,7 +1486,8 @@ export class Desk {
     for (const c of this.columns) if (c.path === from || c.path === to) this.resetPins(c)
     project.reindex()
     project.changed()
-    const touched = () => done.filter(({ path, after }) => !project.chapters.get(path)?.doc.eq(after)).length
+    // 読み直した章は、メモなどの持ち主も替わっている。古いほうに書き戻すと、失われる。
+    const touched = () => (project.chapter(from) !== a || project.chapter(to) !== b ? done.length : 0) || done.filter(({ path, after }) => !project.chapters.get(path)?.doc.eq(after)).length
     const undoMove = () => {
       // 片方だけを戻すと、節が二重になるか、どちらからも消える。どちらかに手が入っていたら、何もしない。
       if (touched()) return touched()
@@ -1490,7 +1495,7 @@ export class Desk {
       this.syncPins()
       const now = { a: a.sidecar, b: b.sidecar }
       this.unamend(done)
-      project.gave(to, from)
+      project.gave(to, from, ids)
       // 移してから書いたメモなどは残し、前からあるものは、元の章の元の場所に戻す。
       const back = <K extends 'notes' | 'evidence' | 'findings'>(key: K, side: 'a' | 'b') => {
         type Item = { id: string; block: string; quote: Place['quote'] }
@@ -1513,6 +1518,18 @@ export class Desk {
     }
     this.crossing = { intact: () => !touched() && (this.path === from || this.path === to), undo: undoMove }
     return undoMove
+  }
+  /**
+   * 節を別の章へ移し、すぐに書く。移す前に、両方の章のファイルを確かめる。
+   * ほかのアプリの変更とぶつかっている章との間では、移さない。ぶつかったまま移すと、読み直したときに、節を合わせ直すことになる。
+   * 移せなければ null。
+   */
+  async relocate(bid: string, from: string, to: string, options: { rest?: boolean; top?: boolean } = {}): Promise<(() => number) | null> {
+    await this.checkDisk()
+    if (this.status.kind === 'conflict') throw new Error(t('ほかのアプリの変更とぶつかっている章があります。解決してから移動してください'))
+    const back = this.moveSection(bid, from, to, options)
+    if (back) await this.save()
+    return back
   }
   /** 直前の、章をまたぐ移動。手を入れる前の ⌘Z は、両方の章を戻す。 */
   crossing: { intact: () => boolean; undo: () => unknown } | null = null
@@ -1730,13 +1747,24 @@ export class Desk {
     this.focus()
   }
 
+  /** ラベル `label` の付いた段落。 */
+  private labelled(label: string, paths: string[]): string | undefined {
+    for (const p of paths) for (const [bid, l] of labelsIn(this.project.chapter(p).doc)) if (l === label) return bid
+  }
+  /** いくつものラベルを、いちどに替える。入れ替えていても、替えたばかりのものをもう一度替えないように、仮の名前を挟む。 */
+  private renameAll(pairs: [from: string, to: string][], paths: string[], among?: (bid: string) => boolean): boolean {
+    const quiet = (state: EditorState) => state.tr.setMeta('addToHistory', false)
+    const steps = pairs.some(([, to]) => pairs.some(([from]) => from === to)) ? [...pairs.map(([from], i) => [from, `fude-moving-${i}`]), ...pairs.map(([, to], i) => [`fude-moving-${i}`, to])] : pairs
+    return steps.map(([from, to]) => this.rename(from, to, paths, quiet, among).length).some((n) => n > 0)
+  }
   /** ラベルや文献のキーを替えたとき、本の中の参照と引用をすべて合わせる。 */
-  rename(from: string, to: string, paths = this.project.order, start = (state: EditorState, _path: string) => state.tr): Amended[] {
-    return this.amend(paths, (state, path) => {
+  rename(from: string, to: string, paths = this.project.order, start = (state: EditorState, _path: string) => state.tr, among: (bid: string) => boolean = () => true): Amended[] {
+    const done = this.amend(paths, (state, path) => {
       const tr = start(state, path)
       const set = (pos: number, node: Node, name: string, value: string) => value !== node.attrs[name] && tr.setNodeMarkup(pos, undefined, { ...node.attrs, [name]: value }, node.marks)
       // `start` が替えた属性を残すため、替えたあとのノードから読む。属性だけを替えるので、場所は動かない。
-      state.doc.descendants((old, pos) => {
+      state.doc.descendants((old, pos, parent) => {
+        if (parent === state.doc && !among(old.attrs.bid)) return false
         const node = tr.doc.nodeAt(pos) ?? old
         if (node.type.name === 'cite') set(pos, node, 'raw', renameKey(node.attrs.raw, from, to))
         else if (node.type.name === 'rawBlock') set(pos, node, 'text', (node.attrs.text as string).replace(/\[[^\][]*@[^\][]*\]/g, (raw) => renameKey(raw, from, to)))
@@ -1744,6 +1772,8 @@ export class Desk {
       })
       return tr
     })
+    if (done.length) this.renamed.set(done, this.project.renames.push({ from, to, paths: new Set(done.map((d) => d.path)), block: this.labelled(to, this.project.editionOf(done[0].path).shelf) }) - 1)
+    return done
   }
 
   /** 表記をルールに合わせる。`which` に当てはまるものだけを、章をまたいで直す。 */
@@ -1857,11 +1887,54 @@ export class Desk {
     }
   }
 
+  /**
+   * 読み直した章と、ほかの章とで、替えたラベルが食い違わないようにする。`old` は、読み直す前の章。合わせたら true。
+   * まだ書いていなかった変更だけを見る。ほかの道具が自分で替えたラベルには、手を出さない。
+   */
+  private rejoin(old: Chapter, came: ReadonlySet<string>): boolean {
+    const { project } = this
+    const { path } = old
+    const known = (key: string, p = path) => project.editionOf(p).labels.has(key) || project.bib.some((b) => b.key === key)
+    // この章の参照。続けて替えていたら、最後のラベルまでたどる。
+    const now = new Map<string, { to: string; block: string | undefined }>()
+    for (const { from, to, paths, block, undone } of project.renames.slice(old.renames)) {
+      if (undone || !paths.has(path)) continue
+      for (const [first, last] of now) if (last.to === from) now.set(first, { to, block })
+      // 取り消してから、別の名前に替え直していることもある。
+      if (!known(now.get(from)?.to ?? '')) now.set(from, { to, block })
+    }
+    const shelf = project.editionOf(path).shelf
+    // 替える前の名前が、別の段落に付いていることもある。替えたときと同じ段落に、いまのラベルが付いているなら合わせる。
+    const ours = [...now].filter(([from, { to, block }]) => from !== to && known(to) && (this.labelled(to, shelf) === block ? !!block || !known(from) : !known(from) && !(block && shelf.some((p) => labelsIn(project.chapter(p).doc).has(block)))))
+    let joined = this.renameAll(ours.map(([from, { to }]) => [from, to]), [path], (bid) => !came.has(bid))
+    // この章のラベル。読み直して元に戻ったら、ほかの章の参照も戻す。
+    const saved = labelsIn(old.saved)
+    const is = new Set(labelsIn(project.chapter(path).doc).values())
+    const back = [...labelsIn(old.doc)].flatMap(([bid, label]): [string, string][] => {
+      const was = saved.get(bid)
+      // いまのラベルが、ほかの章の段落にも付いているなら、どちらへの参照か分からない。
+      return was && was !== label && is.has(was) && (!known(label) || is.has(label)) ? [[label, was]] : []
+    })
+    joined = this.renameAll(back, project.order.filter((p) => p !== path && !back.some(([label]) => known(label, p) && project.editionOf(p) !== project.editionOf(path)))) || joined
+    // 移してきて残した段落の参照は、替えたあとのまま。ほかの章と同じに戻す。
+    joined = this.renameAll(back, [path], (bid) => came.has(bid)) || joined
+    return joined
+  }
   /** 原稿をファイルから読み直す。`gently` なら、書いていない編集があるとき（待つあいだに書き始めたときも）読み直さず、false を返す。 */
   async reload(path: string, gently = false): Promise<boolean> {
-    const before = this.columnOf(path)
-    if (before) this.syncPins(before)
-    if (!(await this.project.reload(path, gently))) return false
+    const { project } = this
+    const old = project.chapter(path)
+    let [mended, unsure] = [false, false]
+    let told: string[] = []
+    let came: ReadonlySet<string> = new Set()
+    // メモなどを、ほかの章に渡すことがある。
+    this.syncAll()
+    const keep = (old: Chapter) => {
+      const kept = carried(old, [...project.chapters.values()].filter((c) => c !== old), project)
+      came = kept.came
+      return { came, into: (fresh: Chapter, was: ReadonlyMap<string, string>) => void ({ mended, unsure, told } = kept.into(fresh, was)) }
+    }
+    if (!(await project.reload(path, keep, gently))) return false
     this.states.delete(path)
     // 待つあいだに、章を替えたり、列を閉じたりしていることがある。
     const col = this.columnOf(path)
@@ -1869,7 +1942,12 @@ export class Desk {
       col.editor.view.updateState(this.fresh(path, col.plugins))
       this.resetPins(col)
     }
+    for (const c of this.columns) if (told.includes(c.path)) this.resetPins(c)
     if (this.status.kind === 'conflict') this.status = { kind: 'saved', message: '' }
+    mended = this.rejoin(old, came) || mended
+    if (unsure) this.say(t('移した節を失わないように残しました。同じ文が2か所にないか確認してください'), undefined, 20_000)
+    else if (mended) this.say(t('ほかの章と食い違わないように、章をまたぐ変更（節の移動やラベルの変更）は残しました'), undefined, 10_000)
+    if (this.project.dirty) this.schedule()
     this.changed()
     return true
   }
