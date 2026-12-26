@@ -2,6 +2,8 @@ import { cmdKey } from './platform/keys'
 import { bidsOf, carried, labelsIn, moved, sliceAt } from './transplant'
 import type { Redline } from './review/redline'
 import { RUBY_FILES } from './qmd/ruby'
+import { SCIENCE_FILES } from './qmd/science'
+import { renderPdfToPng } from './evidence/pdf'
 import type { CoverStore } from './cover/store'
 import type { FigureStore } from './figure/store'
 import { Editor } from '@tiptap/core'
@@ -250,9 +252,9 @@ export class Desk {
       },
       editorProps: {
         // 表計算などは、文字と一緒に画像も持ってくる。文字があれば、文字を使う。
-        handlePaste: (_view, e) => !e.clipboardData?.getData('text/plain') && this.takeFigures(pictures(e.clipboardData), this.state.selection.from),
+        handlePaste: (_view, e) => !e.clipboardData?.getData('text/plain') && this.takeFigures(pictures(e.clipboardData, true), this.state.selection.from),
         handleDrop: (view, e, _slice, moved) => {
-          const files = moved ? [] : pictures(e.dataTransfer)
+          const files = moved ? [] : pictures(e.dataTransfer, true)
           // 落としただけでは、カーソルは元の列に残っている。
           if (files.length && col) this.enter(col)
           return this.takeFigures(files, view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? 0)
@@ -1108,11 +1110,39 @@ export class Desk {
   }
   /** 書き換えた画像を、原稿に出し直す。 */
   private stamps = new Map<string, number>()
+  /** 外部アプリで開いた図のパスと、開いた時点のバイト長・先頭末尾の簡易指紋。 */
+  private watchedFigures = new Map<string, string>()
   private freshImage(path: string) {
     this.images.delete(path)
     this.drawn.delete(path)
     this.stamps.set(path, (this.stamps.get(path) ?? 0) + 1)
     refs.update({ labels: this.project.labels, bib: this.project.bib, citeStyle: this.project.citeStyle, citeNumbers: this.project.citeNumbers() })
+  }
+  private fingerprint(bytes: Uint8Array): string {
+    let h = bytes.length
+    for (let i = 0; i < bytes.length; i += Math.max(1, Math.floor(bytes.length / 256))) h = (h * 31 + bytes[i]) | 0
+    return `${bytes.length}:${h}`
+  }
+  /** 図のファイルを既定のアプリで開く。戻ってきたときに変更があれば原稿の図を更新する。 */
+  async openFigureExternal(bid: string) {
+    const hit = findBlock(this.state.doc, bid)
+    const src = hit?.node.attrs.src as string | undefined
+    const path = src ? resolvePath(this.path, src) : null
+    if (!path) return
+    const bytes = await this.project.backend.readBytes(path).catch(() => null)
+    if (bytes) this.watchedFigures.set(path, this.fingerprint(bytes))
+    try {
+      await this.project.backend.exporter.open(path, false)
+    } catch (e) {
+      this.say(e instanceof Error ? e.message : String(e))
+    }
+  }
+  /** 図の画像をディスクから読み直す。 */
+  reloadFigure(bid: string) {
+    const hit = findBlock(this.state.doc, bid)
+    const src = hit?.node.attrs.src as string | undefined
+    const path = src ? resolvePath(this.path, src) : null
+    if (path) this.freshImage(path)
   }
   /** fude で描いた図か。 */
   private drawn = new Map<string, Promise<boolean>>()
@@ -1204,13 +1234,19 @@ export class Desk {
     return true
   }
 
-  /** 画像を `figures/` に置き、その場所を返す。同じものがもうあれば、それを使う。 */
+  /** 画像を `figures/` に置き、その場所を返す。同じものがもうあれば、それを使う。PDF の図は、EPUB・Web・Word 用の PNG も並べて作る。 */
   private async keepFigure(file: File, into = this.path): Promise<string> {
     const { backend } = this.project
     const folder = this.figuresFor(into)
     const { name, data } = await prepared(file, 'figure')
     const there = await backend.readBytes(`${folder}/${name}`).catch(() => null)
-    return there?.length === data.length && there.every((b, i) => b === data[i]) ? `${folder}/${name}` : backend.addFile(folder, name, data)
+    const saved = there?.length === data.length && there.every((b, i) => b === data[i]) ? `${folder}/${name}` : await backend.addFile(folder, name, data)
+    if (/\.pdf$/i.test(saved)) {
+      const pngName = saved.split('/').at(-1)!.replace(/\.pdf$/i, '.png')
+      const png = await renderPdfToPng(data)
+      if (png) await backend.addFile(folder, pngName, png).catch(() => {})
+    }
+    return saved
   }
   /** ファイルの名前から付ける、まだ使っていないラベル。日本語の名前なら、本人が決める。 */
   private figureLabel(path: string, doc = this.state.doc): string {
@@ -1244,16 +1280,27 @@ export class Desk {
     }).catch((e) => this.say(t('画像を追加できません: {why}', { why: e instanceof Error ? e.message : String(e) })))
   }
 
-  /** `from` の原稿から見た場所の画像。 */
+  /** `from` の原稿から見た場所の画像。PDF の図は1ページ目を PNG に描いて見せる。 */
   image(href: string, from = this.path): Promise<string | null> {
     const path = resolvePath(from, href)
-    const mime = path && MIME[path.split('.').at(-1)!.toLowerCase()]
+    const ext = path?.split('.').at(-1)!.toLowerCase()
+    const isPdf = ext === 'pdf'
+    const mime = path && (isPdf ? 'image/png' : MIME[ext!])
     if (!mime) return Promise.resolve(null)
     if (!this.images.has(path)) {
       const { readBytes } = this.project.backend
       // 言語版に自分の図がなければ、元の本の図を見せる。
       const main = mainFigure(this.project, path)
-      const load = readBytes(path).catch((e) => (main ? readBytes(main) : Promise.reject(e))).then((bytes) => URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime })))
+      const load = readBytes(path)
+        .catch((e) => (main ? readBytes(main) : Promise.reject(e)))
+        .then(async (bytes) => {
+          if (isPdf) {
+            const png = await renderPdfToPng(bytes)
+            if (!png) return null
+            return URL.createObjectURL(new Blob([png as BlobPart], { type: 'image/png' }))
+          }
+          return URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }))
+        })
       this.images.set(path, load.catch(() => (this.images.delete(path), null)))
     }
     return this.images.get(path)!
@@ -1855,7 +1902,10 @@ export class Desk {
       else if (this.project.dirty) this.schedule()
       else if (!this.facing.every((path) => this.project.faithful(path))) this.status = { kind: 'error', unfaithful: true, message: t('保存すると記法が変わる段落があります。原稿の差分を確認してください') }
       else this.status = { kind: 'saved', message: '' }
-      if (!conflicts.length) void this.readyGloss()
+      if (!conflicts.length) {
+        void this.readyGloss()
+        void this.readyScience()
+      }
     } catch (e) {
       // ぶつかった章の知らせは、本人が決めるまで消さない。書けなかった章は、また書きに行く。
       if (!waiting.length || this.status.kind !== 'conflict') this.status = { kind: 'error', message: t('保存できません: {why}', { why: e instanceof Error ? e.message : String(e) }) }
@@ -1872,12 +1922,37 @@ export class Desk {
     }
   }
 
+  private async readyScience() {
+    try {
+      if (await this.project.readyScience()) {
+        const msg =
+          this.project.lastScienceReason === 'table'
+            ? t('結合した表を書き出せるように、本の設定（_quarto.yml）に1行追加しました')
+            : this.project.lastScienceReason === 'pdf'
+              ? t('PDF の図を書き出せるように、本の設定（_quarto.yml）に1行追加しました')
+              : t('化学式や単位を書き出せるように、本の設定（_quarto.yml）に1行追加しました')
+        this.say(msg, undefined, 10_000)
+      }
+    } catch {
+      this.say(t('_quarto.yml の形式を解析できません。metadata-files に {file} を手動で追加してください。', { file: SCIENCE_FILES.yml }), undefined, 20_000)
+    }
+  }
+
   /** ほかの道具が原稿を直していたら読み直す。こちらにも編集があれば、知らせて待つ。 */
   async checkDisk() {
     if (this.status.kind === 'conflict') return
     await this.project.refreshLogic().catch(() => {})
     await this.project.readTerms().catch(() => {})
     await this.project.refreshBib().catch(() => {})
+    for (const [path, was] of this.watchedFigures) {
+      const bytes = await this.project.backend.readBytes(path).catch(() => null)
+      if (!bytes) continue
+      const now = this.fingerprint(bytes)
+      if (now !== was) {
+        this.watchedFigures.set(path, now)
+        this.freshImage(path)
+      }
+    }
     for (const path of this.project.order) {
       if (!(await this.project.diskChanged(path).catch(() => false))) continue
       if (await this.reload(path, true)) continue

@@ -496,13 +496,21 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 .table-tools .sep { width: 1px; height: 16px; margin: 0 5px; background: var(--line); }
 .table-tools .icon.is-on { background: var(--fill-2); color: var(--ink); }
 .table-tools .icon:disabled { opacity: 0.3; }
+.table-cell-menu { position: fixed; z-index: 31; min-width: 168px; }
+.table-notes-box { position: fixed; z-index: 30; display: grid; gap: 6px; padding: 8px 10px; }
+.table-note-row { display: flex; align-items: center; gap: 6px; }
+.table-note-row input { flex: 1; min-width: 0; font-size: calc(12.5px * var(--ui)); }
+.table-notes { margin: 8px 0 0; font-size: calc(var(--size) * 0.82); color: var(--ink-2); }
+.table-notes p { margin: 2px 0; }
+.table-note-mark { font-size: 0.72em; margin-right: 2px; color: var(--ink-2); }
+.raw-block td:empty::after, .raw-block th:empty::after { content: '\00a0'; }
 .cell-field { position: fixed; z-index: 29; padding: 4px 14px; border: 0; border-radius: 4px; outline: 2px solid var(--accent); outline-offset: 0; background: var(--paper); color: var(--ink); font: calc(var(--size) * 0.92)/1.7 var(--serif); field-sizing: content; resize: none; overflow: hidden; }
 .gloss { display: grid; gap: 8px; }
 .gloss label { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 8px; color: var(--ink-2); }
 .gloss textarea.words { font: calc(14px * var(--ui))/1.7 var(--sans); min-height: 4em; }
 .field.is-inline { width: min(380px, calc(100vw - 32px)); }
 .field textarea { width: 100%; font: calc(13px * var(--ui))/1.7 var(--mono); field-sizing: content; min-height: 2.1em; max-height: 46vh; resize: none; display: block; }
-.float .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; color: var(--ink-3); font-size: calc(12px * var(--ui)); }
+.float .foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; margin-top: 6px; color: var(--ink-3); font-size: calc(12px * var(--ui)); }
 .note-field { width: min(340px, calc(100vw - 32px)); padding: 8px; }
 .note-field textarea { display: block; width: 100%; line-height: 1.7; resize: none; overflow: hidden; padding: 5px 9px; }
 .note-field .btn svg { color: var(--todo); }
@@ -1215,6 +1223,14 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 .rules .now { color: var(--ink-3); overflow-wrap: anywhere; }
 .rules small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .rules .icon { margin-left: auto; }
+.symbols-box { display: grid; gap: 8px; }
+.symbols-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.symbols-form .sym-in, .symbols-form .unit-in { width: 5em; }
+.symbols-form .meaning-in { flex: 1; min-width: 7em; }
+.symbols-list { margin: 0; }
+.symbols-list li { padding-left: 4px; }
+.symbols-list li.is-allowed { opacity: 0.65; }
+.symbols-acts { margin-left: auto; display: flex; gap: 4px; }
 
 /* ───── パラグラフ設計表 ───── */
 ::highlight(topic) { background-color: var(--fill); }

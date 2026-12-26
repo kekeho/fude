@@ -14,6 +14,7 @@ import { remember } from '../settings'
 import { outlineOf, partTitle } from '../book'
 import { fileName } from '../evidence/name'
 import { citedIn, type Problem } from '../review/refs'
+import { inFolder } from '../editions/edition'
 import type { Finding } from '../sidecar/types'
 import { useDesk, useStored } from './hooks'
 import { TermGroups, type Variant } from './Terms'
@@ -196,7 +197,10 @@ export function ReviewPane({ range, setRange, problems, variants, addTerm }: { r
         <Stale />
         <MissingSources />
         {!project.front && <TermGroups variants={variants} add={addTerm} />}
-        <Problems name={t('本文から参照されていない図と表 {n}件', { n: problems.filter((p) => p.minor).length })} list={problems.filter((p) => p.minor)} folded />
+        <SymbolsSection />
+        <Problems name={t('記号と数式の確認 {n}件', { n: problems.filter((p) => p.minor && (p.kind === 'symbol' || p.kind === 'macro' || p.kind === 'export')).length })} list={problems.filter((p) => p.minor && (p.kind === 'symbol' || p.kind === 'macro' || p.kind === 'export'))} folded />
+        <Problems name={t('単位の表記のゆれ {n}件', { n: problems.filter((p) => p.minor && p.kind === 'unit').length })} list={problems.filter((p) => p.minor && p.kind === 'unit')} folded />
+        <Problems name={t('本文から参照されていない図と表 {n}件', { n: problems.filter((p) => p.minor && (!p.kind || p.kind === 'unreferenced')).length })} list={problems.filter((p) => p.minor && (!p.kind || p.kind === 'unreferenced'))} folded />
         {findings.length > 0 && (
           <div className="group">
             {t('指摘 {n}件', { n: findings.length })}
@@ -675,6 +679,124 @@ function Problems({ name, list, folded = false }: { name: string; list: Problem[
             )}
           </article>
         ))}
+    </section>
+  )
+}
+
+/** 本で使う記号の一覧。数式のない本では出さず、普段は畳んでおく (#45)。 */
+function SymbolsSection() {
+  const desk = useDesk()
+  const { project, path } = desk
+  const [open, setOpen] = useState(false)
+  const [sym, setSym] = useState('')
+  const [meaning, setMeaning] = useState('')
+  const [unit, setUnit] = useState('')
+  const entries = project.symbols
+
+  const hasMath = useMemo(() => {
+    if (entries.length > 0) return true
+    for (const p of project.book) {
+      let found = false
+      project.chapter(p).doc.descendants((n) => {
+        if (n.type.name === 'mathInline' || n.type.name === 'mathBlock') found = true
+        return !found
+      })
+      if (found) return true
+    }
+    return false
+  }, [project, project.version, entries.length])
+
+  if (!hasMath) return null
+
+  // 同じ記号に複数の意味が登録されている組（見送り済みも含めてトグル可能にする）。
+  const bySymbol = new Map<string, Set<string>>()
+  for (const e of entries) {
+    const set = bySymbol.get(e.symbol) ?? new Set<string>()
+    set.add(e.meaning)
+    bySymbol.set(e.symbol, set)
+  }
+  const duplicated = new Set([...bySymbol.entries()].filter(([, set]) => set.size > 1).map(([s]) => s))
+  const symbolsPath = inFolder('symbols.qmd', '', project.here.folder)
+  const hasPage = project.shelf.includes(symbolsPath)
+  const label = entries.length ? t('記号一覧 {n}件', { n: entries.length }) : t('記号一覧')
+
+  const add = (ev: React.FormEvent) => {
+    ev.preventDefault()
+    if (!sym.trim() || !meaning.trim()) return
+    const next = [...entries, { id: `sym-${Date.now()}`, symbol: sym.trim(), meaning: meaning.trim(), unit: unit.trim(), chapter: path }]
+    void project.saveSymbols(next)
+    setSym('')
+    setMeaning('')
+    setUnit('')
+  }
+  const remove = (id: string) => {
+    const target = entries.find((e) => e.id === id)
+    if (!target) return
+    const before = entries
+    void project.saveSymbols(entries.filter((e) => e.id !== id))
+    desk.say(t('記号「{x}」を削除しました', { x: target.symbol }), { name: t('取り消す'), run: () => void project.saveSymbols(before) }, 10_000)
+  }
+  const toggleAllow = (id: string) => void project.saveSymbols(entries.map((e) => (e.id === id ? { ...e, allowed: !e.allowed } : e)))
+  const exportPage = () => {
+    void project.writeSymbolsPage().then(
+      (pagePath) => desk.say(t('巻末の記号一覧（symbols.qmd）を書き出しました'), { name: t('ページを表示'), run: () => desk.open(pagePath) }, 10_000),
+      (e) => desk.say(e instanceof Error ? e.message : String(e)),
+    )
+  }
+
+  return (
+    <section aria-label={label}>
+      <div className="group">
+        <button type="button" className="fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'down' : 'right'} />
+          {label}
+        </button>
+      </div>
+      {open && (
+        <div className="finding symbols-box">
+          <form className="symbols-form" onSubmit={add}>
+            <input type="text" className="sym-in" placeholder={t('記号')} value={sym} onChange={(e) => setSym(e.target.value)} />
+            <input type="text" className="meaning-in" placeholder={t('意味')} value={meaning} onChange={(e) => setMeaning(e.target.value)} />
+            <input type="text" className="unit-in" placeholder={t('単位')} value={unit} onChange={(e) => setUnit(e.target.value)} />
+            <button type="submit" className="btn is-small is-on" disabled={!sym.trim() || !meaning.trim()}>
+              {t('追加')}
+            </button>
+          </form>
+          {entries.length > 0 && (
+            <ul className="rules symbols-list">
+              {entries.map((e) => (
+                <li key={e.id} className={e.allowed ? 'is-allowed' : ''}>
+                  <span dangerouslySetInnerHTML={{ __html: qmdInlineHtml(e.symbol.startsWith('$') ? e.symbol : `$${e.symbol}$`) }} />
+                  <span>{e.meaning}</span>
+                  {e.unit && <span className="quiet">({e.unit})</span>}
+                  <span className="symbols-acts">
+                    {duplicated.has(e.symbol) && (
+                      <button type="button" className="btn is-small" onClick={() => toggleAllow(e.id)}>
+                        {e.allowed ? t('見送りを解除') : t('見送る')}
+                      </button>
+                    )}
+                    <button type="button" className="btn is-small" onClick={() => remove(e.id)}>
+                      {t('削除')}
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {entries.length > 0 && (
+            <div className="replies">
+              <button type="button" className="btn is-small" onClick={exportPage}>
+                {t('記号一覧を書き出す')}
+              </button>
+              {hasPage && (
+                <button type="button" className="btn is-small" onClick={() => desk.open(symbolsPath)}>
+                  {t('ページを表示')}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   )
 }

@@ -49,12 +49,12 @@ export function SuggestMenu({ note, addReference, openReferences }: { note: () =
       setPickingBib(pos)
     }
     if (trigger.kind === 'inline') {
-      const inlines = INLINE_INSERTS.filter((i) => hit(i.key, i.name, t(i.name), i.words)).map((i) => ({ key: i.key, kind: '', name: t(i.name), more: '', run: () => insertInline(view, i.key, trigger.from, trigger.to) }))
+      const inlines = INLINE_INSERTS.filter((i) => (!i.onlyWhenTyped || q.length > 0) && hit(i.key, i.name, t(i.name), i.words)).map((i) => ({ key: i.key, kind: '', name: t(i.name), more: '', run: () => insertInline(view, i.key, trigger.from, trigger.to) }))
       const bib = { key: 'bib', kind: '', name: t('文献'), more: '', words: 'ぶんけん いんよう bib cite ref literature', run: openBibPicker }
       return [...inlines, ...(hit(bib.name, bib.words) ? [bib] : [])]
     }
     if (trigger.kind === 'insert') {
-      const blocks = INSERTS.filter((i) => hit(i.key, i.name, t(i.name), i.words)).map((i) => ({ key: i.key, kind: '', name: t(i.name), more: '', run: i.key === 'draw' || i.key === 'figure' ? () => (view.dispatch(state.tr.delete(trigger.from, trigger.to)), i.key === 'draw' ? void desk.drawFigure() : desk.pickFigure()) : () => insertBlock(view, i.key, trigger.from, trigger.to) }))
+      const blocks = INSERTS.filter((i) => (!i.onlyWhenTyped || q.length > 0) && hit(i.key, i.name, t(i.name), i.words)).map((i) => ({ key: i.key, kind: '', name: t(i.name), more: '', run: i.key === 'draw' || i.key === 'figure' ? () => (view.dispatch(state.tr.delete(trigger.from, trigger.to)), i.key === 'draw' ? void desk.drawFigure() : desk.pickFigure()) : () => insertBlock(view, i.key, trigger.from, trigger.to) }))
       const others = [
         { key: 'bib', kind: '', name: t('文献'), more: '', words: 'ぶんけん いんよう bib cite literature', run: openBibPicker },
         { key: '@', kind: '', name: t('参照'), more: '@', words: 'さんしょう ref', run: () => view.dispatch(state.tr.insertText('@', trigger.from, trigger.to)) },

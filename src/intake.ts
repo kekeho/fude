@@ -1,5 +1,6 @@
 import { parse as parseYaml } from 'yaml'
 import { schema } from './editor/schema'
+import { t } from './i18n'
 import { lengthOf } from './progress'
 import { matching } from './qmd/markdown'
 import { parse, parseInline, type Json } from './qmd/parse'
@@ -173,11 +174,42 @@ function blocksOf(text: string, ja: boolean): Json[] {
   return out
 }
 
+/**
+ * LaTeX から Pandoc 経由で変換した Markdown を、Quarto の相互参照と数式ラベルの形に整える。
+ * 変換できずに残った TikZ などの環境は原文のまま残し、場所をメモで知らせる。
+ */
+export function normalizeLatex(source: string): { text: string; notes: Draft['notes'] } {
+  const notes: Draft['notes'] = []
+  let text = source
+    // {#fig:foo}, {#tbl:bar}, {#sec:baz}, {#eq:qux} を Quarto のハイフン形式にする。
+    .replace(/\{#(fig|tbl|sec|eq|thm|def|lem|prp|cor|exm|exr|alg):([\w-]+)([^}]*)\}/g, '{#$1-$2$3}')
+    // \eqref{eq:foo}, \ref{fig:foo} を Quarto の @eq-foo, @fig-foo にする。
+    .replace(/\\(?:eq)?ref\{(fig|tbl|sec|eq|thm|def|lem|prp|cor|exm|exr|alg):([\w-]+)\}/g, '@$1-$2')
+    .replace(/\\(?:eq)?ref\{(fig|tbl|sec|eq|thm|def|lem|prp|cor|exm|exr|alg)-([\w-]+)\}/g, '@$1-$2')
+    // \begin{equation}...\label{eq:foo}\end{equation} を $$ ... $$ {#eq-foo} にする。
+    .replace(/\$\$\s*\\begin\{equation\}([\s\S]*?)\\end\{equation\}\s*\$\$/g, (_, inner: string) => {
+      let label = ''
+      const cleaned = inner.replace(/\\label\{(?:eq[:\-])?([\w-]+)\}/, (_, id: string) => {
+        label = ` {#eq-${id}}`
+        return ''
+      })
+      return `$$\n${cleaned.trim()}\n$$${label}`
+    })
+  // 変換できなかった LaTeX 環境（tikzpicture など）があれば、原文を残しつつメモで知らせる。
+  for (const m of text.matchAll(/\\begin\{(tikzpicture|circuitikz|chemfig|pgfplots)\}[\s\S]*?\\end\{\1\}/g)) {
+    notes.push({ exact: m[0].slice(0, 40), body: t('LaTeX の {env} 環境は変換せず、そのまま残しました。', { env: m[1] }) })
+  }
+  return { text, notes }
+}
+
 /** 章に分ける。見出しの前に文章があれば、原稿の題かファイル名を題にした章にする。 */
 export function draftsOf({ name: file, kind, text: raw, commented }: Taken, ja: boolean): Draft[] {
   const front = kind === 'text' ? null : frontOf(raw)
   const body = front ? [front.abstract, front.rest].filter(Boolean).join('\n\n') : raw
-  const { text, notes } = commented ? liftComments(body) : { text: body, notes: [] }
+  const lifted = commented ? liftComments(body) : { text: body, notes: [] }
+  const normalized = kind === 'markdown' ? normalizeLatex(lifted.text) : { text: lifted.text, notes: [] }
+  const text = normalized.text
+  const notes = [...lifted.notes, ...normalized.notes]
   // 見出しのない原稿は、題のスタイルの段落を章の題にする。それもなければファイル名。
   const name = (front?.title && bare(commented ? liftComments(front.title).text : front.title)) || file
   let blocks = kind === 'text' ? blocksOf(text, ja) : (parse(ja ? fromAozora(text) : text).doc.content ?? []).filter((n) => n.type !== 'frontmatter')

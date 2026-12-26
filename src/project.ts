@@ -1,5 +1,6 @@
 import { isWired, wire } from './cover/wiring'
 import { FILTER, ownGloss, RUBY_FILES, RUBY_YML, usesGloss } from './qmd/ruby'
+import { ownScience, SCIENCE_FILES, SCIENCE_FILTER, SCIENCE_YML, scienceReason, type ScienceReason } from './qmd/science'
 import type { Node } from '@tiptap/pm/model'
 import { parse as parseYaml } from 'yaml'
 import { appendChapter, canArrange, insertChapter, listedChapters as chapterFiles } from './chapters'
@@ -21,7 +22,7 @@ import { parseBib, type BibEntry } from './qmd/bib'
 import { citeNumbersOf, detectCiteStyle, type CiteStyle } from './qmd/citeStyle'
 import { formatEntry, insertEntry, keyFor, mannerOf, readEntries, removeEntry, replaceEntry, type Found, type RawEntry } from './qmd/bibfile'
 import { countDrafts, liftDrafts, lowerDrafts } from './qmd/drafts'
-import { readMacros, texFiles } from './qmd/macros'
+import { mergeMacros, readMacros, readMacroWarnings, texFiles, type MacroWarning } from './qmd/macros'
 import { readNotes } from './qmd/texWords'
 import { openQmd, type Opened } from './qmd/open'
 import type { Json } from './qmd/parse'
@@ -33,6 +34,7 @@ import { mergeLogic, mergeSidecar } from './sidecar/merge'
 import { isEmpty, readSidecar, writeSidecar, type Anchor, type DraftKind, type Evidence, type Finding, type Note, type Place, type Proposal, type Sidecar, type Topic } from './sidecar/types'
 import { inBook, setBookLang, t, withBookLang } from './i18n'
 import { addTerm, dropTerm, loadTerms, TERMS_FILE, type Term } from './review/terms'
+import { readSymbols, SYMBOLS_FILE, symbolsMarkdown, writeSymbols, type SymbolEntry } from './review/symbols'
 
 export interface Chapter {
   path: string
@@ -126,8 +128,10 @@ export class Project {
   bib: BibEntry[] = []
   /** 本が定めた数式の命令。 */
   macros: Record<string, string> = {}
+  /** 読み取れなかったマクロ定義（ファイル名付き）。 */
+  macroWarnings: (MacroWarning & { file: string })[] = []
   /** 命令の、引数の数と説明。 */
-  notation: Record<string, { args: number; note: string }> = {}
+  notation: Record<string, { args: number; optional?: string; note: string }> = {}
   /** 本が決めた表記のルール（`prh.yml`）。元の本の言語のものなので、言語版では使わない。 */
   get terms(): Term[] {
     return this.front || this.writing ? NONE : this.rules
@@ -136,6 +140,9 @@ export class Project {
   logic: Logic = { version: 1, edges: [] }
   private logicDisk: string | null = null
   private logicDirty = false
+  /** 本で使う記号の一覧（.fude/symbols.json）。 */
+  symbols: SymbolEntry[] = []
+  private symbolsDisk: string | null = null
   private listeners = new Set<() => void>()
   version = 0
 
@@ -150,6 +157,8 @@ export class Project {
     p.attend('')
     p.logicDisk = await backend.readText(LOGIC_FILE)
     p.logic = readLogic(p.logicDisk)
+    p.symbolsDisk = await backend.readText(SYMBOLS_FILE).catch(() => null)
+    p.symbols = readSymbols(p.symbolsDisk)
     await Promise.all(p.order.map((path) => p.read(path)))
     await p.readBib()
     await p.readTerms()
@@ -326,8 +335,10 @@ export class Project {
     const texts = await Promise.all([...paths].map(async (path) => ({ path, text: await this.backend.readText(path).catch(() => null) })))
     this.bibFiles = texts.map((f) => ({ path: f.path, text: f.text ?? '' }))
     this.bib = this.bibFiles.flatMap((f) => parseBib(f.text))
-    const macros = await Promise.all(texFiles(this.info.quarto).map((p) => this.backend.readText(p).catch(() => null)))
-    this.macros = Object.assign({}, ...macros.map((t) => (t ? readMacros(t) : {})))
+    const texPaths = texFiles(this.info.quarto)
+    const macros = await Promise.all(texPaths.map((p) => this.backend.readText(p).catch(() => null)))
+    this.macros = mergeMacros(macros.map((t) => (t ? readMacros(t) : {})))
+    this.macroWarnings = macros.flatMap((t, i) => (t ? readMacroWarnings(t).map((w) => ({ ...w, file: texPaths[i] })) : []))
     this.notation = Object.assign({}, ...macros.map((t) => (t ? readNotes(t) : {})))
   }
   /** ほかの道具が文献ファイルを直していたら読み直す。 */
@@ -342,7 +353,41 @@ export class Project {
   }
 
   /** 原稿のほかに、本をつくるのに要るもの。fude が書き換えることがあるので、原稿と一緒にコミットする。 */
-  isPart = (path: string): boolean => path.startsWith('figures/') || /^sources\/(?:[^/]+\.svg|\.gitignore)$/.test(path) || /^(?:[\w-]+\/)?_filters\/fude-(?:ruby|index)\.(?:lua|yml)$/.test(path) || /^(?:[\w-]+\/)?_styles\/[\w-]+\.csl$/.test(path) || path === BOOK_FILE || path === TERMS_FILE || this.editions.some((e) => e.folder && (path === `${e.folder}/${BOOK_FILE}` || path.startsWith(`${e.folder}/figures/`) || path.startsWith(`.fude/${e.folder}/`))) || this.bibFiles.some((f) => f.path === path)
+  isPart = (path: string): boolean => path.startsWith('figures/') || /^sources\/(?:[^/]+\.svg|\.gitignore)$/.test(path) || /^(?:[\w-]+\/)?_filters\/fude-(?:ruby|index|science)\.(?:lua|yml)$/.test(path) || /^(?:[\w-]+\/)?_styles\/[\w-]+\.csl$/.test(path) || path === BOOK_FILE || path === TERMS_FILE || this.editions.some((e) => e.folder && (path === `${e.folder}/${BOOK_FILE}` || path.startsWith(`${e.folder}/figures/`) || path.startsWith(`.fude/${e.folder}/`))) || this.bibFiles.some((f) => f.path === path)
+
+  /** 記号の一覧を更新して `.fude/symbols.json` に保存する。 */
+  saveSymbols(next: SymbolEntry[]): Promise<void> {
+    return this.enqueue(async () => {
+      const text = writeSymbols(next)
+      await this.backend.writeText(SYMBOLS_FILE, text, this.symbolsDisk).catch(() => this.backend.writeText(SYMBOLS_FILE, text, null))
+      this.symbolsDisk = text
+      this.symbols = next
+      this.changed()
+    })
+  }
+  /** 巻末の記号一覧ページ（`symbols.qmd`）を書き出し、目次に未登録なら本の終わりに追加する。 */
+  async writeSymbolsPage(file = 'symbols.qmd'): Promise<string> {
+    const { folder, quarto } = this.here
+    const path = inFolder(file, '', folder)
+    const content = symbolsMarkdown(this.symbols)
+    const chapters = chapterFiles(quarto ?? '')
+    const canAdd = canArrange(quarto) && !chapters.includes(file)
+    if (canAdd) {
+      const edit = (q: string) => {
+        const list = chapterFiles(q)
+        if (list.includes(file)) return q
+        const before = list.includes(PAGE_FILES.references) ? PAGE_FILES.references : list.includes(PAGE_FILES.index) ? PAGE_FILES.index : null
+        return before ? insertChapter(q, file, before, 'before') : appendChapter(q, file)
+      }
+      await this.arrangeTwins(edit, await this.arrange(edit, { path, text: content }, folder), folder)
+      return path
+    }
+    await this.enqueue(async () => {
+      const before = await this.backend.readText(path).catch(() => null)
+      await this.backend.writeText(path, content, before)
+    })
+    return path
+  }
 
   /**
    * ルビと圏点を使っている本に、書き出し用のフィルターを置き、本の設定に1行足す。足したときだけ true。
@@ -364,6 +409,35 @@ export class Project {
     })()
   }
   private glossed = new Set<string>()
+
+  /** 直近の `readyScience()` でフィルターを追加した理由。 */
+  lastScienceReason: ScienceReason = 'chem'
+
+  /**
+   * 化学式・単位・微分・ブラケット・結合表・PDF 図を使っている本に、書き出し用のフィルターを置き、本の設定に1行足す。
+   */
+  readyScience(): Promise<boolean> {
+    return (async () => {
+      let added = false
+      for (const { folder, shelf } of this.editions) {
+        if (this.scienced.has(folder)) continue
+        let reason: ScienceReason | null = null
+        for (const path of shelf) {
+          reason = scienceReason(this.chapter(path).disk)
+          if (reason) break
+        }
+        if (!reason) continue
+        this.scienced.add(folder)
+        const quarto = await this.backend.readText(inFolder(BOOK_FILE, '', folder))
+        if (quarto === null || ownScience(quarto) || isWired(quarto, SCIENCE_FILES.yml)) continue
+        await this.addFilter(folder, SCIENCE_FILES, SCIENCE_FILTER, SCIENCE_YML)
+        this.lastScienceReason = reason
+        added = true
+      }
+      return added
+    })()
+  }
+  private scienced = new Set<string>()
 
   // ───── 文献 ─────
 

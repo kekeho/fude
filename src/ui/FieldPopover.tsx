@@ -231,9 +231,16 @@ export function FieldPopover({ openReferences, addReference }: { openReferences:
           <div className="foot">
             <span>{t(NAMES[`${node.type.name}.${current.attr}`] ?? '')}</span>
             {field === 'figure.src' && (
-              <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => (closeField(desk.view, false), desk.replaceFigure(node.attrs.bid))}>
-                {t('ファイルを選択…')}
-              </button>
+              <>
+                <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => (closeField(desk.view, false), desk.replaceFigure(node.attrs.bid))}>
+                  {t('ファイルを選択…')}
+                </button>
+                {!TOUCH && value.trim() && !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(value.trim()) && (
+                  <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => (closeField(desk.view, false), void desk.openFigureExternal(node.attrs.bid))}>
+                    {t('別のアプリで開く')}
+                  </button>
+                )}
+              </>
             )}
             {field === 'figure.attrs' && (
               <button

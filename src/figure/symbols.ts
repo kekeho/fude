@@ -17,6 +17,7 @@ export const SYMBOLS: { name: string; items: { id: SymbolId; name: string }[] }[
   { name: '仕事と学び', items: of('book', 'folder', 'mail', 'calendar', 'clip', 'pencil', 'chart', 'trend', 'piechart', 'target', 'trophy', 'flask', 'atom', 'scale', 'puzzle', 'cube') },
   { name: '自然と乗り物', items: of('sun', 'moon', 'drop', 'flame', 'bolt', 'tree', 'leaf', 'mountain', 'car', 'train', 'ship', 'rocket') },
   { name: '印', items: of('check', 'xmark', 'warning', 'question', 'info', 'forbidden', 'add', 'refresh', 'share', 'bell', 'flag', 'clock', 'lens', 'gear', 'bulb', 'trash') },
+  { name: '理科', items: of('axes', 'spring-h', 'spring-v', 'pulley', 'slope', 'ground-h', 'wall-v', 'resistor-h', 'resistor-v', 'capacitor', 'inductor', 'dc-source', 'earth', 'switch-el', 'convex-lens', 'concave-lens', 'mirror', 'light-source', 'beaker', 'test-tube', 'burette', 'burner') },
   { name: '時間', items: [{ id: 'process', name: '時間軸' }, { id: 'event', name: '出来事' }, { id: 'interval', name: '期間' }] },
 ]
 
