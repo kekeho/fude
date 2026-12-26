@@ -27,6 +27,19 @@ describe('新しい本', () => {
     const title = 'C: "入門" #1 {draft} [@x]'
     expect(parse(newBook(plan({ title }))['_quarto.yml']).book.title).toBe(title)
   })
+  it('論文ひな形は単一原稿と文献・設定一式を生成する', () => {
+    for (const lang of ['ja', 'en'] as const) {
+      const files = newBook(plan({ lang, kind: 'paper', vertical: false, paper: '' }))
+      const y = parse(files['_quarto.yml'])
+      expect(y.book).toBeUndefined()
+      expect(y['number-sections']).toBe(true)
+      expect(y.bibliography).toBe('bib/references.bib')
+      expect(files['bib/references.bib']).toBe('')
+      expect(files['paper.qmd']).toContain('title: 夜の図書館')
+      expect(files['paper.qmd']).toContain('name: 山田 花子')
+      expect(files['paper.qmd']).toContain(lang === 'ja' ? '# はじめに {#sec-intro}' : '# Introduction {#sec-intro}')
+    }
+  })
   it('フォルダの名前にできない文字を除く', () => {
     expect(folderName('  ../夜の/図書館: 1  ')).toBe('夜の 図書館 1')
     expect(folderName('///')).toBe('')

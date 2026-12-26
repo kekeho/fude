@@ -5,6 +5,7 @@ import type { Node } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { isComment, divLabel, parseAttrs, refKind } from '../qmd/attrs'
 import { shortCite, type BibEntry } from '../qmd/bib'
+import { formatNumericList, type CiteStyle } from '../qmd/citeStyle'
 import { md, parseCite } from '../qmd/markdown'
 import { figureParts } from '../qmd/parse'
 import { toQmd } from '../qmd/serialize'
@@ -21,6 +22,8 @@ Object.assign(globalThis, { katex: withMacros, attrVal: undefined, ifCond: undef
 export const refs = {
   labels: new Map<string, Label>(),
   bib: new Map<string, BibEntry>(),
+  citeStyle: 'author-year' as CiteStyle,
+  citeNumbers: new Map<string, number>(),
   /** 本が定めた数式の命令。 */
   macros: {} as Record<string, string>,
   /** 原稿からの相対パスの画像を、表示できるURLにする。 */
@@ -38,9 +41,11 @@ export const refs = {
   /** その編集画面の版の、参照先と言葉で描く。 */
   within: <T>(_view: EditorView, f: () => T): T => f(),
   listeners: new Set<() => void>(),
-  update(next: { labels: Map<string, Label>; bib: BibEntry[] }) {
+  update(next: { labels: Map<string, Label>; bib: BibEntry[]; citeStyle?: CiteStyle; citeNumbers?: Map<string, number> }) {
     refs.labels = next.labels
     refs.bib = new Map(next.bib.map((b) => [b.key, b]))
+    if (next.citeStyle !== undefined) refs.citeStyle = next.citeStyle
+    if (next.citeNumbers !== undefined) refs.citeNumbers = next.citeNumbers
     refs.listeners.forEach((f) => f())
   },
 }
@@ -101,10 +106,39 @@ export function pseudocodeHtml(text: string): { html: string; error: string | nu
   }
 }
 
-export function citeText(raw: string): { text: string; unknown: boolean; ref: boolean } {
+export function citeText(raw: string): { text: string; unknown: boolean; ref: boolean; sup?: boolean } {
   const { items, textual } = parseCite(raw)
   let unknown = false
   const isRef = items.length > 0 && items.every((i) => refKind(i.key))
+  const numeric = !isRef && items.length > 0 && (refs.citeStyle === 'numeric' || refs.citeStyle === 'superscript')
+  const sup = numeric && refs.citeStyle === 'superscript' && !textual
+  if (numeric) {
+    const pure = !textual && items.every((i) => !i.prefix && !i.suffix && !refKind(i.key) && refs.bib.has(i.key) && refs.citeNumbers.has(i.key))
+    if (pure) {
+      const text = formatNumericList(items.map((i) => refs.citeNumbers.get(i.key)!))
+      return { text: sup ? text : `[${text}]`, unknown: false, ref: false, sup }
+    }
+    const parts = items.map((i) => {
+      const kind = refKind(i.key)
+      if (kind) {
+        const label = refs.labels.get(i.key)
+        if (!label) unknown = true
+        const name = label?.chapter ? label.chapter : label?.title ? inBook('{kind}「{title}」', { kind, title: label.title }) : `${kind} ${i.key.replace(/^[a-z]+-/, '')}`
+        return [i.prefix, name, i.suffix && `, ${i.suffix}`].filter(Boolean).join(' ').replace(' ,', ',')
+      }
+      const entry = refs.bib.get(i.key)
+      const num = refs.citeNumbers.get(i.key)
+      if (!entry) unknown = true
+      const tag = num != null ? String(num) : i.key
+      if (textual && entry) {
+        const who = shortCite(entry).replace(/\s+\d{4}$/, '')
+        return `${who} [${tag}]`
+      }
+      return [i.prefix, tag, i.suffix && `, ${i.suffix}`].filter(Boolean).join(' ').replace(' ,', ',')
+    })
+    const text = parts.join(', ') || raw
+    return { text: textual || sup ? text : `[${text}]`, unknown, ref: false, sup }
+  }
   const parts = items.map((i) => {
     const kind = refKind(i.key)
     const label = refs.labels.get(i.key)
@@ -152,7 +186,7 @@ rule('math_block', (tex) => `<div class="math-block">${mathHtml(tex, true)}</div
 rule('cite', (raw) => {
   const c = citeText(raw)
   const key = c.ref && !c.unknown ? parseCite(raw).items.find((i) => refs.labels.has(i.key))?.key : undefined
-  return `<span class="cite${c.ref ? ' is-ref' : ''}${c.unknown ? ' is-unknown' : ''}"${key ? ` data-ref="${esc(key)}"` : ''}>${esc(c.text)}</span>`
+  return `<span class="cite${c.ref ? ' is-ref' : ''}${c.unknown ? ' is-unknown' : ''}${c.sup ? ' is-sup' : ''}"${key ? ` data-ref="${esc(key)}"` : ''}>${esc(c.text)}</span>`
 })
 rule('raw_inline', (raw) => {
   const r = rawInlineText(raw)

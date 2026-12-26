@@ -207,7 +207,7 @@ export class Desk {
     }
     this.unsubscribe = project.subscribe(() => {
       if (project.dirty) this.schedule()
-      refs.update({ labels: project.labels, bib: project.bib })
+      refs.update({ labels: project.labels, bib: project.bib, citeStyle: project.citeStyle, citeNumbers: project.citeNumbers() })
       this.changed()
     })
     const from = (view: EditorView) => this.columns.find((c) => c.editor.view === view)?.path ?? this.path
@@ -232,7 +232,7 @@ export class Desk {
       if (to) this.reveal(to.path, { block: to.block, quote: null })
     }
     refs.macros = project.macros
-    refs.update({ labels: project.labels, bib: project.bib })
+    refs.update({ labels: project.labels, bib: project.bib, citeStyle: project.citeStyle, citeNumbers: project.citeNumbers() })
   }
 
   private column(): Column {
@@ -1110,7 +1110,7 @@ export class Desk {
     this.images.delete(path)
     this.drawn.delete(path)
     this.stamps.set(path, (this.stamps.get(path) ?? 0) + 1)
-    refs.update({ labels: this.project.labels, bib: this.project.bib })
+    refs.update({ labels: this.project.labels, bib: this.project.bib, citeStyle: this.project.citeStyle, citeNumbers: this.project.citeNumbers() })
   }
   /** fude で描いた図か。 */
   private drawn = new Map<string, Promise<boolean>>()

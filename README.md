@@ -46,6 +46,7 @@ fude sends your data to outside services in three cases only. Apart from these, 
 | Action | Sent to | What is sent |
 |---|---|---|
 | Searching for references | Crossref, DataCite | The title or number you typed |
+| Checking for retracted references | Crossref | DOIs in your bibliography (only when you click the button) |
 | AI review, translation, and topic sentence extraction | The AI service chosen in Settings | The range you chose and the text around it |
 | Git sync and clone | The remote you set up | The manuscript, notes, and history |
 

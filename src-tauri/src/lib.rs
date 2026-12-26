@@ -419,6 +419,20 @@ async fn put_figure(project: State<'_, Project>, request: tauri::ipc::Request<'_
     in_background(project, move |root| files::put_figure(&root, &path, &data)).await
 }
 
+/// SVG を PDF に変換する（TeX 書き出しで図を同梱するために使う）。
+#[tauri::command]
+async fn svg_to_pdf(svg: String) -> Result<tauri::ipc::Response, String> {
+    #[cfg(desktop)]
+    {
+        apart(move || cover::pdf(&svg).map(tauri::ipc::Response::new)).await?
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = svg;
+        Err(say("この端末では SVG の PDF 変換に対応していません", "SVG to PDF conversion isn’t available on this device").into())
+    }
+}
+
 /// 設定で選んだ AI に頼む。
 #[tauri::command]
 async fn ask_ai(running: State<'_, Running>, via: String, model: String, system: String, prompt: String, schema: String) -> Result<String, String> {
@@ -934,6 +948,7 @@ pub fn run() {
             take_manuscript,
             add_file,
             put_figure,
+            svg_to_pdf,
             ask_ai,
             ai_state,
             ai_models,

@@ -13,7 +13,7 @@ describe('本の設定を変える', () => {
         for (const paper of papersOf(lang)) {
           const before = made(lang, kind)
           const now = readBook(before)
-          const change = { title: '新: "題" #1', subtitle: '副題', author: '著者', numbered: !now.numbered, paper: { width: paper.width, height: paper.height }, vertical: now.vertical === null ? null : !now.vertical }
+          const change = { title: '新: "題" #1', subtitle: '副題', author: '著者', numbered: !now.numbered, csl: '_styles/numeric.csl', paper: { width: paper.width, height: paper.height }, vertical: now.vertical === null ? null : !now.vertical }
           const after = editBook(before, change)
           expect(readBook(after)).toEqual({ ...change, locked: [] })
           const back = editBook(after, now)

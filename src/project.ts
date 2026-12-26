@@ -4,8 +4,10 @@ import type { Node } from '@tiptap/pm/model'
 import { parse as parseYaml } from 'yaml'
 import { appendChapter, canArrange, insertChapter, listedChapters as chapterFiles } from './chapters'
 import { backPageIn, dropRefTitle, INDEX_FILES, INDEX_FILTER, INDEX_YML, PAGE_FILES, pageText, usesExtension, type BackPage } from './qmd/backmatter'
-import { langOf, numbers, plainHead, type Part } from './book'
-import { editionFrom, inFolder, isLanguage, wordsFor, type Edition } from './editions/edition'
+import { bookParts, langOf, numbers, plainHead, type Part } from './book'
+import { bare, editionFrom, inFolder, isLanguage, wordsFor, type Edition } from './editions/edition'
+import { readFrontmatter } from './qmd/frontmatter'
+import { resolvePath } from './qmd/paths'
 import { digests, markOf, markText } from './editions/marks'
 import { anchorOf, keptAnchor, pair, unitFor, unitsOf, type Pairing } from './editions/pairs'
 import { schema } from './editor/schema'
@@ -16,6 +18,7 @@ import type { Backend, ProjectInfo } from './platform/backend'
 import { LOGIC_FILE, readLogic, refuse, writeLogic, type Edge, type Logic, type Ref } from './logic/graph'
 import { divLabel, REF_KINDS } from './qmd/attrs'
 import { parseBib, type BibEntry } from './qmd/bib'
+import { citeNumbersOf, detectCiteStyle, type CiteStyle } from './qmd/citeStyle'
 import { formatEntry, insertEntry, keyFor, mannerOf, readEntries, removeEntry, replaceEntry, type Found, type RawEntry } from './qmd/bibfile'
 import { countDrafts, liftDrafts, lowerDrafts } from './qmd/drafts'
 import { readMacros, texFiles } from './qmd/macros'
@@ -110,9 +113,13 @@ export class Project {
   }
   /** 書いている章と、左の列の章を知らせる。 */
   attend(path: string, front = path) {
+    const prevFront = this.front
     this.front = this.editionOf(front).folder
     this.writing = this.editionOf(path).folder
     setBookLang(wordsFor(this.editionOf(path).lang))
+    if (this.front !== prevFront && this.chapters.size > 0) {
+      void this.readCiteStyle().then(() => this.changed())
+    }
   }
   /** その章の版の言葉で描く。 */
   speaking = <T>(path: string, f: () => T): T => withBookLang(wordsFor(this.editionOf(path).lang), f)
@@ -190,6 +197,7 @@ export class Project {
     this.info = (await this.backend.currentProject()) ?? this.info
     await this.lineUp()
     await Promise.all(this.order.filter((path) => !this.chapters.has(path)).map((path) => this.read(path)))
+    await this.readCiteStyle()
     this.reindex()
     this.changed()
   }
@@ -253,15 +261,67 @@ export class Project {
     return { path, disk, sidecarDisk, opened, doc: opened.doc, saved: opened.doc, renames: this.renames.length, sidecar, dirty: false }
   }
 
+  citeStyle: CiteStyle = 'author-year'
+  /** いま開いている版での、引用の登場順番号。 */
+  citeNumbers = (): Map<string, number> =>
+    citeNumbersOf(
+      this.here.book.map((p) => this.chapters.get(p)?.doc).filter((d): d is Node => !!d),
+      new Set(this.bib.map((b) => b.key)),
+    )
+
+  private async readCiteStyle() {
+    let cslPath: string | null = null
+    try {
+      const csl = (parseYaml(this.here?.quarto ?? this.info.quarto ?? '') as { csl?: unknown } | null)?.csl
+      if (typeof csl === 'string' && csl.trim()) cslPath = csl.trim()
+    } catch {
+      // 書きかけの設定ファイル
+    }
+    if (!cslPath) {
+      for (const path of this.order) {
+        const fm = this.chapters.get(path)?.doc.firstChild
+        if (fm?.type.name !== 'frontmatter') continue
+        try {
+          const csl = (parseYaml(String(fm.attrs.text ?? '')) as { csl?: unknown } | null)?.csl
+          if (typeof csl === 'string' && csl.trim()) {
+            cslPath = resolvePath(path, csl.trim()) ?? csl.trim()
+            break
+          }
+        } catch {
+          // 書きかけの YAML
+        }
+      }
+    }
+    const resolved = cslPath && this.front ? (resolvePath(inFolder('_quarto.yml', '', this.front), cslPath) ?? cslPath) : cslPath
+    const xml = resolved ? await this.backend.readText(resolved).catch(() => null) : null
+    this.citeStyle = detectCiteStyle(xml, cslPath)
+  }
+
   /** 文献ファイル。1つ目に書き足す。 */
   private bibFiles: { path: string; text: string }[] = []
   private async readBib() {
+    await this.readCiteStyle()
     const paths = new Set<string>()
     const add = (x: unknown) => [x].flat().forEach((v) => typeof v === 'string' && paths.add(v))
     try {
       add((parseYaml(this.info.quarto ?? '') as { bibliography?: unknown } | null)?.bibliography)
     } catch {
       // 書きかけの設定ファイル
+    }
+    // 原稿の YAML だけに bibliography を書いた論文フォルダからも読む。
+    for (const path of this.order) {
+      const fm = this.chapters.get(path)?.doc.firstChild
+      if (fm?.type.name !== 'frontmatter') continue
+      try {
+        const bib = (parseYaml(String(fm.attrs.text ?? '')) as { bibliography?: unknown } | null)?.bibliography
+        for (const v of [bib].flat()) {
+          if (typeof v !== 'string') continue
+          const resolved = resolvePath(path, v)
+          if (resolved) paths.add(resolved)
+        }
+      } catch {
+        // 書きかけの YAML
+      }
     }
     const texts = await Promise.all([...paths].map(async (path) => ({ path, text: await this.backend.readText(path).catch(() => null) })))
     this.bibFiles = texts.map((f) => ({ path: f.path, text: f.text ?? '' }))
@@ -282,7 +342,7 @@ export class Project {
   }
 
   /** 原稿のほかに、本をつくるのに要るもの。fude が書き換えることがあるので、原稿と一緒にコミットする。 */
-  isPart = (path: string): boolean => path.startsWith('figures/') || /^sources\/(?:[^/]+\.svg|\.gitignore)$/.test(path) || /^(?:[\w-]+\/)?_filters\/fude-(?:ruby|index)\.(?:lua|yml)$/.test(path) || path === BOOK_FILE || path === TERMS_FILE || this.editions.some((e) => e.folder && (path === `${e.folder}/${BOOK_FILE}` || path.startsWith(`${e.folder}/figures/`) || path.startsWith(`.fude/${e.folder}/`))) || this.bibFiles.some((f) => f.path === path)
+  isPart = (path: string): boolean => path.startsWith('figures/') || /^sources\/(?:[^/]+\.svg|\.gitignore)$/.test(path) || /^(?:[\w-]+\/)?_filters\/fude-(?:ruby|index)\.(?:lua|yml)$/.test(path) || /^(?:[\w-]+\/)?_styles\/[\w-]+\.csl$/.test(path) || path === BOOK_FILE || path === TERMS_FILE || this.editions.some((e) => e.folder && (path === `${e.folder}/${BOOK_FILE}` || path.startsWith(`${e.folder}/figures/`) || path.startsWith(`.fude/${e.folder}/`))) || this.bibFiles.some((f) => f.path === path)
 
   /**
    * ルビと圏点を使っている本に、書き出し用のフィルターを置き、本の設定に1行足す。足したときだけ true。
@@ -450,16 +510,34 @@ export class Project {
 
   title(path: string): string {
     const chapter = this.chapters.get(path)
-    let title = ''
+    const edition = this.editions.find((e) => e.shelf.includes(path))
+    const hasChapters =
+      !!edition &&
+      bookParts(
+        edition.shelf.map((f) => bare(f, edition.folder)),
+        edition.quarto,
+      ).length > 0
+    const fmTitle = chapter?.doc.firstChild?.type.name === 'frontmatter' ? (readFrontmatter(String(chapter.doc.firstChild.attrs.text ?? ''))?.title ?? '') : ''
+    let headTitle = ''
     chapter?.doc.forEach((n) => {
-      if (!title && n.type.name === 'heading') title = readable(n)
+      if (!headTitle && n.type.name === 'heading') headTitle = readable(n)
     })
-    if (!title && chapter?.doc.firstChild?.type.name === 'frontmatter') title = /^title:\s*["']?(.*?)["']?\s*$/m.exec(chapter.doc.firstChild.attrs.text)?.[1] ?? ''
-    return title || path
+    // 目次のない単一原稿（論文など）では YAML の title を優先し、章のある本では見出しを優先する。
+    return (hasChapters ? headTitle || fmTitle : fmTitle || headTitle) || path
   }
 
-  /** 章の番号。付録は A, B, C。どの版の章も入る。 */
-  numbers = () => new Map(this.editions.flatMap((e) => (e.numbered ? [...numbers(e.parts, (p) => plainHead(this.chapter(p).doc))] : [])))
+  /** 章の番号。付録は A, B, C。どの版の章も入る。目次のない単一原稿（論文など）には付けない。 */
+  numbers = () =>
+    new Map(
+      this.editions.flatMap((e) => {
+        if (!e.numbered) return []
+        const hasChapters = bookParts(
+          e.shelf.map((f) => bare(f, e.folder)),
+          e.quarto,
+        ).length > 0
+        return hasChapters ? [...numbers(e.parts, (p) => plainHead(this.chapter(p).doc))] : []
+      }),
+    )
 
   reindex() {
     const number = this.numbers()
@@ -925,7 +1003,15 @@ export class Project {
 
   /** 原稿、メタデータの順に書く。`force` は、ほかの道具の変更を承知で上書きする。 */
   save(path: string, force = false): Promise<SaveResult> {
-    return this.enqueue(() => this.write(path, force))
+    return this.enqueue(async () => {
+      const res = await this.write(path, force)
+      if (res === 'saved' && this.chapters.get(path)?.doc.firstChild?.type.name === 'frontmatter') {
+        const before = this.citeStyle
+        await this.readCiteStyle()
+        if (this.citeStyle !== before) this.changed()
+      }
+      return res
+    })
   }
 
   /** 本の章に書かれている執筆メモの数。本に載っていない原稿（書き方の見本など）は数えず、移しもしない。 */
