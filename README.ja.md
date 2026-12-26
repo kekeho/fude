@@ -11,7 +11,7 @@ fudeは、長い本を書くためのエディタです。原稿の一文ごと�
 
 ## ダウンロード
 
-[Releases](https://github.com/kekeho/fude/releases/tag/latest)に、`main`ブランチの最新版があります。プッシュのたびに自動で作り直されます。macOS、Windows、Linuxでは、新しい版が自動でダウンロードされ、再起動すると更新されます。設定で無効にもできます。
+[Releases](https://github.com/kekeho/fude/releases/tag/latest)に、`release`ブランチの最新版があります。`release`ブランチへ反映されるたびに自動で作り直されます。macOS、Windows、Linuxでは、新しい版が自動でダウンロードされ、再起動すると更新されます。設定で無効にもできます。
 
 | OS | ファイル | 確認の状況 |
 |---|---|---|

@@ -207,7 +207,7 @@ Searching for similar paragraphs first narrows the candidates with an index of f
 
 ## Updates (`src-tauri/src/update.rs`, `src/ui/updates.ts`)
 
-- Each build on `main` gets a higher version number, `0.1.<run number>`, and the release holds `latest.json` with the address and signature of each file. fude reads it 10 seconds after a book is opened and every 6 hours.
+- Each build on `release` gets a higher version number, `0.1.<run number>`, and the release holds `latest.json` with the address and signature of each file. fude reads it 10 seconds after a book is opened and every 6 hours.
 - A file is installed only if its signature matches the public key in `tauri.conf.json`. The private key is kept as a GitHub secret.
 - macOS and AppImage versions are replaced in place and take effect at the next launch. On Windows, installing closes the app, so it waits until the author clicks Restart to Update. The manuscript is always saved first.
 - macOS builds are signed with the same self-made certificate every time. An ad-hoc signature changes with each build, and the keychain would then ask for permission after every update. This certificate does not remove the warning on first launch, which requires a paid Developer ID.
