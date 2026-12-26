@@ -34,4 +34,16 @@ describe('命令の候補', () => {
   it('カーソルの前の命令だけを見る', () => {
     expect([wordBefore('a \\al', 5), wordBefore('a \\al b', 7), wordBefore('\\', 1), wordBefore('x', 1)]).toEqual(['al', null, '', null])
   })
+  it('省略できる引数を持つマクロの候補を作る (#38)', () => {
+    const notes = readNotes('\\newcommand{\\pd}[2][]{\\frac{\\partial #1}{\\partial #2}} % 偏微分\n')
+    expect(notes.pd).toEqual({ args: 2, optional: '', note: '偏微分' })
+    const w = ofBook(notes)[0]
+    expect(w.put).toBe('\\pd{‸}')
+    expect(w.sample).toBe('\\pd{x}')
+  })
+  it('化学式・単位・物理の命令が候補に出る (#39)', () => {
+    for (const cmd of ['ce', 'pu', 'qty', 'unit', 'SI', 'dv', 'pdv', 'bra', 'ket', 'braket', 'hbar', 'oint', 'dagger', 'degree']) {
+      expect(suggest(cmd, [MATH]).map((w) => w.name), cmd).toContain(cmd)
+    }
+  })
 })
