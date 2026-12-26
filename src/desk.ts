@@ -477,6 +477,8 @@ export class Desk {
 
   /** その章のタブがある列。 */
   private tabbed = (path: string) => this.columns.find((c) => c.tabs.list.includes(path))
+  /** その章のタブがあるか。畳んで隠れている列も見る。 */
+  hasTab = (path: string) => !!this.tabbed(path) || this.hidden.list.includes(path)
   /** 章を列のタブに並べる。1つの章のタブは、左右を合わせて1つだけ。2つの列で同じ章を書くと、片方の文が消える。 */
   private addTab(col: Column, path: string) {
     const kept = [...this.columns.map((c) => c.tabs), this.hidden].some((t) => t.list.includes(path) && t.glance !== path)

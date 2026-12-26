@@ -416,8 +416,8 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
       if (next) setTate(false)
       showBeside(path)
     }
-    // 列は、画面が替わってから組まれる。
-    if (!TOUCH) afterPaint(() => (desk.show(path), desk.focus()))
+    // 列は、画面が替わってから組まれる。待つあいだにタブを閉じていたら、開き直さない。
+    if (!TOUCH) afterPaint(() => void (desk.hasTab(path) && (desk.show(path), desk.focus())))
   }
   const closeBeside = () => {
     if (desk.split) desk.closeTwin()
