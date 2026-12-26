@@ -146,6 +146,22 @@ test('原文を書き換えると、その訳に印が付く。変わった所�
   await expect(twin.pane.getByRole('status')).toHaveText('翻訳は最新です')
 })
 
+test('原文を書き換えたあと、右の別の段落を押すと押した段落にカーソルが入る', async ({ page, twin }) => {
+  await open(twin)
+  await twin.end('left', '共通の時計がない')
+  await page.keyboard.type('誰も正しい時刻を知らない．')
+  await expect(page.getByRole('group', { name: '原文が変わりました' })).toBeVisible()
+
+  // 枠の下にある別の訳の段落をクリックし、すぐ文字を打つ
+  const target = twin.right.locator('p', { hasText: 'Computer clocks drift apart' })
+  const bid = (await target.getAttribute('data-bid'))!
+  const box = (await target.boundingBox())!
+  await page.mouse.click(box.x + 24, box.y + box.height / 2)
+  await page.keyboard.type('HERE')
+  await expect(twin.right.locator(`p[data-bid="${bid}"]`)).toContainText('HERE')
+  await expect(page.getByRole('group', { name: '原文が変わりました' })).toBeHidden()
+})
+
 test('訳のない段落は原文を薄く出し、押すとそこから書ける', async ({ page, twin }) => {
   await open(twin)
   await twin.end('left', '共通の時計がない')
