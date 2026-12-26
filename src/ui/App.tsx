@@ -73,7 +73,9 @@ export function App({ backend }: { backend: Backend }) {
         old?.hold(true)
         const next = await Desk.open(backend, await arrived(info))
         old?.destroy()
-        now.current = window.__desk = next
+        now.current = next
+        // 本を替えたときは、新しい本が画面に出る前に、テストに渡すものも替えておく。
+        if (old) window.__desk = next
         setDesk(next)
         setError('')
       } catch (e) {
@@ -86,6 +88,8 @@ export function App({ backend }: { backend: Backend }) {
     },
     [backend],
   )
+  // 画面のテストが使う。画面が出て、キーを受け取れるようになってから渡す。
+  useEffect(() => void (desk && (window.__desk = desk)), [desk])
   useEffect(() => void open(() => backend.currentProject()).finally(() => setReady(true)), [backend, open])
 
   /** いまの本を保存してから、ほかの本に移る。 */
