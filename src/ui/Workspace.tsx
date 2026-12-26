@@ -45,7 +45,7 @@ import { GlossaryDialog, NewEdition, Survey } from './Editions'
 import { TouchMenu } from './TouchMenu'
 import { nextUnwritten } from './tree'
 import { partTitle } from '../book'
-import { covered, SLIM, tall, TOUCH } from '../platform/screen'
+import { covered, SLIM, TOUCH } from '../platform/screen'
 import { getBookLang, t, keys } from '../i18n'
 import { languageName } from '../editions/edition'
 import { lendFigures } from '../editions/figures'
@@ -178,11 +178,14 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
 
   // ───── Zen ─────
   const lineTop = () => desk.view.coordsAtPos(desk.state.selection.head).top
-  /** Zen を出入りしても、書いている行は画面の同じ高さに残す。 */
-  const level = useRef<number | null>(null)
+  /** Zen を出入りしても、書いている行は画面の同じ高さに残す。その行が見えていなければ、見えているいちばん上の段落を残す。 */
+  const level = useRef<{ block: Element | null; top: number } | null>(null)
   const toggleZen = useCallback(
     (on: boolean) => {
-      if (!on) level.current = lineTop()
+      const box = sheet.current!.getBoundingClientRect()
+      const line = lineTop()
+      const block = line >= box.top && line < box.bottom ? null : ([...desk.view.dom.children].find((el) => el.getBoundingClientRect().bottom > box.top) ?? null)
+      level.current = { block, top: block ? block.getBoundingClientRect().top : line }
       setZen(on)
       void backend.setFullscreen(on)
       desk.focusSoon()
@@ -190,17 +193,11 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     [backend, desk],
   )
   useLayoutEffect(() => {
-    if (zen || level.current === null) return
-    sheet.current!.scrollBy({ top: lineTop() - Math.max(120, Math.min(level.current, tall() - 160)), behavior: 'instant' })
+    if (!level.current) return
+    const { block, top } = level.current
     level.current = null
+    sheet.current!.scrollBy({ top: (block ? block.getBoundingClientRect().top : lineTop()) - top, behavior: 'instant' })
   }, [zen])
-  // いまの行を、いつも画面の同じ高さに保つ。
-  const head = state.selection.head
-  useEffect(() => {
-    if (!zen || desk.view.composing) return
-    const at = desk.view.coordsAtPos(head).top
-    sheet.current!.scrollBy({ top: at - tall() * 0.46, behavior: 'instant' })
-  }, [zen, head, state.doc, desk])
   const [moved, setMoved] = useState(false)
   useEffect(() => {
     if (!zen) return
