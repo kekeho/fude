@@ -181,3 +181,67 @@ test('図形をコピーして、別の図にも貼り付ける', async ({ app, 
   await page.keyboard.press('s')
   await expect(editor.getByRole('dialog', { name: '記号' })).toBeVisible()
 })
+
+test('図形・矢印・テキストをダブルクリックしてラベルを編集できる', async ({ app, page }) => {
+  await expect(app.manuscript).toBeVisible()
+  await page.evaluate(() => void window.__desk!.drawFigure())
+  const editor = page.getByRole('region', { name: '図の編集' })
+  await editor.getByRole('button', { name: '白紙' }).click()
+  const board = editor.getByRole('application', { name: '図' })
+  await page.evaluate(() => {
+    const s = (window.__desk as never as { drawing: { store: { set: (f: unknown) => void } } }).drawing.store
+    s.set({
+      v: 1,
+      items: [
+        { id: 'b1', kind: 'box', shape: 'rect', label: '箱A', x: 60, y: 80, w: 112, h: 48 },
+        { id: 'b2', kind: 'box', shape: 'rect', label: '箱B', x: 300, y: 80, w: 112, h: 48 },
+        { id: 'l1', kind: 'link', from: { on: 'b1', x: 116, y: 104 }, to: { on: 'b2', x: 356, y: 104 }, label: '矢印', head: 'end' },
+        { id: 't1', kind: 'text', label: '注釈', x: 200, y: 200 },
+      ],
+    })
+  })
+  await page.keyboard.press('v')
+  const field = board.locator('textarea.label-field')
+  const dblclickItem = async (id: string) => {
+    const r = (await board.locator(`[data-id="${id}"]`).boundingBox())!
+    await page.mouse.dblclick(r.x + r.width / 2, r.y + r.height / 2)
+  }
+
+  // 図形（箱）をダブルクリックで編集
+  await dblclickItem('b1')
+  await expect(field).toBeVisible()
+  await expect(field).toBeFocused()
+  await page.keyboard.type('変更後の箱')
+  await page.keyboard.press('Enter')
+  await expect(field).toBeHidden()
+  await expect(board.locator('[data-id="b1"]')).toContainText('変更後の箱')
+
+  // 矢印（中央付近）をダブルクリックで編集
+  await dblclickItem('l1')
+  await expect(field).toBeVisible()
+  await expect(field).toBeFocused()
+  await page.keyboard.type('送信')
+  await page.keyboard.press('Enter')
+  await expect(field).toBeHidden()
+  await expect(board.locator('[data-id="l1"]')).toContainText('送信')
+
+  // テキストをダブルクリックで編集
+  await dblclickItem('t1')
+  await expect(field).toBeVisible()
+  await expect(field).toBeFocused()
+  await page.keyboard.type('メモ')
+  await page.keyboard.press('Enter')
+  await expect(field).toBeHidden()
+  await expect(board.locator('[data-id="t1"]')).toContainText('メモ')
+
+  // 何もない背景をダブルクリックしてもラベル欄は開かない
+  const box = (await board.boundingBox())!
+  await page.mouse.dblclick(box.x + 20, box.y + 20)
+  await expect(field).toBeHidden()
+
+  // 拡大ボタンを連続クリック（ダブルクリック）してもラベル欄は開かない
+  const b1 = (await board.locator('[data-id="b1"]').boundingBox())!
+  await page.mouse.click(b1.x + b1.width / 2, b1.y + b1.height / 2)
+  await board.getByRole('button', { name: '拡大' }).dblclick()
+  await expect(field).toBeHidden()
+})

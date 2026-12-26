@@ -79,6 +79,7 @@ export function Board({ store, tool, setTool, shape }: { store: FigureStore; too
   const [aim, setAim] = useState<Point | null>(null)
   const touches = useRef(new Map<number, Point>())
   const pinch = useRef<{ gap: number; mid: Point; view: View } | null>(null)
+  const lastHit = useRef<string | undefined>(undefined)
 
   useLayoutEffect(() => {
     const el = stage.current!
@@ -161,12 +162,16 @@ export function Board({ store, tool, setTool, shape }: { store: FigureStore; too
   // ───── 押す、引く、離す ─────
 
   const down = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('.no-draw')) return
+    if ((e.target as HTMLElement).closest('.no-draw')) {
+      lastHit.current = undefined
+      return
+    }
     if (editing) return
     touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     stage.current!.focus()
     if (touches.current.size === 2) {
       // 2本目の指が触れたら、描くのをやめて、画面を動かす。
+      lastHit.current = undefined
       if (drag && (drag.kind === 'move' || drag.kind === 'knob') && store.figure !== drag.base) store.revert()
       setDrag(null)
       setGuides([])
@@ -179,12 +184,23 @@ export function Board({ store, tool, setTool, shape }: { store: FigureStore; too
     ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
     const p = at(e)
     const free = e.altKey
-    if (e.button === 1) return setDrag({ kind: 'pan', start: { x: e.clientX, y: e.clientY }, view: now })
-    if (e.button !== 0) return
+    if (e.button === 1) {
+      lastHit.current = undefined
+      return setDrag({ kind: 'pan', start: { x: e.clientX, y: e.clientY }, view: now })
+    }
+    if (e.button !== 0) {
+      lastHit.current = undefined
+      return
+    }
     const target = e.target as Element
     const knob = target.closest<SVGElement>('[data-knob]')
-    if (knob) return setDrag({ kind: 'knob', id: knob.dataset.of!, knob: knob.dataset.knob as Knob, base: figure })
+    if (knob) {
+      // 矢印の中央は bend つまみと重なるため、ダブルクリックでラベル編集できるようにする。
+      lastHit.current = tool === 'pick' && knob.dataset.knob === 'bend' ? knob.dataset.of : undefined
+      return setDrag({ kind: 'knob', id: knob.dataset.of!, knob: knob.dataset.knob as Knob, base: figure })
+    }
     const hit = target.closest<SVGElement>('[data-id]')?.dataset.id
+    lastHit.current = tool === 'pick' ? hit : undefined
 
     if (tool === 'process') {
       const last = figure.items.filter((i): i is Process => i.kind === 'process').at(-1)
@@ -334,6 +350,7 @@ export function Board({ store, tool, setTool, shape }: { store: FigureStore; too
 
   const cancelled = () => {
     if (drag && (drag.kind === 'move' || drag.kind === 'knob') && store.figure !== drag.base) store.revert()
+    lastHit.current = undefined
     touches.current.clear()
     pinch.current = null
     setDrag(null)
@@ -358,7 +375,22 @@ export function Board({ store, tool, setTool, shape }: { store: FigureStore; too
   const rubber = drag?.kind === 'link' ? { a: anchor(figure, drag.from), b: endAt(drag.now, false) } : null
   const line = 1 / now.k
   return (
-    <div ref={stage} className={`stage board tool-${tool}`} tabIndex={0} aria-label={t('図')} role="application" onPointerDown={down} onPointerMove={moveTo} onPointerUp={up} onPointerCancel={cancelled} onPointerLeave={() => setAim(null)} onDoubleClick={(e) => edit((e.target as Element).closest<SVGElement>('[data-id]')?.dataset.id)}>
+    <div
+      ref={stage}
+      className={`stage board tool-${tool}`}
+      tabIndex={0}
+      aria-label={t('図')}
+      role="application"
+      onPointerDown={down}
+      onPointerMove={moveTo}
+      onPointerUp={up}
+      onPointerCancel={cancelled}
+      onPointerLeave={() => setAim(null)}
+      onDoubleClick={(e) => {
+        if (tool !== 'pick' || editing || (e.target as Element).closest('.no-draw')) return
+        edit((e.target as Element).closest<SVGElement>('[data-id]')?.dataset.id ?? lastHit.current)
+      }}
+    >
       {size.w > 0 && (
         <svg ref={svg} width={size.w} height={size.h} viewBox={`${now.x} ${now.y} ${size.w / now.k} ${size.h / now.k}`} fontFamily="'Hiragino Mincho ProN','Noto Serif CJK JP','Yu Mincho',serif" fontSize={SIZE} fill="#1a1e21">
           <defs>
