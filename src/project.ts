@@ -23,6 +23,7 @@ import { readNotes } from './qmd/texWords'
 import { openQmd, type Opened } from './qmd/open'
 import type { Json } from './qmd/parse'
 import { blockQmd, faithful, serialize } from './qmd/serialize'
+import { sameIds } from './transplant'
 import type { Trace } from './history/track'
 import { labelOf, placeAt, plain, reattach } from './sidecar/match'
 import { mergeLogic, mergeSidecar } from './sidecar/merge'
@@ -38,6 +39,10 @@ export interface Chapter {
   opened: Opened
   /** いまの文書。編集のたびに差し替わる。 */
   doc: Node
+  /** 最後に読んだか書いたときの文書。 */
+  saved: Node
+  /** `saved` のときまでに、ラベルを替えた回数（`Project.renames`）。 */
+  renames: number
   sidecar: Sidecar
   dirty: boolean
 }
@@ -243,9 +248,9 @@ export class Project {
     this.chapters.set(path, this.build(path, text ?? '', meta, readSidecar(meta)))
   }
 
-  private build(path: string, disk: string, sidecarDisk: string | null, sidecar: Sidecar): Chapter {
-    const opened = openQmd(schema, disk, (parsed) => void reattach(parsed.doc, sidecar.anchors))
-    return { path, disk, sidecarDisk, opened, doc: opened.doc, sidecar, dirty: false }
+  private build(path: string, disk: string, sidecarDisk: string | null, sidecar: Sidecar, was?: Map<string, string>, before: readonly Node[] = []): Chapter {
+    const opened = openQmd(schema, disk, (parsed) => (reattach(parsed.doc, sidecar.anchors), sameIds(parsed.doc, before).forEach((id, now) => was?.set(now, id))))
+    return { path, disk, sidecarDisk, opened, doc: opened.doc, saved: opened.doc, renames: this.renames.length, sidecar, dirty: false }
   }
 
   /** 文献ファイル。1つ目に書き足す。 */
@@ -413,15 +418,21 @@ export class Project {
     })
   }
 
-  /** ディスクの中身を読み直す。メモなどは、いまの段落から付け直す。 */
-  async reload(path: string): Promise<Chapter> {
+  /**
+   * ディスクの中身を読み直す。メモなどは、いまの段落から付け直す。
+   * `keep` は、読み終えてから呼ぶ。返した `came` の段落はディスクにないので、付け直す先を探さない。`into` で、ほかから見える前に章を直す。
+   */
+  async reload(path: string, keep?: (old: Chapter) => { came: ReadonlySet<string>; into: (fresh: Chapter, was: ReadonlyMap<string, string>) => void }): Promise<Chapter> {
     const old = this.chapters.get(path)!
     this.settlePairs(path)
     const [text, meta] = await Promise.all([this.backend.readText(path), this.backend.readText(sidecarPath(path))])
+    const kept = keep?.(old)
     const replaced = meta !== null && meta !== old.sidecarDisk
-    const sidecar = replaced ? readSidecar(meta) : { ...old.sidecar, anchors: this.anchorsFor(old) }
-    const fresh = this.build(path, text ?? '', replaced ? meta : old.sidecarDisk, sidecar)
+    const sidecar = replaced ? readSidecar(meta) : { ...old.sidecar, anchors: Object.fromEntries(Object.entries(this.anchorsFor(old)).filter(([bid]) => !kept?.came.has(bid))) }
+    const was = new Map<string, string>()
+    const fresh = this.build(path, text ?? '', replaced ? meta : old.sidecarDisk, sidecar, was, old.saved.children)
     fresh.dirty = old.dirty && !replaced // まだ書いていないメモがあれば、次の保存で書く
+    kept?.into(fresh, was)
     this.chapters.set(path, fresh)
     this.reindex()
     this.changed()
@@ -1033,7 +1044,10 @@ export class Project {
     }
     try {
       this.beforeSave(path)
-      const text = serialize(c.doc, c.opened.source)
+      const { doc } = c
+      const renames = this.renames.length
+      const landed = [...this.landing].flatMap(([id, to]) => (to === path ? [id] : []))
+      const text = serialize(doc, c.opened.source)
       c.sidecar.anchors = this.anchorsFor(c)
       const meta = c.sidecarDisk !== null || !isEmpty(c.sidecar) ? writeSidecar(this.tidy(c)) : null
       const logic = writeLogic(this.logic)
@@ -1053,6 +1067,9 @@ export class Project {
         // 訳の側のメタデータには、いまの原文も手がかりとして残す。
         for (const peer of this.peers(path)) if (this.editionOf(peer).folder && this.chapter(peer).sidecar.pairs) this.chapter(peer).dirty = true
       }
+      // 書いているあいだにも、編集は進む。書いた中身のほうを覚えておく。
+      Object.assign(c, { saved: doc, renames })
+      for (const id of landed) if (this.landing.get(id) === path) this.landing.delete(id)
       if (meta !== null) c.sidecarDisk = await put(sidecarPath(path), meta, c.sidecarDisk)
       if (touched.logic) this.logicDisk = await put(LOGIC_FILE, logic, this.logicDisk)
     } catch (e) {
@@ -1069,28 +1086,43 @@ export class Project {
   /** 変わったものを全部書く。ぶつかった原稿のパスを返す。`waiting` は、前にぶつかって、書かずに待たせる原稿。 */
   async saveAll(waiting: string[] = []): Promise<string[]> {
     const conflicts = [...waiting]
-    for (const [path, c] of this.chapters) {
-      // 節を移したときは、受け取った章を先に書く。途中で止まっても、文がどちらかには残る。
-      const into = this.after.get(path)
-      if (into && this.chapters.get(into)?.dirty && (conflicts.includes(into) || (await this.save(into)) === 'conflict')) {
-        if (!conflicts.includes(into)) conflicts.push(into)
-        continue
+    const writing = new Set<string>()
+    /** 受け取った章を先に書いてから、`path` を書く。途中で止まっても、移した文がどちらかには残る。書けなければ false。 */
+    const put = async (path: string): Promise<boolean> => {
+      // 互いに渡し合っているときは、どちらかを先に書くしかない。
+      if (writing.has(path)) return true
+      writing.add(path)
+      let ready = true
+      for (const into of [...(this.after.get(path) ?? [])]) {
+        if (!(await put(into)) || (this.chapters.get(into)?.dirty && !writing.has(into))) ready = false
+        else this.after.get(path)!.delete(into)
       }
-      this.after.delete(path)
-      if (c.dirty && !conflicts.includes(path) && (await this.save(path)) === 'conflict') conflicts.push(path)
+      writing.delete(path)
+      if (!ready || conflicts.includes(path)) return false
+      if (!this.chapters.get(path)?.dirty || (await this.save(path)) !== 'conflict') return true
+      conflicts.push(path)
+      return false
     }
+    for (const path of [...this.chapters.keys()]) await put(path)
     // 原文を書くと、訳のメタデータにも書き足すことが出る。
-    for (const [path, c] of this.chapters) if (c.dirty && !this.after.has(path) && !conflicts.includes(path) && (await this.save(path)) === 'conflict') conflicts.push(path)
-    const free = this.order.find((path) => !conflicts.includes(path) && !this.after.has(path))
+    for (const [path, c] of this.chapters) if (c.dirty) await put(path)
+    const free = this.order.find((path) => !conflicts.includes(path) && !this.after.get(path)?.size)
     if (this.logicDirty && free) await this.save(free)
     return conflicts
   }
 
   /** 文を渡した章と、受け取った章。渡した章は、相手を書いたあとに書く。 */
-  private after = new Map<string, string>()
-  gave(from: string, to: string) {
-    this.after.delete(to)
-    this.after.set(from, to)
+  private after = new Map<string, Set<string>>()
+  /** 章をまたいで移したことのある段落と、最後に移した先。 */
+  readonly shifted = new Map<string, string>()
+  /** そのうち、移した先にまだ書いていないもの。 */
+  readonly landing = new Map<string, string>()
+  /** 替えたラベルと、そのときに参照を書き換えた章。古い順。 */
+  readonly renames: { undone?: true; from: string; to: string; paths: ReadonlySet<string>; /** 替えたあとで `to` の付いていた段落。 */ block: string | undefined }[] = []
+  gave(from: string, to: string, ids: ReadonlySet<string> = new Set()) {
+    this.after.get(to)?.delete(from)
+    this.after.set(from, (this.after.get(from) ?? new Set<string>()).add(to))
+    for (const id of ids) (this.shifted.set(id, to), this.landing.set(id, to))
   }
 
   /** 本の中身にあたるファイル。原稿と、それに結んだメモなど。 */
