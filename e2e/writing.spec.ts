@@ -486,6 +486,28 @@ test('変換しながら下端で打っても、画面は1行ずつしか動か�
   await cdp.send('Input.insertText', { text: 'か' })
 })
 
+test('打った直後に自分で送っても、書いていた所へ引き戻されない', async ({ app, page }) => {
+  await app.caretAfter('分散システムには')
+  const { top } = await look(page)
+  // 忙しいと、打ったあとの後始末より先に、次の操作が届く。同じ順になるように、ひと続きに起こす。
+  const moved = (jump: number) => page.evaluate((jump) => {
+    const { view } = window.__desk!
+    const sheet = document.querySelector<HTMLElement>('.sheet')!
+    view.dom.dispatchEvent(new InputEvent('beforeinput', { bubbles: true }))
+    view.dispatch(view.state.tr.insertText('あ'))
+    // WebKit が、打った行を画面の中央へ飛ばすのをまねる。
+    sheet.scrollTop += jump
+    sheet.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 400 }))
+    sheet.scrollTop += 400
+  }, jump)
+  await moved(0)
+  expect((await look(page)).top).toBe(top + 400)
+  await page.evaluate((top) => (document.querySelector('.sheet')!.scrollTop = top), top)
+  await look(page)
+  await moved(200)
+  expect((await look(page)).top).toBe(top + 400)
+})
+
 test('下が切れた擬似コードを押しても、画面は動かない', async ({ app, page }) => {
   const code = app.manuscript.locator(':scope > .pseudocode, :scope > :has(.ps-root)').first()
   await code.evaluate((el) => {

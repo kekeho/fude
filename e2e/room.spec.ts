@@ -49,7 +49,9 @@ const save = (page: Page) => page.evaluate(() => window.__desk!.save())
 /** 最上位の i 番目と次のブロックの間。`near` は、上のブロックと下のブロックのどちらに寄せるか。 */
 const gap = (page: Page, i: number, near: 'above' | 'below') =>
   page.evaluate(
-    ([i, near]) => {
+    async ([i, near]) => {
+      // 打ったあとの、高さの後始末（steady.ts）を待つ。その前に送ると、打って飛んだものとみなされて戻り、測った所とずれる。
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
       const { view } = window.__desk!
       const dom = (k: number) => {
         let pos = 0
