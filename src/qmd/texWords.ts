@@ -18,10 +18,17 @@ const FILL = ['x', 'y', 'z', 'w']
 export function readNotes(tex: string): Record<string, { args: number; optional?: string; note: string }> {
   const out: Record<string, { args: number; optional?: string; note: string }> = {}
   for (const line of tex.split('\n')) {
-    const m = /^\s*\\(?:newcommand|renewcommand|providecommand|DeclareMathOperator)\*?\s*\{?\s*\\([A-Za-z]+)\s*\}?\s*(?:\[(\d)\](?:\s*\[([^\]]*)\])?)?/.exec(line)
-    if (m) {
-      const note = /(?<!\\)%\s*(.*?)\s*$/.exec(line)?.[1] ?? ''
-      out[m[1]] = m[3] !== undefined ? { args: Number(m[2] ?? 0), optional: m[3], note } : { args: Number(m[2] ?? 0), note }
+    const m = /^\s*\\(?:newcommand|renewcommand|providecommand|DeclareMathOperator)\*?\s*\{?\s*\\([A-Za-z]+)\s*\}?\s*(?:\[(\d)\])?/.exec(line)
+    if (!m) continue
+    const total = Number(m[2] ?? 0)
+    const rest = line.slice(m[0].length).replace(/(?<!\\)%.*$/, '')
+    const hasOpt = total > 0 && /^\s*\[/.test(rest)
+    const note = /(?<!\\)%\s*(.*?)\s*$/.exec(line)?.[1] ?? ''
+    if (hasOpt) {
+      const optMatch = /^\s*\[([^\]]*)\]/.exec(rest)
+      out[m[1]] = { args: total, optional: optMatch?.[1] ?? '', note }
+    } else {
+      out[m[1]] = { args: total, note }
     }
   }
   return out
@@ -103,8 +110,12 @@ export const PSEUDO: TexWord[] = [
 
 export function ofBook(notes: Record<string, { args: number; optional?: string; note: string }>): TexWord[] {
   return Object.entries(notes).map(([name, n]) => {
-    const req = n.optional !== undefined ? Math.max(0, n.args - 1) : n.args
-    return { name, put: `\\${name}${args(req)}`, note: n.note, sample: `\\${name}${FILL.slice(0, req).map((x) => `{${x}}`).join('')}` }
+    const hasOpt = n.optional !== undefined
+    const req = hasOpt ? Math.max(0, n.args - 1) : n.args
+    const sample = hasOpt
+      ? `\\${name}[${FILL[0]}]${FILL.slice(1, req + 1).map((x) => `{${x}}`).join('')}`
+      : `\\${name}${FILL.slice(0, req).map((x) => `{${x}}`).join('')}`
+    return { name, put: `\\${name}${args(req)}`, note: n.note, sample }
   })
 }
 

@@ -126,7 +126,7 @@ export async function checkRefs(project: Project, paths = project.book, there = 
   if (project.macroWarnings.length && paths[0]) {
     const firstBlock = project.chapter(paths[0]).doc.firstChild?.attrs.bid ?? ''
     for (const w of project.macroWarnings) {
-      out.push({ path: paths[0], block: firstBlock, quote: null, message: t('{file} のマクロ定義 {name} を読み取れませんでした。', { file: w.file, name: `\`${w.name}\`` }), suggestion: null, minor: true, kind: 'macro' })
+      out.push({ path: paths[0], block: firstBlock, quote: null, message: t('{file}（{line}行目）のマクロ定義 {name} を読み取れませんでした。', { file: w.file, line: w.line, name: `\`${w.name}\`` }), suggestion: null, minor: true, kind: 'macro' })
     }
   }
 

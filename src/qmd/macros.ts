@@ -9,6 +9,8 @@ export interface OptionalMacro {
 
 /** 読み取れなかったマクロ定義の知らせ。 */
 export interface MacroWarning {
+  /** 1始まりの行番号。 */
+  line: number
   name: string
   raw: string
 }
@@ -45,37 +47,109 @@ function group(text: string, from: number): { body: string; end: number } | null
   return null
 }
 
-/** `[` から、対になる `]` の次まで。 */
+/** `[` から、対になる `]` の次まで。波括弧の中の `]` は無視する（TeX の区切り引数規則）。 */
 function bracket(text: string, from: number): { body: string; end: number } | null {
   let at = from
   while (/\s/.test(text[at] ?? '')) at++
   if (text[at] !== '[') return null
-  let depth = 0
-  for (let i = at; i < text.length; i++) {
+  let braceDepth = 0
+  for (let i = at + 1; i < text.length; i++) {
     if (text[i] === '\\') i++
-    else if (text[i] === '[') depth++
-    else if (text[i] === ']' && !--depth) return { body: text.slice(at + 1, i), end: i + 1 }
+    else if (text[i] === '{') braceDepth++
+    else if (text[i] === '}' && braceDepth > 0) braceDepth--
+    else if (text[i] === ']' && braceDepth === 0) return { body: text.slice(at + 1, i), end: i + 1 }
   }
   return null
 }
 
-/** `\newcommand` などの定義を、KaTeX に渡す形にする。省略できる引数 `[n][default]` も読む。 */
-export function readMacros(tex: string): Record<string, string> {
+/** 全体が1組の `{…}` で囲まれていれば外す（TeX の区切り引数の規則）。 */
+function unwrap(s: string): string {
+  const inner = s.startsWith('{') ? group(s, 0) : null
+  return inner && inner.end === s.length ? inner.body : s
+}
+
+const DEF_HEAD = /(?<!\\)(?:\\\\)*\\(newcommand|renewcommand|providecommand|DeclareMathOperator|DeclareRobustCommand|NewDocumentCommand|RenewDocumentCommand|ProvideDocumentCommand|DeclareDocumentCommand|gdef|edef|xdef|def)(?![A-Za-z@])(\*?)/g
+const NAME_AT = /^\s*(?:\{\s*(\\[A-Za-z@]+|\\.)\s*\}|(\\[A-Za-z@]+|\\.))/
+const ARGS_AT = /^\s*\[\s*(\d+)\s*\]/
+
+/** `\newcommand` などの定義と、読めなかった定義の一覧を同時に読む。 */
+function parseAll(tex: string): { macros: Record<string, string>; opt: Record<string, OptionalMacro>; warnings: MacroWarning[] } {
+  const lines = tex.split('\n')
   const text = tex.replace(/(?<!\\)%.*$/gm, '')
   const macros: Record<string, string> = {}
   const opt: Record<string, OptionalMacro> = {}
-  for (const m of text.matchAll(/\\(newcommand|renewcommand|providecommand|DeclareMathOperator)(\*?)\s*(?:\{\s*(\\[A-Za-z@]+|\\.)\s*\}|(\\[A-Za-z@]+))\s*(?:\[(\d)\])?/g)) {
-    const name = m[3] ?? m[4]
-    let pos = m.index + m[0].length
-    const argCount = m[5] ? Number(m[5]) : 0
-    const optDefault = m[1] !== 'DeclareMathOperator' && argCount > 0 ? bracket(text, pos) : null
-    if (optDefault) pos = optDefault.end
-    const body = group(text, pos)
-    if (!body) continue
-    const expanded = m[1] === 'DeclareMathOperator' ? `\\operatorname${m[2]}{${body.body}}` : body.body
-    macros[name] = expanded
-    if (optDefault) opt[name] = { args: argCount, defaultVal: optDefault.body, body: expanded }
+  const warnings: MacroWarning[] = []
+  const lineOf = (at: number) => text.slice(0, at).split('\n').length
+  const warn = (at: number, name: string) => {
+    const line = lineOf(at)
+    warnings.push({ line, name, raw: (lines[line - 1] ?? '').trim() })
   }
+  let lastEnd = 0
+  for (const m of text.matchAll(DEF_HEAD)) {
+    // `\\\\` を先頭に含んだ場合はコマンド本体の `\` の位置に合わせる。
+    const cmdOffset = m[0].lastIndexOf('\\')
+    const start = m.index + cmdOffset
+    if (start < lastEnd) continue
+    const cmd = m[1]
+    const star = m[2]
+    let pos = m.index + m[0].length
+    const nm = NAME_AT.exec(text.slice(pos))
+    const name = nm ? (nm[1] ?? nm[2]) : ''
+    if (cmd !== 'newcommand' && cmd !== 'renewcommand' && cmd !== 'providecommand' && cmd !== 'DeclareMathOperator') {
+      warn(start, name || `\\${cmd}`)
+      continue
+    }
+    if (!nm) {
+      warn(start, `\\${cmd}${star}`)
+      continue
+    }
+    pos += nm[0].length
+    if (cmd === 'DeclareMathOperator') {
+      const body = group(text, pos)
+      if (!body) {
+        warn(start, name)
+        continue
+      }
+      macros[name] = `\\operatorname${star}{${body.body}}`
+      lastEnd = body.end
+      continue
+    }
+    let argc = 0
+    let optDefault: { body: string; end: number } | null = null
+    const am = ARGS_AT.exec(text.slice(pos))
+    if (am) {
+      argc = Number(am[1])
+      pos += am[0].length
+      if (argc > 9) {
+        warn(start, name)
+        continue
+      }
+      let next = pos
+      while (/\s/.test(text[next] ?? '')) next++
+      if (text[next] === '[') {
+        optDefault = bracket(text, next)
+        if (!optDefault || argc < 1) {
+          warn(start, name)
+          continue
+        }
+        pos = optDefault.end
+      }
+    }
+    const body = group(text, pos)
+    if (!body) {
+      warn(start, name)
+      continue
+    }
+    macros[name] = body.body
+    if (optDefault) opt[name] = { args: argc, defaultVal: unwrap(optDefault.body), body: body.body }
+    lastEnd = body.end
+  }
+  return { macros, opt, warnings }
+}
+
+/** `\newcommand` などの定義を、KaTeX に渡す形にする。省略できる引数 `[n][default]` も読む。 */
+export function readMacros(tex: string): Record<string, string> {
+  const { macros, opt } = parseAll(tex)
   if (Object.keys(opt).length) OPT_MAP.set(macros, opt)
   return macros
 }
@@ -135,7 +209,7 @@ export function expandOptionalMacros(tex: string, macros: Record<string, string>
     }
     let pos = i + cmd.length
     const optArg = bracket(tex, pos)
-    const args: string[] = [optArg ? optArg.body : def.defaultVal]
+    const args: string[] = [optArg ? unwrap(optArg.body) : def.defaultVal]
     if (optArg) pos = optArg.end
     let ok = true
     for (let k = 1; k < def.args; k++) {
@@ -174,22 +248,7 @@ export function expandOptionalMacros(tex: string, macros: Record<string, string>
   return changed ? expandOptionalMacros(out, macros, depth + 1) : out
 }
 
-/** `.tex` の中から、読み取れなかったマクロ定義を拾う。 */
+/** `.tex` の中から、読み取れなかったマクロ定義を行番号付きで拾う。 */
 export function readMacroWarnings(tex: string): MacroWarning[] {
-  const text = tex.replace(/(?<!\\)%.*$/gm, '')
-  const out: MacroWarning[] = []
-  for (const m of text.matchAll(/\\(newcommand|renewcommand|providecommand|DeclareMathOperator)(\*?)\s*(?:\{\s*(\\[A-Za-z@]+|\\.)\s*\}|(\\[A-Za-z@]+))\s*(?:\[(\d)\])?/g)) {
-    const name = m[3] ?? m[4]
-    let pos = m.index + m[0].length
-    const argCount = m[5] ? Number(m[5]) : 0
-    const optDefault = m[1] !== 'DeclareMathOperator' && argCount > 0 ? bracket(text, pos) : null
-    if (optDefault) pos = optDefault.end
-    const body = group(text, pos)
-    if (!body) out.push({ name, raw: m[0].trim() })
-  }
-  // \def や \NewDocumentCommand など、fude が読めない定義も知らせる。
-  for (const m of text.matchAll(/\\(NewDocumentCommand|RenewDocumentCommand|ProvideDocumentCommand)\s*\{\s*(\\[A-Za-z@]+)\s*\}/g)) {
-    out.push({ name: m[2], raw: m[0].trim() })
-  }
-  return out
+  return parseAll(tex).warnings
 }

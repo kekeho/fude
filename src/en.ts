@@ -1577,7 +1577,7 @@ export const EN: Record<string, Entry> = {
   '結合した表を書き出せるように、本の設定（_quarto.yml）に1行追加しました': 'Added a line to _quarto.yml so merged tables export properly',
   'PDF の図を書き出せるように、本の設定（_quarto.yml）に1行追加しました': 'Added a line to _quarto.yml so PDF figures export properly',
   '図のラベルで未対応の命令: {cmds}': 'Unsupported command in figure label: {cmds}',
-  '{file} のマクロ定義 {name} を読み取れませんでした。': 'Could not read macro definition {name} in {file}.',
+  '{file}（{line}行目）のマクロ定義 {name} を読み取れませんでした。': 'Could not read macro definition {name} in {file} (line {line}).',
   化学式: 'Chemical formula',
   文中の化学式: 'Inline chemical formula',
   単位付きの数値: 'Quantity with unit',
