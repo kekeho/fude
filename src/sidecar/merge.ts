@@ -1,6 +1,14 @@
-import { readCanvas, writeCanvas, type CanvasCard, type CanvasData, type CanvasGroup, type IdeaCard, type LooseEdge, type ParagraphCard } from '../canvas/model'
-import { CANVAS_FILE, LOGIC_FILE, readLogic, refKey, refuse, writeLogic, type Edge, type Logic } from '../logic/graph'
+import { mergeOrigin, readCanvas, writeCanvas, type CanvasCard, type CanvasData, type CanvasGroup, type CardOrigin, type IdeaCard, type LooseEdge, type ParagraphCard } from '../canvas/model'
+import { CANVAS_FILE, canvasRef, LOGIC_FILE, readLogic, refKey, refuse, writeLogic, type Edge, type Logic, type Ref } from '../logic/graph'
 import { readSidecar, writeSidecar, type Anchor, type Sidecar } from './types'
+
+const joinLabels = (a: string, b: string): string => {
+  const [sa, sb] = [a.trim(), b.trim()]
+  if (!sa) return b
+  if (!sb || sa === sb || sa.includes(sb)) return a
+  if (sb.includes(sa)) return b
+  return sa < sb ? `${sa}\n${sb}` : `${sb}\n${sa}`
+}
 
 /** 本人が書いた言葉。食い違っていたら、両方を残す。 */
 interface Words {
@@ -109,7 +117,34 @@ export function mergeCanvas(mine: CanvasData, theirs: CanvasData, base: CanvasDa
 
   // 1. カードを ID ごとに 3-way マージ
   const rawCards: CanvasCard[] = []
+  const existingById = new Map<string, CanvasCard>()
+  for (const c of [...mine.cards, ...theirs.cards]) existingById.set(c.id, c)
+  const allocTwinId = (baseId: string, body: string): string => {
+    const base = twinId(baseId, body)
+    let candidate = base
+    let n = 2
+    while (existingById.has(candidate)) {
+      const hit = existingById.get(candidate)!
+      // 過去のマージで既に同じ本文の双子カードが作られているなら同一 ID を使い、冪等性を保つ。
+      if (hit.kind === 'idea' && hit.text.trim() === body) return candidate
+      candidate = `${base}-${n++}`
+    }
+    return candidate
+  }
   const mergePair = (m: CanvasCard, t: CanvasCard) => {
+    // 両方とも段落カードなら origin の履歴と寸法を統合する。
+    if (m.kind === 'paragraph' && t.kind === 'paragraph') {
+      const winner = pickDet(m, t)
+      const loser = winner === m ? t : m
+      const origin = mergeOrigin(m.origin, t.origin)
+      rawCards.push({
+        ...winner,
+        ...(winner.w === undefined && loser.w !== undefined && { w: loser.w }),
+        ...(winner.h === undefined && loser.h !== undefined && { h: loser.h }),
+        ...(origin && { origin }),
+      })
+      return
+    }
     // 片方で着想→段落に変換し、もう片方で着想を編集していた場合は、段落カードを採用しつつ相手の文と履歴を origin.history に残す。
     if ((m.kind === 'paragraph' && t.kind === 'idea') || (m.kind === 'idea' && t.kind === 'paragraph')) {
       const para = (m.kind === 'paragraph' ? m : t) as ParagraphCard
@@ -139,7 +174,7 @@ export function mergeCanvas(mine: CanvasData, theirs: CanvasData, base: CanvasDa
       if (a.includes(b)) return void rawCards.push(withSize(m, t))
       if (b.includes(a)) return void rawCards.push(withSize(t, m))
       const [first, second] = a < b ? [m, t] : [t, m]
-      rawCards.push(first, { ...second, id: twinId(second.id, second.text.trim()), x: second.x + 24, y: second.y + 24 })
+      rawCards.push(first, { ...second, id: allocTwinId(second.id, second.text.trim()), x: second.x + 24, y: second.y + 24 })
       return
     }
     rawCards.push(pickDet(m, t))
@@ -177,7 +212,10 @@ export function mergeCanvas(mine: CanvasData, theirs: CanvasData, base: CanvasDa
       const prev = byTarget.get(k)
       if (prev) {
         remap.set(c.id, prev.id)
-        if (prev.kind === 'paragraph' && c.kind === 'paragraph' && !prev.origin && c.origin) prev.origin = c.origin
+        if (prev.kind === 'paragraph' && c.kind === 'paragraph') {
+          const merged = mergeOrigin(prev.origin, c.origin)
+          if (merged) prev.origin = merged
+        }
         if (prev.w === undefined && c.w !== undefined) prev.w = c.w
         if (prev.h === undefined && c.h !== undefined) prev.h = c.h
         continue
@@ -197,15 +235,20 @@ export function mergeCanvas(mine: CanvasData, theirs: CanvasData, base: CanvasDa
   const asNote = (list: LooseEdge[] | null) => list?.map((e) => ({ ...e, note: e.label })) ?? null
   const mergedEdges = mergeItems(asNote(mine.edges)!, asNote(theirs.edges)!, asNote(base?.edges ?? null))
   const edges: LooseEdge[] = []
-  const seenPairs = new Set<string>()
+  const byPair = new Map<string, LooseEdge>()
   for (const { note, ...rest } of mergedEdges) {
     const from = mapEnd(rest.from)
     const to = mapEnd(rest.to)
     if (from === to || !cardIds.has(from) || !cardIds.has(to)) continue
     const pairKey = from < to ? `${from}\n${to}` : `${to}\n${from}`
-    if (seenPairs.has(pairKey)) continue
-    seenPairs.add(pairKey)
-    edges.push({ ...rest, from, to, label: note })
+    const prev = byPair.get(pairKey)
+    if (prev) {
+      prev.label = joinLabels(prev.label, note)
+      continue
+    }
+    const edge: LooseEdge = { ...rest, from, to, label: note }
+    byPair.set(pairKey, edge)
+    edges.push(edge)
   }
 
   // 3. グループを 3-way マージ
@@ -230,7 +273,54 @@ export function mergeCanvas(mine: CanvasData, theirs: CanvasData, base: CanvasDa
   }
   groups.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 
-  return { version: 1, cards, edges, groups }
+  // 4. 退避済み origin 履歴をマージ
+  const archivedKeys = new Set<string>([
+    ...Object.keys(mine.archivedOrigins ?? {}),
+    ...Object.keys(theirs.archivedOrigins ?? {}),
+  ])
+  const archivedOrigins: Record<string, CardOrigin> = {}
+  for (const k of [...archivedKeys].sort()) {
+    const merged = mergeOrigin(mine.archivedOrigins?.[k], theirs.archivedOrigins?.[k])
+    if (merged) archivedOrigins[k] = merged
+  }
+
+  return { version: 1, cards, edges, groups, ...(Object.keys(archivedOrigins).length ? { archivedOrigins } : {}) }
+}
+
+/**
+ * 論理関係（logic.json）とキャンバス（canvas.json）の整合を取る。
+ * 片方の端末で着想カードが段落に変換され、もう片方でその着想カードに論理の矢印が追加された場合、
+ * `canvasRef(card.id)` を変換先の `card.ref` へ付け替えて矢印をつなぎ直す。
+ */
+export function reconcileLogicWithCanvas(logic: Logic, canvas: CanvasData): Logic {
+  const converted = new Map<string, Ref>()
+  for (const c of canvas.cards) {
+    if (c.kind === 'paragraph') converted.set(refKey(canvasRef(c.id)), c.ref)
+  }
+  if (!converted.size) return logic
+  let changed = false
+  const byPair = new Map<string, Logic['edges'][number]>()
+  const edges: Logic['edges'] = []
+  for (const e of logic.edges) {
+    const mappedFrom = converted.get(refKey(e.from)) ?? e.from
+    const mappedTo = converted.get(refKey(e.to)) ?? e.to
+    if (mappedFrom !== e.from || mappedTo !== e.to) changed = true
+    if (refKey(mappedFrom) === refKey(mappedTo)) {
+      changed = true
+      continue
+    }
+    const pk = `${refKey(mappedFrom)}->${refKey(mappedTo)}`
+    const prev = byPair.get(pk)
+    if (prev) {
+      changed = true
+      prev.note = joinLabels(prev.note, e.note)
+      continue
+    }
+    const next = mappedFrom === e.from && mappedTo === e.to ? e : { ...e, from: mappedFrom, to: mappedTo }
+    byPair.set(pk, next)
+    edges.push(next)
+  }
+  return changed ? { ...logic, edges } : logic
 }
 
 /** メタデータのファイルなら、合わせた中身を返す。選んでもらうしかないファイルなら undefined。 */

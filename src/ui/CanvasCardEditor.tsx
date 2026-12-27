@@ -9,6 +9,7 @@ import { getBookLang } from '../i18n'
 import { choose } from '../platform/files'
 import { cmdKey } from '../platform/keys'
 import { parse } from '../qmd/parse'
+import { relativePath, resolvePath } from '../qmd/paths'
 import { toQmd } from '../qmd/serialize'
 import { FieldPopover } from './FieldPopover'
 import { composing, useDesk } from './hooks'
@@ -29,12 +30,15 @@ function parseToDocJson(qmd: string) {
 export function CanvasCardEditor({
   initialQmd,
   ariaLabel,
+  targetFile,
   onCommit,
   addReference,
   openReferences,
 }: {
   initialQmd: string
   ariaLabel: string
+  /** 挿入する図の相対パスの基準ファイル（段落カードならその章、カードのみなら現在の章）。 */
+  targetFile?: string
   onCommit: (qmd: string) => void
   addReference?: (query: string) => void
   openReferences?: (key?: string) => void
@@ -116,6 +120,7 @@ export function CanvasCardEditor({
 
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true)
+      finish()
       delete (host as CardEditorHost).__pmView
       editor.destroy()
       editorRef.current = null
@@ -123,14 +128,17 @@ export function CanvasCardEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const baseFile = targetFile ?? desk.path
+
   const pickFigure = async () => {
     const ed = editorRef.current
     if (!ed) return
     const [file] = await choose('image/*')
     if (!file) return
     const path = await desk.keepFigure(file)
+    const rel = relativePath(baseFile, path)
     const label = `fig-${file.name.replace(/\.[^.]+$/, '').replace(/[^\w-]/g, '') || 'card'}`
-    insertFigure(ed.view, path, label, ed.state.selection.from)
+    insertFigure(ed.view, rel, label, ed.state.selection.from)
     ed.view.focus()
   }
 
@@ -141,7 +149,9 @@ export function CanvasCardEditor({
     void desk.drawFigure(null, (src, label) => {
       const cur = editorRef.current
       if (!cur) return
-      insertFigure(cur.view, src, label, Math.min(pos, cur.state.doc.content.size))
+      const resolved = resolvePath(desk.path, src)
+      const rel = resolved ? relativePath(baseFile, resolved) : src
+      insertFigure(cur.view, rel, label, Math.min(pos, cur.state.doc.content.size))
       cur.view.focus()
     })
   }

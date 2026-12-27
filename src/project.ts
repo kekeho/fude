@@ -13,7 +13,7 @@ import { mathRuns } from './figure/label'
 import { eachBlock, newId } from './editor/ids'
 import { findBlock } from './editor/flatten'
 import type { Backend, ProjectInfo } from './platform/backend'
-import { CANVAS_FILE, isCanvasRef, LOGIC_FILE, readLogic, refuse, writeLogic, type Edge, type Logic, type Ref } from './logic/graph'
+import { CANVAS_FILE, isCanvasRef, LOGIC_FILE, readLogic, refKey, refuse, writeLogic, type Edge, type Logic, type Ref } from './logic/graph'
 import { emptyCanvas, isCanvasEmpty, readCanvas, writeCanvas, type CanvasData } from './canvas/model'
 import { CanvasStore } from './canvas/store'
 import { divLabel, REF_KINDS } from './qmd/attrs'
@@ -28,7 +28,7 @@ import { blockQmd, faithful, serialize } from './qmd/serialize'
 import { sameIds } from './transplant'
 import type { Trace, Wording } from './history/track'
 import { labelOf, placeAt, plain, reattach } from './sidecar/match'
-import { mergeCanvas, mergeLogic, mergeSidecar } from './sidecar/merge'
+import { mergeCanvas, mergeLogic, mergeSidecar, reconcileLogicWithCanvas } from './sidecar/merge'
 import { isEmpty, readSidecar, writeSidecar, type Anchor, type DraftKind, type Evidence, type Finding, type Note, type Place, type Proposal, type Sidecar, type Topic } from './sidecar/types'
 import { inBook, setBookLang, t, withBookLang } from './i18n'
 import { addTerm, dropTerm, loadTerms, TERMS_FILE, type Term } from './review/terms'
@@ -145,6 +145,9 @@ export class Project {
     this.canvasStore = new CanvasStore(this)
   }
 
+  /** `.fude/canvas.json` の読み込みに失敗したときのエラー。原稿の開封自体は妨げない。 */
+  canvasLoadError: string | null = null
+
   static async open(backend: Backend, info: ProjectInfo): Promise<Project> {
     const p = new Project(backend, info)
     await p.lineUp()
@@ -153,7 +156,18 @@ export class Project {
     p.logicDisk = logicDisk
     p.logic = readLogic(p.logicDisk)
     p.canvasDisk = canvasDisk
-    p.canvas = readCanvas(p.canvasDisk)
+    try {
+      p.canvas = readCanvas(p.canvasDisk)
+      p.canvasLoadError = null
+    } catch (e) {
+      p.canvas = emptyCanvas()
+      p.canvasLoadError = e instanceof Error ? e.message : String(e)
+    }
+    const reconciled = reconcileLogicWithCanvas(p.logic, p.canvas)
+    if (reconciled !== p.logic) {
+      p.logic = reconciled
+      p.logicDirty = true
+    }
     await Promise.all(p.order.map((path) => p.read(path)))
     await p.readBib()
     await p.readTerms()
@@ -423,7 +437,7 @@ export class Project {
       if (this.logicDirty) return
       const text = await this.backend.readText(LOGIC_FILE)
       if (text === null || text === this.logicDisk || this.logicDirty) return
-      this.logic = readLogic(text)
+      this.logic = reconcileLogicWithCanvas(readLogic(text), this.canvas)
       this.logicDisk = text
       this.changed()
     })
@@ -434,18 +448,40 @@ export class Project {
     await this.enqueue(async () => {
       const text = await this.backend.readText(CANVAS_FILE)
       if (text === null || text === this.canvasDisk) return
-      const disk = readCanvas(text)
+      let disk: CanvasData
+      try {
+        disk = readCanvas(text)
+      } catch {
+        return
+      }
       if (this.canvasDirty) {
-        const base = this.canvasDisk ? readCanvas(this.canvasDisk) : null
+        let base: CanvasData | null = null
+        try {
+          base = this.canvasDisk ? readCanvas(this.canvasDisk) : null
+        } catch {
+          base = null
+        }
         this.canvas = mergeCanvas(this.canvas, disk, base)
         this.canvasDisk = text
-        this.canvasStore.clear()
+        this.canvasLoadError = null
+        const reconciled = reconcileLogicWithCanvas(this.logic, this.canvas)
+        if (reconciled !== this.logic) {
+          this.logic = reconciled
+          this.logicDirty = true
+        }
+        this.canvasStore.reset()
         this.changed()
         return
       }
       this.canvas = disk
       this.canvasDisk = text
-      this.canvasStore.clear()
+      this.canvasLoadError = null
+      const reconciled = reconcileLogicWithCanvas(this.logic, this.canvas)
+      if (reconciled !== this.logic) {
+        this.logic = reconciled
+        this.logicDirty = true
+      }
+      this.canvasStore.reset()
       this.changed()
     })
   }
@@ -533,22 +569,25 @@ export class Project {
     return this.chapters.get(ref.file)?.sidecar.anchors[ref.block]?.text ?? ''
   }
 
-  /** 着想カードから段落に変換されたときの、変換前の表現一覧。過去の表現の末尾に繋ぐ。 */
+  /** 着想カードから段落に変換されたときの、変換前の表現一覧。キャンバスから外した後も archivedOrigins から引ける。 */
   originWordings(ref: Ref): Wording[] {
     const card = this.canvas.cards.find(
       (c) => c.kind === 'paragraph' && c.ref.file === ref.file && c.ref.block === ref.block && c.origin,
     )
-    if (!card || card.kind !== 'paragraph' || !card.origin) return []
+    const key = refKey(ref)
+    const origin = (card && card.kind === 'paragraph' ? card.origin : undefined) ?? this.canvas.archivedOrigins?.[key]
+    if (!origin) return []
+    const idPrefix = card ? `origin:${card.id}` : `origin:${key}`
     const out: Wording[] = []
     const push = (id: string, text: string, date: string, message: string, auto: boolean) => {
       if (!text.trim()) return
       const v = { id, date, message, auto, text }
       out.push({ src: text, text, from: v, to: v, origin: true })
     }
-    push(`origin:${card.id}`, card.origin.text, card.origin.convertedAt, t('段落にする前'), false)
-    const rev = [...(card.origin.history ?? [])].reverse()
+    push(idPrefix, origin.text, origin.convertedAt, t('段落にする前'), false)
+    const rev = [...(origin.history ?? [])].reverse()
     rev.forEach((h, i) => {
-      if (out.at(-1)?.src !== h.text) push(`origin:${card.id}:${i}`, h.text, h.at, t('キャンバスでの編集履歴'), true)
+      if (out.at(-1)?.src !== h.text) push(`${idPrefix}:${i}`, h.text, h.at, t('キャンバスでの編集履歴'), true)
     })
     return out
   }
@@ -566,6 +605,9 @@ export class Project {
     this.logic = { ...this.logic, edges: [...this.logic.edges, { id: newId(), from, to, note, ...this.sight(from) }] }
     this.logicTouched(from.file, to.file)
     return null
+  }
+  sightOf(from: Ref): { seen?: string } {
+    return this.sight(from)
   }
   private sight(from: Ref): { seen?: string } {
     if (isCanvasRef(from)) {
@@ -720,13 +762,20 @@ export class Project {
   absorb(file: string, text: string): boolean {
     try {
       if (file === LOGIC_FILE) {
-        this.logic = mergeLogic(this.logic, readLogic(text))
+        this.logic = reconcileLogicWithCanvas(mergeLogic(this.logic, readLogic(text)), this.canvas)
         this.logicTouched()
         return true
       }
       if (file === CANVAS_FILE) {
-        this.setCanvas(mergeCanvas(this.canvas, readCanvas(text)))
-        this.canvasStore.clear()
+        const merged = mergeCanvas(this.canvas, readCanvas(text))
+        this.setCanvas(merged)
+        this.canvasLoadError = null
+        const reconciled = reconcileLogicWithCanvas(this.logic, merged)
+        if (reconciled !== this.logic) {
+          this.logic = reconciled
+          this.logicTouched()
+        }
+        this.canvasStore.reset()
         return true
       }
       const c = this.chapters.get(file.slice('.fude/'.length, -'.json'.length))
@@ -1218,16 +1267,34 @@ export class Project {
     if (text === this.canvasDisk) return
     if (await this.backend.writeText(CANVAS_FILE, text, this.canvasDisk)) {
       this.canvasDisk = text
+      this.canvasLoadError = null
       return
     }
     const latest = await this.backend.readText(CANVAS_FILE)
     if (latest !== null) {
-      const base = this.canvasDisk ? readCanvas(this.canvasDisk) : null
-      this.canvas = mergeCanvas(this.canvas, readCanvas(latest), base)
+      let base: CanvasData | null = null
+      try {
+        base = this.canvasDisk ? readCanvas(this.canvasDisk) : null
+      } catch {
+        base = null
+      }
+      let remote: CanvasData
+      try {
+        remote = readCanvas(latest)
+      } catch {
+        throw new Error(t('{path} が別のアプリで変更されています', { path: CANVAS_FILE }))
+      }
+      this.canvas = mergeCanvas(this.canvas, remote, base)
+      const reconciled = reconcileLogicWithCanvas(this.logic, this.canvas)
+      if (reconciled !== this.logic) {
+        this.logic = reconciled
+        this.logicDirty = true
+      }
       const merged = writeCanvas(this.canvas)
       if (await this.backend.writeText(CANVAS_FILE, merged, latest)) {
         this.canvasDisk = merged
-        this.canvasStore.clear()
+        this.canvasLoadError = null
+        this.canvasStore.reset()
         return
       }
     }
@@ -1287,7 +1354,13 @@ export class Project {
     // 原文を書くと、訳のメタデータにも書き足すことが出る。
     for (const [path, c] of this.chapters) if (c.dirty) await put(path)
     const free = this.order.find((path) => !conflicts.includes(path) && !this.after.get(path)?.size)
-    if (this.logicDirty || this.canvasDirty) {
+    // 競合して保存できなかった章を指す変換済みカード等があるときは、参照先が欠けた状態で canvas/logic を先に書かない。
+    const conflictSet = new Set(conflicts)
+    const refsConflicted =
+      conflictSet.size > 0 &&
+      ([...this.canvasRefsByFile(this.canvas).keys()].some((f) => conflictSet.has(f)) ||
+        [...this.logicRefsByFile(this.logic).keys()].some((f) => conflictSet.has(f)))
+    if ((this.logicDirty || this.canvasDirty) && !refsConflicted) {
       if (free) await this.save(free)
       else await this.saveSharedMeta()
     }

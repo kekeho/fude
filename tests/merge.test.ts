@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CANVAS_FILE, emptyCanvas, readCanvas, writeCanvas, type CanvasData, type IdeaCard, type ParagraphCard } from '../src/canvas/model'
 import type { Logic } from '../src/logic/graph'
-import { mergeCanvas, mergeLogic, mergeMeta, mergeSidecar } from '../src/sidecar/merge'
+import { mergeCanvas, mergeLogic, mergeMeta, mergeSidecar, reconcileLogicWithCanvas } from '../src/sidecar/merge'
 import { emptySidecar, type Note, type Sidecar } from '../src/sidecar/types'
 
 const note = (id: string, body: string): Note => ({ id, block: `b-${id}`, quote: null, body, created: '2026-12-24T00:00:00Z' })
@@ -235,5 +235,51 @@ describe('思考のキャンバスのマージ', () => {
     expect(p.h).toBe(240)
     expect(p.origin?.text).toBe('初稿をさらに詳しく書き足した')
     expect(p.origin?.history?.map((h) => h.text)).toEqual(['初稿'])
+  })
+
+  it('両方 ParagraphCard の origin 統合・重複 LooseEdge のラベル結合・archivedOrigins マージ・reconcileLogicWithCanvas', () => {
+    const p1: ParagraphCard = {
+      id: 'p1',
+      kind: 'paragraph',
+      x: 0,
+      y: 0,
+      ref: { file: 'ch1.qmd', block: 'b1' },
+      origin: { text: '元の案A', convertedAt: '2026-12-26T01:00:00Z', history: [{ text: '古案1', at: '2026-12-26T00:10:00Z' }] },
+    }
+    const p2: ParagraphCard = {
+      id: 'p1',
+      kind: 'paragraph',
+      x: 10,
+      y: 10,
+      ref: { file: 'ch1.qmd', block: 'b1' },
+      origin: { text: '元の案B', convertedAt: '2026-12-26T02:00:00Z', history: [{ text: '古案2', at: '2026-12-26T00:20:00Z' }] },
+    }
+    const mac = canvas({
+      cards: [p1, idea('i1', 'カード')],
+      edges: [{ id: 'le1', from: 'p1', to: 'i1', label: '視点A' }],
+      archivedOrigins: { 'ch1.qmd#old': { text: '退避A', convertedAt: '2026-12-26T01:00:00Z' } },
+    })
+    const pad = canvas({
+      cards: [p2, idea('i1', 'カード')],
+      edges: [{ id: 'le2', from: 'p1', to: 'i1', label: '視点B' }],
+      archivedOrigins: { 'ch1.qmd#old': { text: '退避B', convertedAt: '2026-12-26T02:00:00Z' } },
+    })
+    const merged = mergeCanvas(mac, pad)
+    const mp = merged.cards.find((c) => c.id === 'p1') as ParagraphCard
+    expect(mp.origin?.text).toBe('元の案A')
+    expect(mp.origin?.history?.map((h) => h.text)).toEqual(['古案1', '古案2', '元の案B'])
+    expect(merged.edges).toHaveLength(1)
+    expect(merged.edges[0].label).toBe('視点A\n視点B')
+    expect(merged.archivedOrigins?.['ch1.qmd#old']?.text).toBe('退避A')
+    expect(merged.archivedOrigins?.['ch1.qmd#old']?.history?.map((h) => h.text)).toEqual(['退避B'])
+
+    // 片方で着想→段落変換、もう片方でその着想カードに論理の矢印を追加したケースを reconcileLogicWithCanvas で再接続
+    const logic: Logic = {
+      version: 1,
+      edges: [{ id: 'e1', from: { file: CANVAS_FILE, block: 'p1' }, to: { file: 'ch1.qmd', block: 'b2' }, note: '前提' }],
+    }
+    const reconciled = reconcileLogicWithCanvas(logic, merged)
+    expect(reconciled.edges[0].from).toEqual({ file: 'ch1.qmd', block: 'b1' })
+    expect(reconciled.edges[0].to).toEqual({ file: 'ch1.qmd', block: 'b2' })
   })
 })

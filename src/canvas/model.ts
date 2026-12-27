@@ -123,6 +123,8 @@ export interface CanvasData {
   cards: CanvasCard[]
   edges: LooseEdge[]
   groups: CanvasGroup[]
+  /** キャンバスから外された変換済み段落カードの origin 履歴（refKey → CardOrigin）。 */
+  archivedOrigins?: Record<string, CardOrigin>
 }
 
 export const DEFAULT_CARD_W = 240
@@ -130,18 +132,43 @@ export const DEFAULT_CARD_H = 96
 
 export const emptyCanvas = (): CanvasData => ({ version: 1, cards: [], edges: [], groups: [] })
 
-export const isCanvasEmpty = (c: CanvasData) => !c.cards.length && !c.edges.length && !c.groups.length
+export const isCanvasEmpty = (c: CanvasData) =>
+  !c.cards.length && !c.edges.length && !c.groups.length && !Object.keys(c.archivedOrigins ?? {}).length
 
 export function readCanvas(text: string | null): CanvasData {
   if (!text?.trim()) return emptyCanvas()
   const data = JSON.parse(text) as Partial<CanvasData>
   if (data.version !== 1) throw new Error(t('対応していないバージョンのキャンバスデータです: {version}', { version: String(data.version) }))
+  const archived =
+    data.archivedOrigins && typeof data.archivedOrigins === 'object' && !Array.isArray(data.archivedOrigins)
+      ? data.archivedOrigins
+      : undefined
   return {
     version: 1,
     cards: Array.isArray(data.cards) ? data.cards : [],
     edges: Array.isArray(data.edges) ? data.edges : [],
     groups: Array.isArray(data.groups) ? data.groups : [],
+    ...(archived && Object.keys(archived).length ? { archivedOrigins: archived } : {}),
   }
+}
+
+/** 2つの CardOrigin を履歴を失わず統合する。 */
+export function mergeOrigin(a?: CardOrigin, b?: CardOrigin): CardOrigin | undefined {
+  if (!a) return b
+  if (!b) return a
+  const primary = a.convertedAt <= b.convertedAt ? a : b
+  const other = primary === a ? b : a
+  const all: IdeaRevision[] = [
+    ...(a.history ?? []),
+    ...(b.history ?? []),
+    ...(other.text.trim() && other.text !== primary.text ? [{ text: other.text, at: other.convertedAt }] : []),
+  ]
+  all.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : x.text < y.text ? -1 : x.text > y.text ? 1 : 0))
+  const history: IdeaRevision[] = []
+  for (const h of all) {
+    if (h.text.trim() && h.text !== primary.text && !history.some((x) => x.text === h.text)) history.push(h)
+  }
+  return { ...primary, ...(history.length ? { history } : {}) }
 }
 
 export const writeCanvas = (c: CanvasData) => `${JSON.stringify(c, null, 2)}\n`
@@ -216,13 +243,37 @@ export function moveCards(canvas: CanvasData, ids: ReadonlySet<string>, dx: numb
   }
 }
 
-/** カードをキャンバスから取り除く。紐づく緩やかな関連線も除く。 */
+/** ドラッグ開始位置からの絶対座標で複数カードの座標を更新する（高ズーム時の丸め誤差の蓄積を防ぐ）。 */
+export function setCardPositions(canvas: CanvasData, positions: ReadonlyMap<string, { x: number; y: number }>): CanvasData {
+  if (!positions.size) return canvas
+  let changed = false
+  const cards = canvas.cards.map((c) => {
+    const pos = positions.get(c.id)
+    if (!pos) return c
+    const nx = Math.round(pos.x)
+    const ny = Math.round(pos.y)
+    if (c.x === nx && c.y === ny) return c
+    changed = true
+    return { ...c, x: nx, y: ny }
+  })
+  return changed ? { ...canvas, cards } : canvas
+}
+
+/** カードをキャンバスから取り除く。紐づく緩やかな関連線も除く。変換済み段落カードの origin は archivedOrigins に退避する。 */
 export function removeCards(canvas: CanvasData, ids: ReadonlySet<string>): CanvasData {
   if (!ids.size) return canvas
+  let archived = canvas.archivedOrigins
+  for (const c of canvas.cards) {
+    if (!ids.has(c.id) || c.kind !== 'paragraph' || !c.origin) continue
+    const key = refKey(c.ref)
+    const merged = mergeOrigin(archived?.[key], c.origin)
+    if (merged) archived = { ...(archived ?? {}), [key]: merged }
+  }
   return {
     ...canvas,
     cards: canvas.cards.filter((c) => !ids.has(c.id)),
     edges: canvas.edges.filter((e) => !ids.has(e.from) && !ids.has(e.to)),
+    ...(archived && Object.keys(archived).length ? { archivedOrigins: archived } : {}),
   }
 }
 
@@ -257,6 +308,37 @@ export function moveGroup(canvas: CanvasData, id: string, dx: number, dy: number
     groups: canvas.groups.map((g) => (g.id === id ? { ...g, x: Math.round(g.x + dx), y: Math.round(g.y + dy) } : g)),
     cards: inside.size ? canvas.cards.map((c) => (inside.has(c.id) ? { ...c, x: Math.round(c.x + dx), y: Math.round(c.y + dy) } : c)) : canvas.cards,
   }
+}
+
+/** ドラッグ開始位置からの絶対座標でグループ（と内包カード）の座標を更新する。 */
+export function setGroupPosition(
+  canvas: CanvasData,
+  id: string,
+  x: number,
+  y: number,
+  cardPositions?: ReadonlyMap<string, { x: number; y: number }>,
+): CanvasData {
+  const nx = Math.round(x)
+  const ny = Math.round(y)
+  let changed = false
+  const groups = canvas.groups.map((g) => {
+    if (g.id !== id) return g
+    if (g.x === nx && g.y === ny) return g
+    changed = true
+    return { ...g, x: nx, y: ny }
+  })
+  const cards = cardPositions?.size
+    ? canvas.cards.map((c) => {
+        const pos = cardPositions.get(c.id)
+        if (!pos) return c
+        const cx = Math.round(pos.x)
+        const cy = Math.round(pos.y)
+        if (c.x === cx && c.y === cy) return c
+        changed = true
+        return { ...c, x: cx, y: cy }
+      })
+    : canvas.cards
+  return changed ? { ...canvas, groups, cards } : canvas
 }
 
 /** グループ枠だけを削除する。中のカードは消さない。 */

@@ -186,7 +186,7 @@ function Graph({ picked, setPicked, open, openCanvas }: { picked: string[]; setP
           const reason = refuse(project.logic.edges, fromRef, toRefVal)
           if (reason) setMessage(reason)
           else {
-            project.canvasStore.commit(project.canvas, { ...project.logic, edges: [...project.logic.edges, { id: newId(), from: fromRef, to: toRefVal, note: '' }] })
+            project.canvasStore.commit(project.canvas, { ...project.logic, edges: [...project.logic.edges, { id: newId(), from: fromRef, to: toRefVal, note: '', ...project.sightOf(fromRef) }] })
             setMessage('')
           }
         }

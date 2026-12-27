@@ -447,7 +447,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
       return
     }
     if (active?.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="range"])')) document.execCommand(which)
-    else if ((pane === 'canvas' || pane === 'logic') && (active?.closest('.side-pane') || getCanvasInteraction().activeSurface === 'canvas')) project.canvasStore[which]()
+    else if ((pane === 'canvas' || (pane === 'logic' && logicView !== 'table')) && (active?.closest('.side-pane') || getCanvasInteraction().activeSurface === 'canvas')) project.canvasStore[which]()
     else desk[which]()
   }
   const placeOnCanvas = (ref: Ref) => {

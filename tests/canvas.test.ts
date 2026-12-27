@@ -266,4 +266,37 @@ describe('思考のキャンバス: プロジェクト連携（アンカー・�
     expect(p.chapter('ch1.qmd').dirty).toBe(false)
     expect(p.chapter('ch2.qmd').dirty).toBe(true)
   })
+
+  it('変換済み段落カードをキャンバスから外しても archivedOrigins に履歴が残り originWordings で引ける', async () => {
+    const { p } = await makeProject()
+    const b1 = p.chapter('ch1.qmd').doc.child(1).attrs.bid as string
+    const ref: Ref = { file: 'ch1.qmd', block: b1 }
+    let i = idea('i1', '最初の案', 0, 0)
+    i = editIdeaCard(i, '段落にする直前の案', '2026-12-26T01:00:00Z', true)
+    const converted = convertIdeaCard(addCard(emptyCanvas(), i), 'i1', ref, '2026-12-26T02:00:00Z')
+    p.canvasStore.commit(converted)
+
+    // カードを外しても originWordings は失われない
+    p.canvasStore.removeCardIds(new Set(['i1']))
+    expect(p.canvas.cards).toHaveLength(0)
+    const wordings = p.originWordings(ref)
+    expect(wordings).toHaveLength(2)
+    expect(wordings[0].src).toBe('段落にする直前の案')
+    expect(wordings[1].src).toBe('最初の案')
+  })
+
+  it('壊れた .fude/canvas.json があっても Project.open は原稿を開け、黙って上書きしない', async () => {
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n本文です。\n',
+      [CANVAS_FILE]: '{ broken json',
+    })
+    const p = await Project.open(m.backend, m.info)
+    expect(p.chapter('ch1.qmd').doc.textContent).toContain('本文です。')
+    expect(p.canvas).toEqual(emptyCanvas())
+    expect(p.canvasLoadError).toBeTruthy()
+    await p.saveAll()
+    // ユーザーがキャンバスを編集しない限り壊れたファイルは上書きされない
+    expect(m.files.get(CANVAS_FILE)).toBe('{ broken json')
+  })
 })

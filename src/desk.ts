@@ -200,7 +200,7 @@ export class Desk {
     refs.image = (href, view) => this.image(href, from(view))
     refs.stamp = (href, view) => this.stamps.get(resolvePath(from(view), href) ?? '') ?? 0
     refs.drawn = (href, view) => this.isDrawn(href, from(view))
-    refs.draw = (bid) => void this.drawFigure(bid)
+    refs.draw = (bid, src) => void this.drawFigure(bid, undefined, src)
     refs.go = (label) => {
       const to = project.labels.get(label)
       if (to) this.reveal(to.path, { block: to.block, quote: null })
@@ -712,10 +712,10 @@ export class Desk {
   // ───── 図 ─────
 
   /** 図の画面を開く。`bid` の図が fude で描いたものならその続きを、場所がまだなければ新しい図を描く。 */
-  async drawFigure(bid: string | null = null, onDone?: (src: string, label: string) => void) {
+  async drawFigure(bid: string | null = null, onDone?: (src: string, label: string) => void, explicitSrc?: string) {
     const { backend, macros, info } = this.project
     const { FigureStore } = await import('./figure/store')
-    const src = bid ? String(findBlock(this.state.doc, bid)?.node.attrs.src ?? '') : ''
+    const src = explicitSrc || (bid ? String(findBlock(this.state.doc, bid)?.node.attrs.src ?? '') : '')
     const path = src ? resolvePath(this.path, src) : null
     // 言語版で初めて手を入れる図は、元の本の図を写してから開く。元の図は変わらない。
     const main = path && mainFigure(this.project, path)
@@ -1256,7 +1256,16 @@ export class Desk {
       a.dirty = b.dirty = true
       const home = (r: Ref): Ref => (r.file === to && ids.has(r.block) ? { ...r, file: from } : r)
       project.relink((e) => ({ ...e, from: home(e.from), to: home(e.to) }))
-      const backCanvas = { ...project.canvas, cards: project.canvas.cards.map((c) => shiftCard(c, to, from)) }
+      // 移動後に作られたメモ・根拠カードも、元の章へ戻す対象に含める。
+      const returningNotes = new Set([...movedNotes, ...now.b.notes.filter((n) => ids.has(n.block)).map((n) => n.id)])
+      const returningEvidence = new Set([...movedEvidence, ...now.b.evidence.filter((e) => ids.has(e.block)).map((e) => e.id)])
+      const shiftBack = (c: CanvasCard): CanvasCard => {
+        if ((c.kind === 'paragraph' || c.kind === 'figure') && c.ref?.file === to && ids.has(c.ref.block)) return { ...c, ref: { ...c.ref, file: from } }
+        if (c.kind === 'note' && c.file === to && returningNotes.has(c.noteId)) return { ...c, file: from }
+        if (c.kind === 'source' && c.file === to && c.evidenceId && returningEvidence.has(c.evidenceId)) return { ...c, file: from }
+        return c
+      }
+      const backCanvas = { ...project.canvas, cards: project.canvas.cards.map(shiftBack) }
       if (JSON.stringify(backCanvas) !== JSON.stringify(project.canvas)) project.setCanvas(backCanvas, from, to)
       for (const c of this.columns) if (c.path === from || c.path === to) this.resetPins(c)
       project.reindex()
@@ -1317,7 +1326,23 @@ export class Desk {
     const { project } = this
     const card = project.canvas.cards.find((c) => c.id === cardId)
     if (!card || card.kind !== 'idea' || !project.chapters.has(targetFile)) return null
-    const parsed = (parse(card.text).doc.content ?? []).filter((n) => n.type !== 'frontmatter').map((n) => schema.nodeFromJSON(n))
+    const rebaseFigures = (node: Node): Node => {
+      if (node.type.name === 'figure' && typeof node.attrs.src === 'string' && node.attrs.src && !/^(https?:|data:)/.test(node.attrs.src)) {
+        const resolved = resolvePath(this.path, node.attrs.src)
+        const rebased = resolved ? relativePath(targetFile, resolved) : node.attrs.src
+        if (rebased !== node.attrs.src) return node.type.create({ ...node.attrs, src: rebased }, node.content, node.marks)
+      }
+      if (!node.childCount) return node
+      let changed = false
+      const children: Node[] = []
+      node.forEach((child) => {
+        const next = rebaseFigures(child)
+        if (next !== child) changed = true
+        children.push(next)
+      })
+      return changed ? node.type.create(node.attrs, Fragment.fromArray(children), node.marks) : node
+    }
+    const parsed = (parse(card.text).doc.content ?? []).filter((n) => n.type !== 'frontmatter').map((n) => rebaseFigures(schema.nodeFromJSON(n)))
     const { paragraph } = schema.nodes
     const nodes = parsed.length
       ? parsed
@@ -1344,15 +1369,24 @@ export class Desk {
     const nextCanvas = convertIdeaCard(prevCanvas, card.id, newRef)
     project.canvasStore.commit(nextCanvas, nextLogic)
 
+    const manuscriptIntact = () => done.every(({ path, after }) => project.chapters.get(path)?.doc.eq(after))
+    const undoConvert = () => {
+      if (!manuscriptIntact()) return
+      this.crossing = null
+      const left = this.unamend(done)
+      // 原稿側の差し戻しが成功し、かつ変換後にキャンバスへ別の編集が入っていなければ、キャンバスも同時に元へ戻す。
+      if (left === 0 && project.canvas === nextCanvas && project.logic === nextLogic) project.canvasStore.undo()
+    }
+    this.crossing = {
+      intact: () => manuscriptIntact() && project.canvas === nextCanvas && project.logic === nextLogic && this.path === targetFile,
+      undo: undoConvert,
+    }
+
     this.say(
       t('原稿に入れました'),
       {
         name: t('元に戻す'),
-        run: () => {
-          this.unamend(done)
-          // 変換のあとにキャンバスへ別の編集が入っていなければ、キャンバスも同時に元へ戻す。
-          if (project.canvas === nextCanvas && project.logic === nextLogic) project.canvasStore.undo()
-        },
+        run: undoConvert,
       },
       10_000,
     )
@@ -1362,17 +1396,24 @@ export class Desk {
   /** キャンバスの段落カードから原稿の段落本文を直接編集する（ライブミラー編集）。見出し・コードブロック・複数ブロックにも対応する。 */
   editParagraphText(ref: Ref, markdown: string): boolean {
     if (!this.project.chapters.has(ref.file)) return false
+    let oldLabel = ''
+    let newLabel = ''
     const done = this.amend([ref.file], (state) => {
       const hit = findBlock(state.doc, ref.block)
       if (!hit) return null
+      oldLabel = parseAttrs(String(hit.node.attrs.attrs ?? '')).id ?? ''
       const blocks = (parse(markdown).doc.content ?? []).filter((n) => n.type !== 'frontmatter')
       const nodes = blocks.length
         ? blocks.map((b) => schema.nodeFromJSON(b))
         : [schema.nodes.paragraph.create()]
       // 先頭ブロックに元の bid を引き継ぎ、アンカー・メモ・論理関係を保つ。
       nodes[0] = nodes[0].type.create({ ...nodes[0].attrs, bid: ref.block }, nodes[0].content, nodes[0].marks)
+      newLabel = parseAttrs(String(nodes[0].attrs.attrs ?? '')).id ?? ''
       return state.tr.replaceWith(hit.pos, hit.pos + hit.node.nodeSize, Fragment.fromArray(nodes))
     })
+    if (done.length && oldLabel && newLabel && oldLabel !== newLabel) {
+      this.rename(oldLabel, newLabel, this.project.editionOf(ref.file).shelf)
+    }
     return done.length > 0
   }
 

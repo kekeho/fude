@@ -88,8 +88,11 @@ export function AddFromManuscriptPicker({ center, close }: { center: { x: number
     const [file] = files
     if (!file) return
     const path = await desk.keepFigure(file)
-    const card: FigureCard = { id: newId(), kind: 'figure', ...placeAt, src: path, caption: file.name }
-    canvasStore.commit(addCard(canvas, card))
+    const current = project.canvas
+    const curOffset = (current.cards.length % 5) * 18
+    const pos = { x: Math.round(center.x - DEFAULT_CARD_W / 2 + curOffset), y: Math.round(center.y - DEFAULT_CARD_H / 2 + curOffset) }
+    const card: FigureCard = { id: newId(), kind: 'figure', ...pos, src: path, caption: file.name }
+    canvasStore.commit(addCard(current, card))
     close()
   }
 

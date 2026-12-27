@@ -95,4 +95,28 @@ describe('CanvasStore の Undo / Redo', () => {
     expect(store.canRedo).toBe(false)
     expect(store.canvas.cards.map((c) => c.id)).toEqual(['b'])
   })
+
+  it('キャンバスのみの変更を Undo/Redo しても、外部（原稿側）で追加された論理関係は消さない', () => {
+    const host = makeHost()
+    const store = new CanvasStore(host)
+    store.commit(addCard(store.canvas, idea('a', 0, 0)))
+    store.commit(moveCards(store.canvas, new Set(['a']), 30, 10))
+
+    // CanvasStore の外（例: Project.addEdge）で論理関係が追加された状態を模擬
+    Object.assign(host, {
+      logic: {
+        version: 1,
+        edges: [{ id: 'ext', from: { file: 'ch1.qmd', block: 'b1' }, to: { file: 'ch1.qmd', block: 'b2' }, note: '外部追加' }],
+      },
+    })
+
+    // キャンバス移動の Undo/Redo でも外部追加された論理関係はそのまま残る
+    store.undo()
+    expect(store.canvas.cards[0]).toMatchObject({ x: 0, y: 0 })
+    expect(host.logic.edges.map((e) => e.id)).toEqual(['ext'])
+
+    store.redo()
+    expect(store.canvas.cards[0]).toMatchObject({ x: 30, y: 10 })
+    expect(host.logic.edges.map((e) => e.id)).toEqual(['ext'])
+  })
 })

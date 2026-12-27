@@ -6,7 +6,8 @@ const JOIN_MS = 900
 
 export interface CanvasSnapshot {
   canvas: CanvasData
-  logic: Logic
+  /** この操作で論理関係も変更した場合のみ保持。null なら Undo/Redo 時に現在の logic を温存する。 */
+  logic: Logic | null
 }
 
 export interface CanvasHost {
@@ -45,12 +46,15 @@ export class CanvasStore {
    */
   commit(nextCanvas: CanvasData, nextLogic: Logic = this.host.logic, key = '') {
     if (nextCanvas === this.host.canvas && nextLogic === this.host.logic) return
+    const logicChanged = nextLogic !== this.host.logic
     const now = performance.now()
     const continuous = key.startsWith('drag') || key.startsWith('resize')
     const joined = !!key && key === this.last.key && (continuous || now - this.last.at < JOIN_MS)
     if (!joined) {
-      this.past.push({ canvas: this.host.canvas, logic: this.host.logic })
+      this.past.push({ canvas: this.host.canvas, logic: logicChanged ? this.host.logic : null })
       if (this.past.length > MAX_HISTORY) this.past.shift()
+    } else if (logicChanged && this.past.length && this.past[this.past.length - 1].logic === null) {
+      this.past[this.past.length - 1].logic = this.host.logic
     }
     this.last = { key, at: now }
     this.future = []
@@ -65,18 +69,18 @@ export class CanvasStore {
   undo(): boolean {
     const prev = this.past.pop()
     if (!prev) return false
-    this.future.push({ canvas: this.host.canvas, logic: this.host.logic })
+    this.future.push({ canvas: this.host.canvas, logic: prev.logic !== null ? this.host.logic : null })
     this.pause()
-    this.host.applyCanvasSnapshot(prev.canvas, prev.logic)
+    this.host.applyCanvasSnapshot(prev.canvas, prev.logic ?? this.host.logic)
     return true
   }
 
   redo(): boolean {
     const next = this.future.pop()
     if (!next) return false
-    this.past.push({ canvas: this.host.canvas, logic: this.host.logic })
+    this.past.push({ canvas: this.host.canvas, logic: next.logic !== null ? this.host.logic : null })
     this.pause()
-    this.host.applyCanvasSnapshot(next.canvas, next.logic)
+    this.host.applyCanvasSnapshot(next.canvas, next.logic ?? this.host.logic)
     return true
   }
 
@@ -106,10 +110,14 @@ export class CanvasStore {
     this.commit(removeGroup(this.host.canvas, id))
   }
 
-  /** 外部からの再読み込みなどで履歴を破棄するときに呼ぶ。 */
+  /** 外部からの再読み込み・マージなどで履歴を破棄するときに呼ぶ。 */
   clear() {
     this.past = []
     this.future = []
     this.pause()
+  }
+
+  reset() {
+    this.clear()
   }
 }

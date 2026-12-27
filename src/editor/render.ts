@@ -30,7 +30,7 @@ export const refs = {
   /** fude で描いた図か。 */
   drawn: async (_path: string, _view: EditorView): Promise<boolean> => false,
   /** 図の画面を開く。 */
-  draw: (_block: string): void => {},
+  draw: (_block: string | null, _src?: string): void => {},
   /** ラベルの付いた所へ移る。 */
   go: (_label: string): void => {},
   /** 読む状態から、書ける状態に替える（iPhone）。 */

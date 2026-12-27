@@ -18,9 +18,10 @@ import {
   DEFAULT_CARD_W,
   findCardByRef,
   moveCards,
-  moveGroup,
   removeLooseEdge,
   revertParagraphCard,
+  setCardPositions,
+  setGroupPosition,
   updateCard,
   updateGroup,
   updateLooseEdge,
@@ -111,24 +112,32 @@ export function CanvasPane({
 
   // 進行中のウィンドウポインタリスナをアンマウント時に確実に解放する。
   const gestureCleanupRef = useRef<(() => void) | null>(null)
-  const runGesture = (move: (ev: PointerEvent) => void, end: (ev: PointerEvent) => void) => {
+  const runGesture = (move: (ev: PointerEvent) => void, end: (ev: PointerEvent, cancelled: boolean) => void) => {
     gestureCleanupRef.current?.()
-    const stop = (ev: PointerEvent) => {
+    const finish = (cancelled: boolean) => (ev: PointerEvent) => {
       cleanup()
-      end(ev)
+      end(ev, cancelled)
     }
+    const onUp = finish(false)
+    const onCancel = finish(true)
     const cleanup = () => {
       window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', stop)
-      window.removeEventListener('pointercancel', stop)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
       if (gestureCleanupRef.current === cleanup) gestureCleanupRef.current = null
     }
     gestureCleanupRef.current = cleanup
     window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', stop)
-    window.addEventListener('pointercancel', stop)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
   }
-  useEffect(() => () => gestureCleanupRef.current?.(), [])
+  useEffect(
+    () => () => {
+      gestureCleanupRef.current?.()
+      updateIdeaDrag(null)
+    },
+    [],
+  )
 
   // カードの実測高さを測って矢印の接続点を合わせる。
   useLayoutEffect(() => {
@@ -181,8 +190,12 @@ export function CanvasPane({
     const el = stageRef.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
-      e.preventDefault()
       const cur = vpRef.current
+      if (!e.ctrlKey && !e.metaKey) {
+        const body = (e.target as HTMLElement | null)?.closest<HTMLElement>('.canvas-card.has-height .canvas-card-body')
+        if (body && body.scrollHeight > body.clientHeight + 1) return
+      }
+      e.preventDefault()
       if (e.ctrlKey || e.metaKey) {
         const rect = el.getBoundingClientRect()
         const mx = e.clientX - rect.left
@@ -476,11 +489,10 @@ export function CanvasPane({
 
     const startX = e.clientX
     const startY = e.clientY
-    const origX = card.x
-    const origY = card.y
+    const origPos = new Map(
+      project.canvas.cards.filter((c) => nextSelected.has(c.id)).map((c) => [c.id, { x: c.x, y: c.y }]),
+    )
     const dragKey = `drag:${[...nextSelected].sort().join(',')}`
-    let lastClientX = startX
-    let lastClientY = startY
     let moved = false
     const canDropToManuscript = card.kind === 'idea' && nextSelected.size === 1
 
@@ -488,10 +500,6 @@ export function CanvasPane({
       (ev) => {
         if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return
         moved = true
-        const dx = (ev.clientX - lastClientX) / vpRef.current.zoom
-        const dy = (ev.clientY - lastClientY) / vpRef.current.zoom
-        lastClientX = ev.clientX
-        lastClientY = ev.clientY
 
         if (canDropToManuscript) {
           const hit = resolveManuscriptGap(desk, ev.clientX, ev.clientY)
@@ -507,16 +515,25 @@ export function CanvasPane({
           }
           updateIdeaDrag(null)
         }
-        canvasStore.commit(moveCards(project.canvas, nextSelected, dx, dy), project.logic, dragKey)
+        const dx = (ev.clientX - startX) / vpRef.current.zoom
+        const dy = (ev.clientY - startY) / vpRef.current.zoom
+        const nextPos = new Map<string, { x: number; y: number }>()
+        for (const [id, p] of origPos) nextPos.set(id, { x: p.x + dx, y: p.y + dy })
+        canvasStore.commit(setCardPositions(project.canvas, nextPos), project.logic, dragKey)
       },
-      (ev) => {
+      (ev, cancelled) => {
         canvasStore.pause()
         if (canDropToManuscript) {
-          const hit = resolveManuscriptGap(desk, ev.clientX, ev.clientY)
+          const hit = cancelled ? { overManuscript: false, insertPos: null } : resolveManuscriptGap(desk, ev.clientX, ev.clientY)
           updateIdeaDrag(null)
+          if (cancelled) {
+            const restored = setCardPositions(project.canvas, origPos)
+            if (restored !== project.canvas) project.applyCanvasSnapshot(restored, project.logic)
+            return
+          }
           if (moved && hit.overManuscript && hit.insertPos !== null) {
             // 原稿へドロップしたときは、ドラッグ前のキャンバス位置を保つ。
-            const restored = updateCard(project.canvas, card.id, (c) => ({ ...c, x: origX, y: origY }))
+            const restored = setCardPositions(project.canvas, origPos)
             if (restored !== project.canvas) project.applyCanvasSnapshot(restored, project.logic)
             const placed = desk.convertIdeaToParagraph(card.id, hit.insertPos, desk.path)
             if (placed) markJustPlaced(card.id)
@@ -602,16 +619,20 @@ export function CanvasPane({
     setMessage('')
 
     const withCards = !e.altKey
-    let lastX = e.clientX
-    let lastY = e.clientY
+    const startX = e.clientX
+    const startY = e.clientY
+    const origGroup = { x: group.x, y: group.y }
+    const origCards = withCards
+      ? new Map(cardsInGroup(group, project.canvas.cards).map((c) => [c.id, { x: c.x, y: c.y }]))
+      : new Map<string, { x: number; y: number }>()
     const key = `drag:group:${group.id}`
     runGesture(
       (ev) => {
-        const dx = (ev.clientX - lastX) / vpRef.current.zoom
-        const dy = (ev.clientY - lastY) / vpRef.current.zoom
-        lastX = ev.clientX
-        lastY = ev.clientY
-        canvasStore.commit(moveGroup(project.canvas, group.id, dx, dy, withCards), project.logic, key)
+        const dx = (ev.clientX - startX) / vpRef.current.zoom
+        const dy = (ev.clientY - startY) / vpRef.current.zoom
+        const nextCards = new Map<string, { x: number; y: number }>()
+        for (const [id, p] of origCards) nextCards.set(id, { x: p.x + dx, y: p.y + dy })
+        canvasStore.commit(setGroupPosition(project.canvas, group.id, origGroup.x + dx, origGroup.y + dy, nextCards), project.logic, key)
       },
       () => canvasStore.pause(),
     )
@@ -819,15 +840,29 @@ export function CanvasPane({
       if (reason) return setMessage(reason)
       const id = newId()
       const nextCanvas = removeLooseEdge(canvas, edgePopover.edge.id)
-      const nextLogic = { ...logic, edges: [...logic.edges, { id, from: fromRef, to: toRef, note: edgePopover.edge.label }] }
+      const nextLogic = { ...logic, edges: [...logic.edges, { id, from: fromRef, to: toRef, note: edgePopover.edge.label, ...project.sightOf(fromRef) }] }
       canvasStore.commit(nextCanvas, nextLogic)
       setSelectedEdge({ kind: 'logic', id })
     } else if (edgePopover.kind === 'logic' && toKind === 'loose') {
-      const id = newId()
       const nextLogic = { ...logic, edges: logic.edges.filter((e) => e.id !== edgePopover.edge.id) }
-      const nextCanvas = addLooseEdge(canvas, { id, from: edgePopover.from.id, to: edgePopover.to.id, dir: 'forward', label: edgePopover.edge.note })
-      canvasStore.commit(nextCanvas, nextLogic)
-      setSelectedEdge({ kind: 'loose', id })
+      const existing = canvas.edges.find(
+        (e) =>
+          (e.from === edgePopover.from.id && e.to === edgePopover.to.id) ||
+          (e.from === edgePopover.to.id && e.to === edgePopover.from.id),
+      )
+      if (existing) {
+        const note = edgePopover.edge.note.trim()
+        const cur = existing.label.trim()
+        const combined = !note || cur === note || cur.includes(note) ? existing.label : !cur ? edgePopover.edge.note : `${existing.label}\n${edgePopover.edge.note}`
+        const nextCanvas = combined !== existing.label ? updateLooseEdge(canvas, existing.id, { label: combined }) : canvas
+        canvasStore.commit(nextCanvas, nextLogic)
+        setSelectedEdge({ kind: 'loose', id: existing.id })
+      } else {
+        const id = newId()
+        const nextCanvas = addLooseEdge(canvas, { id, from: edgePopover.from.id, to: edgePopover.to.id, dir: 'forward', label: edgePopover.edge.note })
+        canvasStore.commit(nextCanvas, nextLogic)
+        setSelectedEdge({ kind: 'loose', id })
+      }
     }
     setMessage('')
   }
@@ -955,7 +990,7 @@ export function CanvasPane({
         })}
 
         {/* 2. 矢印層（SVG） */}
-        <svg className="canvas-edges" aria-hidden="true">
+        <svg className="canvas-edges">
           <defs>
             <marker id="canvas-tip-logic" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
               <path d="M1 1.5 9 5 1 8.5z" fill="var(--ink-2)" />
@@ -986,11 +1021,27 @@ export function CanvasPane({
             return (
               <g
                 key={edge.id}
+                role="button"
+                tabIndex={0}
+                aria-label={edge.note ? `${t('論理')}: ${edge.note}` : t('論理')}
                 data-canvas-edge={`logic:${edge.id}`}
                 className={`canvas-edge is-logic${isOn ? ' is-on' : ''}`}
                 onClick={(e) => {
                   e.stopPropagation()
                   setSelectedEdge({ kind: 'logic', id: edge.id })
+                }}
+                onKeyDown={(e) => {
+                  if (composing(e)) return
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setSelectedEdge({ kind: 'logic', id: edge.id })
+                  } else if (e.key === 'Backspace' || e.key === 'Delete') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    canvasStore.commit(canvas, { ...logic, edges: logic.edges.filter((x) => x.id !== edge.id) })
+                    if (isOn) setSelectedEdge(null)
+                  }
                 }}
               >
                 <path className="edge-line" d={d} markerEnd={isOn ? 'url(#canvas-tip-logic-on)' : 'url(#canvas-tip-logic)'} />
@@ -1010,11 +1061,27 @@ export function CanvasPane({
             return (
               <g
                 key={edge.id}
+                role="button"
+                tabIndex={0}
+                aria-label={edge.label ? `${t('ゆるい')}: ${edge.label}` : t('ゆるい')}
                 data-canvas-edge={`loose:${edge.id}`}
                 className={`canvas-edge is-loose${isOn ? ' is-on' : ''}`}
                 onClick={(e) => {
                   e.stopPropagation()
                   setSelectedEdge({ kind: 'loose', id: edge.id })
+                }}
+                onKeyDown={(e) => {
+                  if (composing(e)) return
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setSelectedEdge({ kind: 'loose', id: edge.id })
+                  } else if (e.key === 'Backspace' || e.key === 'Delete') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    canvasStore.commit(removeLooseEdge(canvas, edge.id))
+                    if (isOn) setSelectedEdge(null)
+                  }
                 }}
               >
                 <path className="edge-line" d={d} markerEnd={edge.dir === 'none' ? undefined : isOn ? 'url(#canvas-tip-loose-on)' : 'url(#canvas-tip-loose)'} />
@@ -1033,11 +1100,22 @@ export function CanvasPane({
             return (
               <g
                 key={ev.key}
+                role="button"
+                tabIndex={0}
+                aria-label={ev.label ? `${t('資料')}: ${ev.label}` : t('資料')}
                 data-canvas-edge={`evidence:${ev.evidenceId}`}
                 className="canvas-edge is-evidence"
                 onClick={(e) => {
                   e.stopPropagation()
                   openSource?.(ev.source, ev.evidenceId)
+                }}
+                onKeyDown={(e) => {
+                  if (composing(e)) return
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    openSource?.(ev.source, ev.evidenceId)
+                  }
                 }}
               >
                 <path className="edge-line" d={d} markerEnd="url(#canvas-tip-evidence)" />
@@ -1056,11 +1134,22 @@ export function CanvasPane({
             return (
               <g
                 key={ne.key}
+                role="button"
+                tabIndex={0}
+                aria-label={t('メモ')}
                 data-canvas-edge={`note:${ne.noteId}`}
                 className={`canvas-edge is-note-link${ne.isTodo ? ' is-todo' : ''}`}
                 onClick={(e) => {
                   e.stopPropagation()
                   desk.reveal(ne.file, { block: ne.block, quote: ne.quote })
+                }}
+                onKeyDown={(e) => {
+                  if (composing(e)) return
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    desk.reveal(ne.file, { block: ne.block, quote: ne.quote })
+                  }
                 }}
               >
                 <path className="edge-line" d={d} markerEnd={ne.isTodo ? 'url(#canvas-tip-todo)' : 'url(#canvas-tip-note)'} />

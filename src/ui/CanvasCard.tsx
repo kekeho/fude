@@ -270,6 +270,7 @@ export function CanvasCardView({
             key={card.id}
             initialQmd={initialQmd}
             ariaLabel={card.kind === 'idea' ? t('カードの内容') : t('段落の内容')}
+            targetFile={card.kind === 'paragraph' ? card.ref.file : desk.path}
             onCommit={commitEdit}
             addReference={addReference}
             openReferences={openReferences}
