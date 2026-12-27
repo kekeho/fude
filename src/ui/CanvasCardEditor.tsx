@@ -101,6 +101,7 @@ export function CanvasCardEditor({
       },
     })
     editorRef.current = editor
+    desk.registerCardView(editor.view, targetFile ?? desk.path)
     ;(host as CardEditorHost).__pmView = editor.view
     setViewState(editor.state)
     editor.on('transaction', () => setViewState(editor.state))
@@ -137,7 +138,7 @@ export function CanvasCardEditor({
     if (!file) return
     const path = await desk.keepFigure(file)
     const rel = relativePath(baseFile, path)
-    const label = `fig-${file.name.replace(/\.[^.]+$/, '').replace(/[^\w-]/g, '') || 'card'}`
+    const label = desk.figureLabel(path, ed.state.doc)
     insertFigure(ed.view, rel, label, ed.state.selection.from)
     ed.view.focus()
   }

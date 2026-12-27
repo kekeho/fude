@@ -77,7 +77,13 @@ export function SuggestMenu({
       return [...inlines, ...(hit(bib.name, bib.words) ? [bib] : [])]
     }
     if (trigger.kind === 'insert') {
-      const blocks = INSERTS.filter((i) => (!i.onlyWhenTyped || q.length > 0) && hit(i.key, i.name, t(i.name), i.words, i.key === 'draw' ? t('画像') : '')).map((i) => ({
+      const blocks = INSERTS.filter((i) => (!i.onlyWhenTyped || q.length > 0) && hit(i.key, i.name, t(i.name), i.words, i.key === 'draw' ? t('画像') : ''))
+        .sort((a, b) => {
+          const exactA = a.name.toLowerCase() === q || t(a.name).toLowerCase() === q ? 0 : 1
+          const exactB = b.name.toLowerCase() === q || t(b.name).toLowerCase() === q ? 0 : 1
+          return exactA - exactB
+        })
+        .map((i) => ({
         key: i.key,
         kind: '',
         name: t(i.name),

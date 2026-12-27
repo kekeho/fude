@@ -196,6 +196,12 @@ export class Desk {
     this.view.dispatch(this.state.tr.setSelection(TextSelection.create(this.state.doc, selection.to)))
   }
 
+  /** キャンバスカード内エディタの EditorView → 基準ファイルパスの対応。 */
+  private cardViews = new WeakMap<EditorView, string>()
+  registerCardView(view: EditorView, file: string) {
+    this.cardViews.set(view, file)
+  }
+
   /** 参照先の一覧（`refs`）は、開いている本で共有する。閉じた本が書き換えないよう、知らせを止める。 */
   private unsubscribe: () => void
   private constructor(readonly project: Project) {
@@ -213,7 +219,7 @@ export class Desk {
       refs.update({ labels: project.labels, bib: project.bib, citeStyle: project.citeStyle, citeNumbers: project.citeNumbers() })
       this.changed()
     })
-    const from = (view: EditorView) => this.columns.find((c) => c.editor.view === view)?.path ?? this.path
+    const from = (view: EditorView) => this.cardViews.get(view) ?? this.columns.find((c) => c.editor.view === view)?.path ?? this.path
     // 並べた2つの版は、参照先も「定理」などの言葉も違う。カーソルのないほうを描くあいだだけ、入れ替える。
     refs.within = (view, f) => {
       const path = from(view)
@@ -1265,7 +1271,7 @@ export class Desk {
     return saved
   }
   /** ファイルの名前から付ける、まだ使っていないラベル。日本語の名前なら、本人が決める。 */
-  private figureLabel(path: string, doc = this.state.doc): string {
+  figureLabel(path: string, doc = this.state.doc): string {
     const stem = path.split('/').at(-1)!.replace(/\.[^.]*$/, '')
     if (!/^[\w-]+$/.test(stem)) return 'fig-'
     // 入れたばかりの図は、まだ本のラベルの一覧にない。
@@ -1557,7 +1563,29 @@ export class Desk {
       if (c.kind === 'source' && c.file === src && c.evidenceId && movedEvidence.has(c.evidenceId)) return { ...c, file: dst }
       return c
     }
-    const nextCanvas = { ...project.canvas, cards: project.canvas.cards.map((c) => shiftCard(c, from, to)) }
+    const shiftArchived = (archived: typeof project.canvas.archivedOrigins, src: string, dst: string) => {
+      if (!archived) return archived
+      let changed = false
+      const out: NonNullable<typeof archived> = {}
+      for (const [k, v] of Object.entries(archived)) {
+        const sep = k.indexOf('#')
+        const file = sep > 0 ? k.slice(0, sep) : ''
+        const bid = sep > 0 ? k.slice(sep + 1) : ''
+        if (file === src && ids.has(bid)) {
+          out[`${dst}#${bid}`] = v
+          changed = true
+        } else {
+          out[k] = v
+        }
+      }
+      return changed ? out : archived
+    }
+    const nextArchived = shiftArchived(project.canvas.archivedOrigins, from, to)
+    const nextCanvas = {
+      ...project.canvas,
+      cards: project.canvas.cards.map((c) => shiftCard(c, from, to)),
+      ...(nextArchived ? { archivedOrigins: nextArchived } : {}),
+    }
     if (JSON.stringify(nextCanvas) !== JSON.stringify(project.canvas)) project.setCanvas(nextCanvas, from, to)
     const content = moved(cut, from, to, top)
     done.push(...this.amend([to], (state) => (top ? state.tr.replaceWith(0, state.doc.content.size, content) : state.tr.insert(state.doc.content.size, content)).setMeta('addToHistory', false)))
@@ -1598,7 +1626,12 @@ export class Desk {
         if (c.kind === 'source' && c.file === to && c.evidenceId && returningEvidence.has(c.evidenceId)) return { ...c, file: from }
         return c
       }
-      const backCanvas = { ...project.canvas, cards: project.canvas.cards.map(shiftBack) }
+      const backArchived = shiftArchived(project.canvas.archivedOrigins, to, from)
+      const backCanvas = {
+        ...project.canvas,
+        cards: project.canvas.cards.map(shiftBack),
+        ...(backArchived ? { archivedOrigins: backArchived } : {}),
+      }
       if (JSON.stringify(backCanvas) !== JSON.stringify(project.canvas)) project.setCanvas(backCanvas, from, to)
       for (const c of this.columns) if (c.path === from || c.path === to) this.resetPins(c)
       project.reindex()

@@ -158,7 +158,11 @@ describe('思考のキャンバス: データモデル', () => {
     const back = reverted.cards.find((x) => x.id === 'i1') as IdeaCard
     expect(back.kind).toBe('idea')
     expect(back.text).toBe('消えた前の本文')
-    expect(back.history).toEqual([{ text: '最初の案', at: '2026-12-26T00:00:00Z' }])
+    expect(back.history).toEqual([
+      { text: '最初の案', at: '2026-12-26T00:00:00Z' },
+      { text: '推敲した案', at: '2026-12-26T02:00:00Z' },
+    ])
+    expect(() => readCanvas('{"version":1,"cards":[null]}')).toThrow()
   })
 })
 

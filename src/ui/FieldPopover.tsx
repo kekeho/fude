@@ -200,7 +200,13 @@ export function FieldPopover({
   const change = (type: string) => {
     if (isCard) {
       closeField(view, false)
-      view.dispatch(view.state.tr.setNodeMarkup(current.pos, undefined, { ...node.attrs, attrs: retype(node.attrs.attrs, type) }))
+      const localLabels = new Set<string>()
+      view.state.doc.descendants((n) => {
+        const l = labelOf(n.toJSON())
+        if (l) localLabels.add(l)
+      })
+      const taken = (l: string) => desk.project.labels.has(l) || localLabels.has(l)
+      view.dispatch(view.state.tr.setNodeMarkup(current.pos, undefined, { ...node.attrs, attrs: retype(node.attrs.attrs, type, taken) }))
       view.focus()
       return
     }

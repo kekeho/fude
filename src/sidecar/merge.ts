@@ -231,12 +231,13 @@ export function mergeCanvas(mine: CanvasData, theirs: CanvasData, base: CanvasDa
   const cardIds = new Set(cards.map((c) => c.id))
   const mapEnd = (id: string) => remap.get(id) ?? id
 
-  // 2. 緩やかな関連線をマージ（label を note 扱いにして食い違い時は並べる）
+  // 2. 緩やかな関連線をマージ（label を note 扱いにして食い違い時は並べ、向きも可換に統合する）
   const asNote = (list: LooseEdge[] | null) => list?.map((e) => ({ ...e, note: e.label })) ?? null
   const mergedEdges = mergeItems(asNote(mine.edges)!, asNote(theirs.edges)!, asNote(base?.edges ?? null))
   const edges: LooseEdge[] = []
   const byPair = new Map<string, LooseEdge>()
-  for (const { note, ...rest } of mergedEdges) {
+  const sortedEdges = [...mergedEdges].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  for (const { note, ...rest } of sortedEdges) {
     const from = mapEnd(rest.from)
     const to = mapEnd(rest.to)
     if (from === to || !cardIds.has(from) || !cardIds.has(to)) continue
@@ -244,6 +245,17 @@ export function mergeCanvas(mine: CanvasData, theirs: CanvasData, base: CanvasDa
     const prev = byPair.get(pairKey)
     if (prev) {
       prev.label = joinLabels(prev.label, note)
+      const prevDir = prev.dir ?? 'forward'
+      const curDir = rest.dir ?? 'forward'
+      const sameDir = prev.from === from && prev.to === to
+      if (prevDir === 'both' || curDir === 'both' || (!sameDir && prevDir === 'forward' && curDir === 'forward')) {
+        prev.dir = 'both'
+        if (prev.from > prev.to) [prev.from, prev.to] = [prev.to, prev.from]
+      } else if (prevDir === 'none' && curDir === 'forward') {
+        prev.from = from
+        prev.to = to
+        prev.dir = 'forward'
+      }
       continue
     }
     const edge: LooseEdge = { ...rest, from, to, label: note }

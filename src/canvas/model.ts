@@ -135,14 +135,55 @@ export const emptyCanvas = (): CanvasData => ({ version: 1, cards: [], edges: []
 export const isCanvasEmpty = (c: CanvasData) =>
   !c.cards.length && !c.edges.length && !c.groups.length && !Object.keys(c.archivedOrigins ?? {}).length
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const CARD_KINDS = new Set(['idea', 'paragraph', 'figure', 'note', 'source'])
+
+function assertCanvasData(data: unknown): asserts data is Partial<CanvasData> & { version: 1 } {
+  if (!isRecord(data)) throw new Error('Invalid canvas data')
+  if (data.version !== 1) throw new Error(t('対応していないバージョンのキャンバスデータです: {version}', { version: String(data.version) }))
+  if (data.cards !== undefined) {
+    if (!Array.isArray(data.cards)) throw new Error('Invalid canvas cards')
+    for (const c of data.cards) {
+      if (!isRecord(c) || typeof c.id !== 'string' || typeof c.kind !== 'string' || !CARD_KINDS.has(c.kind) || !isFiniteNum(c.x) || !isFiniteNum(c.y)) {
+        throw new Error('Invalid canvas card entry')
+      }
+      if (c.kind === 'paragraph' && (!isRecord(c.ref) || typeof c.ref.file !== 'string' || typeof c.ref.block !== 'string')) {
+        throw new Error('Invalid paragraph card ref')
+      }
+    }
+  }
+  if (data.edges !== undefined) {
+    if (!Array.isArray(data.edges)) throw new Error('Invalid canvas edges')
+    for (const e of data.edges) {
+      if (!isRecord(e) || typeof e.id !== 'string' || typeof e.from !== 'string' || typeof e.to !== 'string') {
+        throw new Error('Invalid canvas edge entry')
+      }
+    }
+  }
+  if (data.groups !== undefined) {
+    if (!Array.isArray(data.groups)) throw new Error('Invalid canvas groups')
+    for (const g of data.groups) {
+      if (!isRecord(g) || typeof g.id !== 'string' || !isFiniteNum(g.x) || !isFiniteNum(g.y) || !isFiniteNum(g.w) || !isFiniteNum(g.h)) {
+        throw new Error('Invalid canvas group entry')
+      }
+    }
+  }
+  if (data.archivedOrigins !== undefined) {
+    if (!isRecord(data.archivedOrigins)) throw new Error('Invalid archivedOrigins')
+    for (const o of Object.values(data.archivedOrigins)) {
+      if (!isRecord(o) || typeof o.text !== 'string' || typeof o.convertedAt !== 'string') {
+        throw new Error('Invalid archivedOrigin entry')
+      }
+    }
+  }
+}
+
 export function readCanvas(text: string | null): CanvasData {
   if (!text?.trim()) return emptyCanvas()
-  const data = JSON.parse(text) as Partial<CanvasData>
-  if (data.version !== 1) throw new Error(t('対応していないバージョンのキャンバスデータです: {version}', { version: String(data.version) }))
-  const archived =
-    data.archivedOrigins && typeof data.archivedOrigins === 'object' && !Array.isArray(data.archivedOrigins)
-      ? data.archivedOrigins
-      : undefined
+  const data: unknown = JSON.parse(text)
+  assertCanvasData(data)
+  const archived = data.archivedOrigins as Record<string, CardOrigin> | undefined
   return {
     version: 1,
     cards: Array.isArray(data.cards) ? data.cards : [],
@@ -384,6 +425,10 @@ export function revertParagraphCard(canvas: CanvasData, cardId: string, fallback
   return updateCard(canvas, cardId, (card): CanvasCard => {
     if (card.kind !== 'paragraph') return card
     const text = fallbackText || card.snapshot || card.origin?.text || ''
+    const history: IdeaRevision[] = [...(card.origin?.history ?? [])]
+    if (card.origin?.text?.trim() && card.origin.text !== text && !history.some((h) => h.text === card.origin!.text)) {
+      history.push({ text: card.origin.text, at: card.origin.convertedAt })
+    }
     const next: IdeaCard = {
       id: card.id,
       kind: 'idea',
@@ -392,7 +437,7 @@ export function revertParagraphCard(canvas: CanvasData, cardId: string, fallback
       ...(card.w !== undefined && { w: card.w }),
       ...(card.h !== undefined && { h: card.h }),
       text,
-      ...(card.origin?.history?.length && { history: card.origin.history }),
+      ...(history.length && { history }),
       created: now,
       updated: now,
     }

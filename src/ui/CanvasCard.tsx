@@ -20,6 +20,7 @@ import { fileName } from '../evidence/name'
 import { t } from '../i18n'
 import { divLabel } from '../qmd/attrs'
 import { parse, type Json } from '../qmd/parse'
+import { resolvePath } from '../qmd/paths'
 import { toQmd } from '../qmd/serialize'
 import { labelOf } from '../sidecar/match'
 import { CanvasCardEditor } from './CanvasCardEditor'
@@ -94,14 +95,17 @@ export function CanvasCardView({
     (card.kind === 'note' && !noteObj) ||
     sourceMissing
 
+  const imgSrc = card.kind === 'figure' ? card.src : isSourceImage ? card.source : ''
+  const imgBase = card.kind === 'figure' ? (card.ref?.file ?? desk.path) : 'index.qmd'
+  const imgResolved = imgSrc ? resolvePath(imgBase, imgSrc) : null
+  const imgStamp = imgResolved ? desk.stampOf(imgResolved) : 0
+
   useEffect(() => {
-    if (card.kind !== 'figure' && !isSourceImage) return
+    if (!imgSrc) return
     let live = true
-    const src = card.kind === 'figure' ? card.src : card.source
-    const baseFile = card.kind === 'figure' ? (card.ref?.file ?? desk.path) : 'index.qmd'
-    void desk.image(src, baseFile).then((url) => live && setImgUrl(url))
+    void desk.image(imgSrc, imgBase).then((url) => live && setImgUrl(url))
     return () => void (live = false)
-  }, [card.kind === 'figure' ? card.src : card.kind === 'source' ? card.source : '', card.kind === 'figure' ? card.ref?.file : '', isSourceImage, desk])
+  }, [imgSrc, imgBase, imgStamp, desk])
 
   const initialQmd = useMemo(() => {
     if (!editing) return ''
@@ -111,10 +115,18 @@ export function CanvasCardView({
   }, [editing, card.id])
 
   const commitEdit = (qmd: string) => {
-    if (card.kind === 'idea') {
-      canvasStore.commit(updateCard(canvas, card.id, (c) => (c.kind === 'idea' ? editIdeaCard(c, qmd, new Date().toISOString(), true) : c)))
-    } else if (card.kind === 'paragraph' && paraNode) {
-      desk.editParagraphText(card.ref, qmd)
+    const latestCanvas = project.canvas
+    const latestCard = latestCanvas.cards.find((c) => c.id === card.id)
+    if (!latestCard) {
+      onStopEdit()
+      return
+    }
+    if (latestCard.kind === 'idea') {
+      if (latestCard.text !== qmd) {
+        canvasStore.commit(updateCard(latestCanvas, card.id, (c) => (c.kind === 'idea' ? editIdeaCard(c, qmd, new Date().toISOString(), true) : c)))
+      }
+    } else if (latestCard.kind === 'paragraph' && project.block(latestCard.ref)) {
+      desk.editParagraphText(latestCard.ref, qmd)
     }
     onStopEdit()
   }

@@ -49,6 +49,13 @@ import { Icon } from './icons'
 type ArrowKind = 'logic' | 'loose'
 
 const TONES: GroupTone[] = ['default', 'accent', 'evidence', 'note', 'todo']
+const TONE_LABELS: Record<GroupTone, () => string> = {
+  default: () => t('無色'),
+  accent: () => t('アクセント'),
+  evidence: () => t('緑'),
+  note: () => t('黄'),
+  todo: () => t('紫'),
+}
 const MIN_ZOOM = 0.25
 const MAX_ZOOM = 2.5
 
@@ -467,6 +474,10 @@ export function CanvasPane({
     setActiveSurface('canvas')
     if (e.button !== 0 || editingCard === card.id) return
     if ((e.target as HTMLElement).closest('button, input, textarea, .canvas-card-prosemirror, .canvas-port, .canvas-card-resize')) return
+    if (e.pointerType === 'touch') {
+      const body = (e.target as HTMLElement).closest<HTMLElement>('.canvas-card.has-height .canvas-card-body')
+      if (body && body.scrollHeight > body.clientHeight + 1) return
+    }
     e.stopPropagation()
     stageRef.current?.focus({ preventScroll: true })
     setSelectedGroup(null)
@@ -963,7 +974,7 @@ export function CanvasPane({
                         key={tone}
                         type="button"
                         className={`canvas-tone-dot tone-${tone}${g.tone === tone || (!g.tone && tone === 'default') ? ' is-on' : ''}`}
-                        aria-label={tone}
+                        aria-label={TONE_LABELS[tone]()}
                         onClick={() => canvasStore.commit(updateGroup(canvas, g.id, { tone }))}
                       />
                     ))}

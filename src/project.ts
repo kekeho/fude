@@ -575,8 +575,11 @@ export class Project {
       if (this.logicDirty) return
       const text = await this.backend.readText(LOGIC_FILE)
       if (text === null || text === this.logicDisk || this.logicDirty) return
-      this.logic = reconcileLogicWithCanvas(readLogic(text), this.canvas)
+      const parsed = readLogic(text)
+      const reconciled = reconcileLogicWithCanvas(parsed, this.canvas)
+      this.logic = reconciled
       this.logicDisk = text
+      if (reconciled !== parsed) this.logicDirty = true
       this.changed()
     })
   }
@@ -807,12 +810,17 @@ export class Project {
   }
   private canvasRefsByFile(c: CanvasData): Map<string, Set<string>> {
     const out = new Map<string, Set<string>>()
+    const add = (file: string, block: string) => {
+      const set = out.get(file) ?? new Set<string>()
+      set.add(block)
+      out.set(file, set)
+    }
     for (const x of c.cards) {
-      if ((x.kind === 'paragraph' || x.kind === 'figure') && x.ref) {
-        const set = out.get(x.ref.file) ?? new Set<string>()
-        set.add(x.ref.block)
-        out.set(x.ref.file, set)
-      }
+      if ((x.kind === 'paragraph' || x.kind === 'figure') && x.ref) add(x.ref.file, x.ref.block)
+    }
+    for (const key of Object.keys(c.archivedOrigins ?? {})) {
+      const sep = key.indexOf('#')
+      if (sep > 0) add(key.slice(0, sep), key.slice(sep + 1))
     }
     return out
   }
@@ -1235,6 +1243,10 @@ export class Project {
     for (const id of [...Object.keys(pairs), ...Object.keys(topics), ...proposals.flatMap((p) => p.block ?? [])]) if (now.has(id)) used.add(id)
     for (const e of this.logic.edges) for (const r of [e.from, e.to]) if (r.file === chapter.path) used.add(r.block)
     for (const c of this.canvas.cards) if ((c.kind === 'paragraph' || c.kind === 'figure') && c.ref?.file === chapter.path) used.add(c.ref.block)
+    for (const key of Object.keys(this.canvas.archivedOrigins ?? {})) {
+      const sep = key.indexOf('#')
+      if (sep > 0 && key.slice(0, sep) === chapter.path) used.add(key.slice(sep + 1))
+    }
     const out: Record<string, Anchor> = {}
     if (used.size) {
       const blocks: Json[] = []
@@ -1252,10 +1264,10 @@ export class Project {
   beforeSave: (path: string) => void = () => {}
   private queue: Promise<unknown> = Promise.resolve()
 
-  /** 原稿、メタデータの順に書く。`force` は、ほかの道具の変更を承知で上書きする。 */
-  save(path: string, force = false): Promise<SaveResult> {
+  /** 原稿、メタデータの順に書く。`force` は、ほかの道具の変更を承知で上書きする。`deferShared` なら logic/canvas の書き込みを後回しにする。 */
+  save(path: string, force = false, deferShared = false): Promise<SaveResult> {
     return this.enqueue(async () => {
-      const res = await this.write(path, force)
+      const res = await this.write(path, force, false, deferShared)
       if (res === 'saved' && this.chapters.get(path)?.doc.firstChild?.type.name === 'frontmatter') {
         const before = this.citeStyle
         await this.readCiteStyle()
@@ -1373,14 +1385,14 @@ export class Project {
     return run
   }
 
-  private async write(path: string, force: boolean, metaFirst = false): Promise<SaveResult> {
+  private async write(path: string, force: boolean, metaFirst = false, deferShared = false): Promise<SaveResult> {
     const c = this.chapter(path)
-    if (!c.dirty && !this.logicDirty && !this.canvasDirty) return 'clean'
+    if (!c.dirty && (deferShared || (!this.logicDirty && !this.canvasDirty))) return 'clean'
     // 書いている間の編集は、次の保存に回す。
-    const touched = { chapter: c.dirty, logic: this.logicDirty, canvas: this.canvasDirty }
+    const touched = { chapter: c.dirty, logic: !deferShared && this.logicDirty, canvas: !deferShared && this.canvasDirty }
     c.dirty = false
-    this.logicDirty = false
-    this.canvasDirty = false
+    if (touched.logic) this.logicDirty = false
+    if (touched.canvas) this.canvasDirty = false
     const put = async (file: string, text: string, disk: string | null) => {
       if (text !== disk && !(await this.backend.writeText(file, text, disk))) throw new Error(t('{path} が別のアプリで変更されています', { path: file }))
       return text
@@ -1515,14 +1527,13 @@ export class Project {
       }
       writing.delete(path)
       if (!ready || conflicts.includes(path)) return false
-      if (!this.chapters.get(path)?.dirty || (await this.save(path)) !== 'conflict') return true
+      if (!this.chapters.get(path)?.dirty || (await this.save(path, false, true)) !== 'conflict') return true
       conflicts.push(path)
       return false
     }
     for (const path of [...this.chapters.keys()]) await put(path)
     // 原文を書くと、訳のメタデータにも書き足すことが出る。
     for (const [path, c] of this.chapters) if (c.dirty) await put(path)
-    const free = this.order.find((path) => !conflicts.includes(path) && !this.after.get(path)?.size)
     // 競合して保存できなかった章を指す変換済みカード等があるときは、参照先が欠けた状態で canvas/logic を先に書かない。
     const conflictSet = new Set(conflicts)
     const refsConflicted =
@@ -1530,8 +1541,7 @@ export class Project {
       ([...this.canvasRefsByFile(this.canvas).keys()].some((f) => conflictSet.has(f)) ||
         [...this.logicRefsByFile(this.logic).keys()].some((f) => conflictSet.has(f)))
     if ((this.logicDirty || this.canvasDirty) && !refsConflicted) {
-      if (free) await this.save(free)
-      else await this.saveSharedMeta()
+      await this.saveSharedMeta()
     }
     return conflicts
   }

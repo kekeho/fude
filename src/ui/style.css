@@ -1273,7 +1273,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 
 /* ───── 思考のキャンバス ───── */
 .side-pane { position: relative; }
-.work:has(> .side-pane.is-expanded) > .sheet { grid-row: 1; grid-column: 1; }
+.work:has(> .side-pane.is-expanded) > .col { grid-row: 1; grid-column: 1; }
 .side-pane.is-expanded { grid-row: 1; grid-column: 1 / -1; z-index: 6; border-left: 0; }
 .pane-resizer { position: absolute; z-index: 6; top: 0; bottom: 0; left: -3px; width: 6px; cursor: col-resize; touch-action: none; }
 @media (hover: hover) { .pane-resizer:hover { background: linear-gradient(90deg, transparent 2px, var(--line-strong) 2px 4px, transparent 4px); } }
@@ -1370,7 +1370,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 .canvas-here-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
 .canvas-lost-pill { margin-left: auto; padding: 1px 6px; border-radius: 999px; background: var(--finding-bg); color: var(--finding); font-size: calc(10.5px * var(--ui)); font-weight: 500; white-space: nowrap; flex: none; }
 .canvas-card-body { min-width: 0; }
-.canvas-card.has-height .canvas-card-body { flex: 1; min-height: 0; overflow-y: auto; }
+.canvas-card.has-height .canvas-card-body { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; }
 .canvas-card.has-height .canvas-card-rich { max-height: none; overflow: visible; }
 .canvas-card.has-height .canvas-card-rich figure img,
 .canvas-card.has-height .canvas-fig-tray img { max-height: none; width: 100%; }
