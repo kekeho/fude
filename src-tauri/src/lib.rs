@@ -791,7 +791,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&item("picture", say("画像を挿入…", "Insert Image…"), "")?)
         .item(&item("draw", say("図を描く…", "Draw a Figure…"), "")?)
         .separator()
-        .item(&item("reasons", say("この段落の理由…", "Reasons for This Paragraph…"), "Alt+CmdOrCtrl+R")?)
+        .item(&item("reasons", say("この段落について…", "About This Paragraph…"), "Alt+CmdOrCtrl+R")?)
         .item(&item("past", say("過去の表現を表示", "Show Past Wordings"), "CmdOrCtrl+Shift+H")?)
         .separator()
         .item(&item("up", say("上へ移動", "Move Up"), "Ctrl+Cmd+Up")?)

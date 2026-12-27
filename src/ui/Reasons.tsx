@@ -47,7 +47,7 @@ export interface ReasonActions {
   openEvidence: (e: Evidence) => void
 }
 
-/** 1つの段落に残した理由。四つの問いに、いま答えられることだけを並べる。答えがなくても、責めない。 */
+/** 1つの段落に残した情報。四つの項目に、いま答えられることだけを並べる。答えがなくても、責めない。 */
 export function Reasons({ block, close, actions }: { block: Ref; close: () => void; actions: ReasonActions }) {
   const desk = useDesk()
   const { project } = desk
@@ -70,19 +70,19 @@ export function Reasons({ block, close, actions }: { block: Ref; close: () => vo
     </section>
   )
   return (
-    <Dialog name={t('この段落の理由')} wide close={close}>
+    <Dialog name={t('この段落について')} wide close={close}>
       <div className="reasons">
         <blockquote>
           <Reading block={block} />
         </blockquote>
         {part(
-          t('なぜ、こう書いたのか'),
+          t('理由'),
           notes.map((n) => <div key={n.id} className={`answer${n.done ? ' is-done' : ''}`} dangerouslySetInnerHTML={{ __html: qmdHtml(n.body) }} />),
           t('メモを追加'),
           actions.note,
         )}
         {part(
-          t('何を根拠にしているのか'),
+          t('根拠'),
           evidence.map((e) => (
             <button key={e.id} type="button" className="answer is-link" onClick={then(() => actions.openEvidence(e))}>
               <b>{targetName(e, project.bib)}</b>
@@ -93,7 +93,7 @@ export function Reasons({ block, close, actions }: { block: Ref; close: () => vo
           actions.evidence,
         )}
         {part(
-          t('何を前提にしているのか'),
+          t('前提'),
           <>
             {premises.map((e) => (
               <button key={e.id} type="button" className="answer is-link" onClick={go(e.from)}>
@@ -108,7 +108,7 @@ export function Reasons({ block, close, actions }: { block: Ref; close: () => vo
           actions.premise,
         )}
         {part(
-          t('前はどう書いていたのか'),
+          t('過去の表現'),
           before ? (
             <div className="answer">
               <small>{when(before.from.date)}</small>

@@ -20,7 +20,7 @@
 | Add a note | ⇧⌘M |
 | Add evidence | ⇧⌘E |
 | Add a premise | ⇧⌘L |
-| Show the reasons for a paragraph | Option+⌘R |
+| About this paragraph | Option+⌘R |
 | Show past wordings | ⇧⌘H |
 | Move a paragraph up, down | Control+⌘↑, ↓ |
 | Read aloud from here | ⇧⌘R |
