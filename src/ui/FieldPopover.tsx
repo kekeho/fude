@@ -1,11 +1,14 @@
+import type { EditorState } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import { cmdKey } from '../platform/keys'
+import { choose } from '../platform/files'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { changeType } from '../editor/blocktype'
 import { closeField, editField, MAIN, setFieldValue, stripGloss } from '../editor/field'
 import { editing } from '../editor/extensions'
 import { findBlock } from '../editor/flatten'
 import { refs } from '../editor/render'
-import { blockType } from '../qmd/attrs'
+import { blockType, retype } from '../qmd/attrs'
 import { shortCite } from '../qmd/bib'
 import { parseCite } from '../qmd/markdown'
 import { labelOf } from '../sidecar/match'
@@ -87,19 +90,32 @@ const roomFor = (field: HTMLElement) => {
 }
 
 /** 数式の中身やラベルを直す入力欄。打つそばから原稿の表示が変わる。 */
-export function FieldPopover({ openReferences, addReference }: { openReferences: (key?: string) => void; addReference: (query: string) => void }) {
+export function FieldPopover({
+  openReferences,
+  addReference,
+  editorView,
+  editorState,
+}: {
+  openReferences: (key?: string) => void
+  addReference: (query: string) => void
+  editorView?: EditorView
+  editorState?: EditorState
+}) {
   const desk = useDesk()
-  const current = editing(desk.state)
-  const node = current && desk.state.doc.nodeAt(current.pos)
+  const isCard = !!editorView
+  const view = editorView ?? desk.view
+  const state = editorState ?? desk.state
+  const current = editing(state)
+  const node = current && state.doc.nodeAt(current.pos)
   const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
-  const away = useOutside<HTMLDivElement>(desk.reading && !!current, () => closeField(desk.view, false))
+  const away = useOutside<HTMLDivElement>(!isCard && desk.reading && !!current, () => closeField(view, false))
   const [at, setAt] = useState({ left: 0, top: 0 })
   /** 種類の一覧の高さ。0 なら閉じている。 */
   const [types, setTypes] = useState(0)
   const key = current ? `${current.attr}` : ''
   const value = node && current ? String(node.attrs[current.attr] ?? '') : ''
-  const table = current?.cell && node?.type.name === 'rawBlock' && !desk.reading ? readTable(value) : null
+  const table = current?.cell && node?.type.name === 'rawBlock' && (isCard || !desk.reading) ? readTable(value) : null
   const inline = !!node?.isInline || (!!node && current?.attr !== MAIN[node.type.name])
 
   useEffect(() => {
@@ -118,7 +134,7 @@ export function FieldPopover({ openReferences, addReference }: { openReferences:
   // ラベルを替えたら、本の中の参照も合わせる。
   const bid = node?.attrs.bid as string | undefined
   useEffect(() => {
-    if (!bid || desk.reading) return
+    if (!bid || desk.reading || isCard) return
     const { path } = desk
     const label = () => {
       const hit = findBlock(desk.project.chapter(path).doc, bid)
@@ -145,7 +161,7 @@ export function FieldPopover({ openReferences, addReference }: { openReferences:
   useLayoutEffect(() => {
     const mine = box.current ?? away.current
     if (!current || !mine) return
-    const dom = desk.view.nodeDOM(current.pos)
+    const dom = view.nodeDOM(current.pos)
     if (!(dom instanceof HTMLElement)) return
     const place = () => {
       const r = dom.getBoundingClientRect()
@@ -157,28 +173,45 @@ export function FieldPopover({ openReferences, addReference }: { openReferences:
       })
     }
     place()
-    const sheet = desk.host.closest('.sheet')
+    const sheet = view.dom.closest('.sheet')
     sheet?.addEventListener('scroll', place)
     return () => sheet?.removeEventListener('scroll', place)
-  }, [desk, current?.pos, key, value, types])
+  }, [view, current?.pos, key, value, types])
 
   const field = node && current ? `${node.type.name}.${current.attr}` : ''
-  const hints = useTexHints(input, /^math(Inline|Block)\.tex$/.test(field) ? 'math' : field === 'pseudocode.text' ? 'pseudo' : null, value, (text) => setFieldValue(desk.view, text))
+  const hints = useTexHints(input, /^math(Inline|Block)\.tex$/.test(field) ? 'math' : field === 'pseudocode.text' ? 'pseudo' : null, value, (text) => setFieldValue(view, text))
 
   if (!current || !node) return null
   const raw = field === 'rawInline.raw' ? value : ''
   const gloss = glossOf(raw)
   const note = footnoteText(raw)
-  if (table) return <TableField table={table} pos={current.pos} cell={current.cell!} source={() => editField(desk.view, current.pos, 'text')} />
-  const close = () => closeField(desk.view)
+  if (table) return <TableField view={view} table={table} pos={current.pos} cell={current.cell!} source={() => editField(view, current.pos, 'text')} />
+  const close = () => closeField(view)
   const now = field === 'div.attrs' ? blockType(value) : null
   /** 欄を閉じて、書きかけのラベルに参照が合ってから、種類を替える。 */
-  const change = (type: string) => (closeField(desk.view, false), setTimeout(() => changeType(desk, node.attrs.bid, type)))
+  const change = (type: string) => {
+    if (isCard) {
+      closeField(view, false)
+      view.dispatch(view.state.tr.setNodeMarkup(current.pos, undefined, { ...node.attrs, attrs: retype(node.attrs.attrs, type) }))
+      view.focus()
+      return
+    }
+    closeField(view, false)
+    setTimeout(() => changeType(desk, node.attrs.bid, type))
+  }
+  const pickCardFigure = async () => {
+    const [file] = await choose('image/*')
+    if (!file) return
+    const data = new Uint8Array(await file.arrayBuffer())
+    const path = await desk.project.backend.addFile('figures', file.name, data)
+    setFieldValue(view, path)
+    closeField(view)
+  }
   // 読んでいるときは、相手の題と、そこへ移るボタンだけを見せる。
-  if (desk.reading)
+  if (!isCard && desk.reading)
     return (
       <div ref={away} className="float field" style={at}>
-        <Cited raw={value} openReferences={(key) => (closeField(desk.view, false), openReferences(key))} addReference={(q) => (closeField(desk.view, false), addReference(q))} />
+        <Cited raw={value} openReferences={(key) => (closeField(view, false), openReferences(key))} addReference={(q) => (closeField(view, false), addReference(q))} />
       </div>
     )
   return (
@@ -187,13 +220,13 @@ export function FieldPopover({ openReferences, addReference }: { openReferences:
       className={`float field${inline && field !== 'div.attrs' ? ' is-inline' : ''}`}
       style={at}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget) && !isDecoy(e.relatedTarget)) closeField(desk.view, false)
+        if (!e.currentTarget.contains(e.relatedTarget) && !isDecoy(e.relatedTarget)) closeField(view, false)
       }}
     >
       {gloss ? (
-        <GlossField key={current.pos} gloss={gloss} set={(raw) => setFieldValue(desk.view, raw)} close={close} strip={() => stripGloss(desk.view)} />
+        <GlossField key={current.pos} gloss={gloss} set={(raw) => setFieldValue(view, raw)} close={close} strip={() => stripGloss(view)} />
       ) : note !== null ? (
-        <FootnoteField key={current.pos} text={note} set={(raw) => setFieldValue(desk.view, raw)} close={close} />
+        <FootnoteField key={current.pos} text={note} set={(raw) => setFieldValue(view, raw)} close={close} />
       ) : (
         <>
           <textarea
@@ -205,23 +238,24 @@ export function FieldPopover({ openReferences, addReference }: { openReferences:
             {...hints.track}
             onChange={(e) => {
               hints.typed(e.target)
-              setFieldValue(desk.view, inline ? e.target.value.replace(/\n/g, ' ') : e.target.value)
+              setFieldValue(view, inline ? e.target.value.replace(/\n/g, ' ') : e.target.value)
             }}
             onKeyDown={(e) => {
               if (composing(e) || hints.key(e)) return
               if (e.key === 'Escape' || (e.key === 'Enter' && (inline || cmdKey(e)))) {
                 e.preventDefault()
                 e.stopPropagation()
+                e.nativeEvent.stopPropagation()
                 close()
               }
             }}
           />
           {hints.list}
-          {node.type.name === 'cite' && <Cited raw={value} openReferences={(key) => (closeField(desk.view, false), openReferences(key))} addReference={(q) => (closeField(desk.view, false), addReference(q))} />}
+          {node.type.name === 'cite' && <Cited raw={value} openReferences={(key) => (closeField(view, false), openReferences(key))} addReference={(q) => (closeField(view, false), addReference(q))} />}
           <div className="foot">
             <span>{t(NAMES[`${node.type.name}.${current.attr}`] ?? '')}</span>
             {field === 'figure.src' && (
-              <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => (closeField(desk.view, false), desk.replaceFigure(node.attrs.bid))}>
+              <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => (isCard ? void pickCardFigure() : (closeField(view, false), desk.replaceFigure(node.attrs.bid)))}>
                 {t('ファイルを選択…')}
               </button>
             )}

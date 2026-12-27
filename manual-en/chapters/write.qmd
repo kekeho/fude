@@ -28,7 +28,7 @@ Double-click [@fig-sentence] and move one of the shapes. The arrow moves with it
 
 ## Images {#sec-image}
 
-To add a photo or a picture made in another app, drop it on the manuscript. You can also choose Image from the `/` menu and pick a file. fude accepts SVG, PNG, JPEG, GIF, and WebP.
+To add a photo or a picture made in another app, drop it on the manuscript. You can also choose Image from the `/` menu and pick a file, or choose Draw a figure right beside it to create a new diagram in fude’s drawing screen. fude accepts SVG, PNG, JPEG, GIF, and WebP.
 
 Images are copied into the `figures` folder of the book, so the book keeps them even if you move or delete the originals. To replace an image, click it and then click Choose File.
 

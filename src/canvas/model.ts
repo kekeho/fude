@@ -1,0 +1,297 @@
+import { t } from '../i18n'
+import { CANVAS_FILE, canvasRef, isCanvasRef, refKey, type Ref } from '../logic/graph'
+
+export { CANVAS_FILE, canvasRef, isCanvasRef }
+
+export type GroupTone = 'default' | 'accent' | 'evidence' | 'note' | 'todo'
+
+export interface IdeaRevision {
+  text: string
+  at: string
+}
+
+/** 着想カードから段落に変換したとき、元の表現を引き継ぐための記録。 */
+export interface CardOrigin {
+  text: string
+  history?: IdeaRevision[]
+  convertedAt: string
+}
+
+export interface IdeaCard {
+  id: string
+  kind: 'idea'
+  x: number
+  y: number
+  w?: number
+  h?: number
+  text: string
+  /** 着想段階での編集履歴。段落に変換したあと、過去の表現へ引き継ぐ。 */
+  history?: IdeaRevision[]
+  created: string
+  updated?: string
+}
+
+export interface ParagraphCard {
+  id: string
+  kind: 'paragraph'
+  x: number
+  y: number
+  w?: number
+  h?: number
+  ref: Ref
+  /** 段落が見つからなくなったときに表示する最後の本文。 */
+  snapshot?: string
+  /** 着想カードから段落に変換された場合の、変換前の記録。 */
+  origin?: CardOrigin
+}
+
+export interface FigureCard {
+  id: string
+  kind: 'figure'
+  x: number
+  y: number
+  w?: number
+  h?: number
+  /** 原稿内の図ブロックを指す場合のみ設定。キャンバス上の未配置図なら undefined。 */
+  ref?: Ref
+  /** `figures/...` または `sources/...` の相対パス。 */
+  src: string
+  caption?: string
+}
+
+export interface NoteCard {
+  id: string
+  kind: 'note'
+  x: number
+  y: number
+  w?: number
+  h?: number
+  file: string
+  noteId: string
+  /** メモが見つからなくなったときに表示する最後の本文。 */
+  snapshot?: string
+}
+
+export interface SourceCard {
+  id: string
+  kind: 'source'
+  x: number
+  y: number
+  w?: number
+  h?: number
+  /** `sources/...` の相対パス。 */
+  source: string
+  /** 特定の根拠リンクを指す場合のみ設定。 */
+  file?: string
+  evidenceId?: string
+  /** 資料や根拠が見つからなくなったときの表示用。 */
+  snapshot?: string
+}
+
+export type CanvasCard = IdeaCard | ParagraphCard | FigureCard | NoteCard | SourceCard
+
+/** 論理関係（前提→帰結）ではない、緩やかな関連線。 */
+export interface LooseEdge {
+  id: string
+  /** CanvasCard.id */
+  from: string
+  /** CanvasCard.id */
+  to: string
+  dir?: 'none' | 'forward' | 'both'
+  label: string
+}
+
+/** 名前付きのグループ枠。内包判定は矩形包含で行う。 */
+export interface CanvasGroup {
+  id: string
+  title: string
+  x: number
+  y: number
+  w: number
+  h: number
+  tone?: GroupTone
+}
+
+export interface CanvasViewport {
+  x: number
+  y: number
+  zoom: number
+}
+
+export interface CanvasData {
+  version: 1
+  cards: CanvasCard[]
+  edges: LooseEdge[]
+  groups: CanvasGroup[]
+}
+
+export const DEFAULT_CARD_W = 240
+export const DEFAULT_CARD_H = 96
+
+export const emptyCanvas = (): CanvasData => ({ version: 1, cards: [], edges: [], groups: [] })
+
+export const isCanvasEmpty = (c: CanvasData) => !c.cards.length && !c.edges.length && !c.groups.length
+
+export function readCanvas(text: string | null): CanvasData {
+  if (!text?.trim()) return emptyCanvas()
+  const data = JSON.parse(text) as Partial<CanvasData>
+  if (data.version !== 1) throw new Error(t('対応していないバージョンのキャンバスデータです: {version}', { version: String(data.version) }))
+  return {
+    version: 1,
+    cards: Array.isArray(data.cards) ? data.cards : [],
+    edges: Array.isArray(data.edges) ? data.edges : [],
+    groups: Array.isArray(data.groups) ? data.groups : [],
+  }
+}
+
+export const writeCanvas = (c: CanvasData) => `${JSON.stringify(c, null, 2)}\n`
+
+/** 論理グラフ（logic.json）上でこのカードが対応する Ref。メモや未配置の図は null。 */
+export function cardRef(card: CanvasCard): Ref | null {
+  if (card.kind === 'idea') return canvasRef(card.id)
+  if (card.kind === 'paragraph') return card.ref
+  if (card.kind === 'figure') return card.ref ?? null
+  return null
+}
+
+/** 指定した Ref を持つカードを探す。 */
+export function findCardByRef(canvas: CanvasData, ref: Ref): CanvasCard | undefined {
+  const key = refKey(ref)
+  return canvas.cards.find((c) => {
+    const r = cardRef(c)
+    return r !== null && refKey(r) === key
+  })
+}
+
+/** グループ枠の中心包含で内包カードを返す。 */
+export function cardsInGroup(group: CanvasGroup, cards: readonly CanvasCard[]): CanvasCard[] {
+  return cards.filter((c) => {
+    const cx = c.x + (c.w ?? DEFAULT_CARD_W) / 2
+    const cy = c.y + (c.h ?? DEFAULT_CARD_H) / 2
+    return cx >= group.x && cx <= group.x + group.w && cy >= group.y && cy <= group.y + group.h
+  })
+}
+
+export function addCard(canvas: CanvasData, card: CanvasCard): CanvasData {
+  return { ...canvas, cards: [...canvas.cards, card] }
+}
+
+export function updateCard<T extends CanvasCard>(canvas: CanvasData, id: string, change: (card: CanvasCard) => T): CanvasData {
+  let touched = false
+  const cards = canvas.cards.map((c) => {
+    if (c.id !== id) return c
+    touched = true
+    return change(c)
+  })
+  return touched ? { ...canvas, cards } : canvas
+}
+
+export function moveCards(canvas: CanvasData, ids: ReadonlySet<string>, dx: number, dy: number): CanvasData {
+  if (!ids.size || (!dx && !dy)) return canvas
+  return {
+    ...canvas,
+    cards: canvas.cards.map((c) => (ids.has(c.id) ? { ...c, x: Math.round(c.x + dx), y: Math.round(c.y + dy) } : c)),
+  }
+}
+
+/** カードをキャンバスから取り除く。紐づく緩やかな関連線も除く。 */
+export function removeCards(canvas: CanvasData, ids: ReadonlySet<string>): CanvasData {
+  if (!ids.size) return canvas
+  return {
+    ...canvas,
+    cards: canvas.cards.filter((c) => !ids.has(c.id)),
+    edges: canvas.edges.filter((e) => !ids.has(e.from) && !ids.has(e.to)),
+  }
+}
+
+export function addLooseEdge(canvas: CanvasData, edge: LooseEdge): CanvasData {
+  if (edge.from === edge.to) return canvas
+  if (canvas.edges.some((e) => (e.from === edge.from && e.to === edge.to) || (e.from === edge.to && e.to === edge.from))) return canvas
+  return { ...canvas, edges: [...canvas.edges, edge] }
+}
+
+export function updateLooseEdge(canvas: CanvasData, id: string, patch: Partial<Pick<LooseEdge, 'label' | 'dir'>>): CanvasData {
+  return { ...canvas, edges: canvas.edges.map((e) => (e.id === id ? { ...e, ...patch } : e)) }
+}
+
+export function removeLooseEdge(canvas: CanvasData, id: string): CanvasData {
+  return { ...canvas, edges: canvas.edges.filter((e) => e.id !== id) }
+}
+
+export function addGroup(canvas: CanvasData, group: CanvasGroup): CanvasData {
+  return { ...canvas, groups: [...canvas.groups, group] }
+}
+
+export function updateGroup(canvas: CanvasData, id: string, patch: Partial<Omit<CanvasGroup, 'id'>>): CanvasData {
+  return { ...canvas, groups: canvas.groups.map((g) => (g.id === id ? { ...g, ...patch } : g)) }
+}
+
+export function moveGroup(canvas: CanvasData, id: string, dx: number, dy: number, withCards = true): CanvasData {
+  const group = canvas.groups.find((g) => g.id === id)
+  if (!group || (!dx && !dy)) return canvas
+  const inside = withCards ? new Set(cardsInGroup(group, canvas.cards).map((c) => c.id)) : new Set<string>()
+  return {
+    ...canvas,
+    groups: canvas.groups.map((g) => (g.id === id ? { ...g, x: Math.round(g.x + dx), y: Math.round(g.y + dy) } : g)),
+    cards: inside.size ? canvas.cards.map((c) => (inside.has(c.id) ? { ...c, x: Math.round(c.x + dx), y: Math.round(c.y + dy) } : c)) : canvas.cards,
+  }
+}
+
+/** グループ枠だけを削除する。中のカードは消さない。 */
+export function removeGroup(canvas: CanvasData, id: string): CanvasData {
+  return { ...canvas, groups: canvas.groups.filter((g) => g.id !== id) }
+}
+
+/** 着想カードの本文を更新する。変更前の本文があれば履歴に積む（空文字や直前と同一は積まない）。 */
+export function editIdeaCard(card: IdeaCard, text: string, now = new Date().toISOString(), snapshotPrev = false): IdeaCard {
+  if (card.text === text) return card
+  const history = card.history ? [...card.history] : []
+  if (snapshotPrev && card.text.trim() && history.at(-1)?.text !== card.text) {
+    history.push({ text: card.text, at: card.updated ?? card.created })
+  }
+  return { ...card, text, updated: now, ...(history.length ? { history } : {}) }
+}
+
+/** 着想カードを原稿の段落カードへ変換する。位置とカードIDはそのまま保ち、緩やかな関連線を維持する。 */
+export function convertIdeaCard(canvas: CanvasData, cardId: string, ref: Ref, convertedAt = new Date().toISOString()): CanvasData {
+  return updateCard(canvas, cardId, (card): CanvasCard => {
+    if (card.kind !== 'idea') return card
+    const next: ParagraphCard = {
+      id: card.id,
+      kind: 'paragraph',
+      x: card.x,
+      y: card.y,
+      ...(card.w !== undefined && { w: card.w }),
+      ...(card.h !== undefined && { h: card.h }),
+      ref,
+      snapshot: card.text,
+      origin: {
+        text: card.text,
+        ...(card.history?.length && { history: card.history }),
+        convertedAt,
+      },
+    }
+    return next
+  })
+}
+
+/** 見つからなくなった段落カードを着想カードに戻す。 */
+export function revertParagraphCard(canvas: CanvasData, cardId: string, fallbackText: string, now = new Date().toISOString()): CanvasData {
+  return updateCard(canvas, cardId, (card): CanvasCard => {
+    if (card.kind !== 'paragraph') return card
+    const text = fallbackText || card.snapshot || card.origin?.text || ''
+    const next: IdeaCard = {
+      id: card.id,
+      kind: 'idea',
+      x: card.x,
+      y: card.y,
+      ...(card.w !== undefined && { w: card.w }),
+      ...(card.h !== undefined && { h: card.h }),
+      text,
+      ...(card.origin?.history?.length && { history: card.origin.history }),
+      created: now,
+      updated: now,
+    }
+    return next
+  })
+}

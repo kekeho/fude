@@ -75,6 +75,10 @@ const PATHS = {
   list: 'M2.6 4h.01M5.4 4h8M2.6 8h.01M5.4 8h8M2.6 12h.01M5.4 12h8',
   table: 'M2.2 3.4h11.6v9.2H2.2zM2.2 6.6h11.6M2.2 9.6h11.6M6.4 3.4v9.2',
   dice: 'M3.2 8a4.8 4.8 0 0 1 8.4-3.2l1.2 1.2M12.8 2.8V6H9.6M12.8 8a4.8 4.8 0 0 1-8.4 3.2L3.2 10M3.2 13.2V10h3.2',
+  canvas: 'M2 2.5h5v4H2zM9 4.5h5v4H9zM4.5 9.5h5.5v4H4.5z',
+  idea: 'M8 2v2.2M8 11.8V14M2 8h2.2M11.8 8H14M4 4l1.5 1.5M10.5 10.5 12 12M12 4l-1.5 1.5M5.5 10.5 4 12',
+  expand: 'M9.5 3h3.5v3.5M6.5 13H3V9.5M13 3 8.8 7.2M3 13l4.2-4.2',
+  collapse: 'M12.5 7H9V3.5M3.5 9H7v3.5M9 7l4-4M7 9l-4 4',
 } as const
 
 export type IconName = keyof typeof PATHS

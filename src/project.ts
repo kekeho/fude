@@ -13,7 +13,9 @@ import { mathRuns } from './figure/label'
 import { eachBlock, newId } from './editor/ids'
 import { findBlock } from './editor/flatten'
 import type { Backend, ProjectInfo } from './platform/backend'
-import { LOGIC_FILE, readLogic, refuse, writeLogic, type Edge, type Logic, type Ref } from './logic/graph'
+import { CANVAS_FILE, isCanvasRef, LOGIC_FILE, readLogic, refuse, writeLogic, type Edge, type Logic, type Ref } from './logic/graph'
+import { emptyCanvas, isCanvasEmpty, readCanvas, writeCanvas, type CanvasData } from './canvas/model'
+import { CanvasStore } from './canvas/store'
 import { divLabel, REF_KINDS } from './qmd/attrs'
 import { parseBib, type BibEntry } from './qmd/bib'
 import { formatEntry, insertEntry, keyFor, mannerOf, readEntries, removeEntry, replaceEntry, type Found, type RawEntry } from './qmd/bibfile'
@@ -24,9 +26,9 @@ import { openQmd, type Opened } from './qmd/open'
 import type { Json } from './qmd/parse'
 import { blockQmd, faithful, serialize } from './qmd/serialize'
 import { sameIds } from './transplant'
-import type { Trace } from './history/track'
+import type { Trace, Wording } from './history/track'
 import { labelOf, placeAt, plain, reattach } from './sidecar/match'
-import { mergeLogic, mergeSidecar } from './sidecar/merge'
+import { mergeCanvas, mergeLogic, mergeSidecar } from './sidecar/merge'
 import { isEmpty, readSidecar, writeSidecar, type Anchor, type DraftKind, type Evidence, type Finding, type Note, type Place, type Proposal, type Sidecar, type Topic } from './sidecar/types'
 import { inBook, setBookLang, t, withBookLang } from './i18n'
 import { addTerm, dropTerm, loadTerms, TERMS_FILE, type Term } from './review/terms'
@@ -129,20 +131,29 @@ export class Project {
   logic: Logic = { version: 1, edges: [] }
   private logicDisk: string | null = null
   private logicDirty = false
+  canvas: CanvasData = emptyCanvas()
+  private canvasDisk: string | null = null
+  private canvasDirty = false
+  readonly canvasStore: CanvasStore
   private listeners = new Set<() => void>()
   version = 0
 
   private constructor(
     readonly backend: Backend,
     public info: ProjectInfo,
-  ) {}
+  ) {
+    this.canvasStore = new CanvasStore(this)
+  }
 
   static async open(backend: Backend, info: ProjectInfo): Promise<Project> {
     const p = new Project(backend, info)
     await p.lineUp()
     p.attend('')
-    p.logicDisk = await backend.readText(LOGIC_FILE)
+    const [logicDisk, canvasDisk] = await Promise.all([backend.readText(LOGIC_FILE), backend.readText(CANVAS_FILE)])
+    p.logicDisk = logicDisk
     p.logic = readLogic(p.logicDisk)
+    p.canvasDisk = canvasDisk
+    p.canvas = readCanvas(p.canvasDisk)
     await Promise.all(p.order.map((path) => p.read(path)))
     await p.readBib()
     await p.readTerms()
@@ -418,6 +429,19 @@ export class Project {
     })
   }
 
+  /** キャンバスのファイルだけが変わっていたら読み直す。 */
+  async refreshCanvas() {
+    await this.enqueue(async () => {
+      if (this.canvasDirty) return
+      const text = await this.backend.readText(CANVAS_FILE)
+      if (text === null || text === this.canvasDisk || this.canvasDirty) return
+      this.canvas = readCanvas(text)
+      this.canvasDisk = text
+      this.canvasStore.clear()
+      this.changed()
+    })
+  }
+
   /**
    * ディスクの中身を読み直す。メモなどは、いまの段落から付け直す。
    * `keep` は、読み終えてから呼ぶ。返した `came` の段落はディスクにないので、付け直す先を探さない。`into` で、ほかから見える前に章を直す。
@@ -492,9 +516,33 @@ export class Project {
     return chapter ? (findBlock(chapter.doc, ref.block)?.node ?? null) : null
   }
 
-  /** 見つからない段落でも、最後に分かっていた文章を出す。 */
+  /** 見つからない段落でも、最後に分かっていた文章を出す。着想カードならその本文。 */
   lastText(ref: Ref): string {
+    if (isCanvasRef(ref)) {
+      const card = this.canvas.cards.find((c) => c.id === ref.block)
+      return card?.kind === 'idea' ? card.text : ''
+    }
     return this.chapters.get(ref.file)?.sidecar.anchors[ref.block]?.text ?? ''
+  }
+
+  /** 着想カードから段落に変換されたときの、変換前の表現一覧。過去の表現の末尾に繋ぐ。 */
+  originWordings(ref: Ref): Wording[] {
+    const card = this.canvas.cards.find(
+      (c) => c.kind === 'paragraph' && c.ref.file === ref.file && c.ref.block === ref.block && c.origin,
+    )
+    if (!card || card.kind !== 'paragraph' || !card.origin) return []
+    const out: Wording[] = []
+    const push = (id: string, text: string, date: string, message: string, auto: boolean) => {
+      if (!text.trim()) return
+      const v = { id, date, message, auto, text }
+      out.push({ src: text, text, from: v, to: v, origin: true })
+    }
+    push(`origin:${card.id}`, card.origin.text, card.origin.convertedAt, t('段落にする前'), false)
+    const rev = [...(card.origin.history ?? [])].reverse()
+    rev.forEach((h, i) => {
+      if (out.at(-1)?.src !== h.text) push(`origin:${card.id}:${i}`, h.text, h.at, t('キャンバスでの編集履歴'), true)
+    })
+    return out
   }
 
   // ───── 変える ─────
@@ -512,6 +560,10 @@ export class Project {
     return null
   }
   private sight(from: Ref): { seen?: string } {
+    if (isCanvasRef(from)) {
+      const card = this.canvas.cards.find((c) => c.id === from.block)
+      return card?.kind === 'idea' ? { seen: card.text } : {}
+    }
     const node = this.block(from)
     return node ? { seen: plain(node.toJSON() as Json) } : {}
   }
@@ -540,6 +592,36 @@ export class Project {
   private logicTouched(...files: string[]) {
     this.logicDirty = true
     for (const f of files) if (this.chapters.has(f)) this.chapter(f).dirty = true
+    this.changed()
+  }
+  private canvasFiles(c: CanvasData): string[] {
+    return c.cards.flatMap((x) => ((x.kind === 'paragraph' || x.kind === 'figure') && x.ref ? [x.ref.file] : []))
+  }
+  /** キャンバス（および必要に応じて論理関係）のスナップショットを反映する。 */
+  applyCanvasSnapshot(canvas: CanvasData, logic: Logic) {
+    const canvasChanged = canvas !== this.canvas
+    const logicChanged = logic !== this.logic
+    if (!canvasChanged && !logicChanged) return
+    const files = new Set<string>()
+    if (canvasChanged) {
+      for (const f of [...this.canvasFiles(this.canvas), ...this.canvasFiles(canvas)]) files.add(f)
+      this.canvas = canvas
+      this.canvasDirty = true
+    }
+    if (logicChanged) {
+      for (const e of [...this.logic.edges, ...logic.edges]) (files.add(e.from.file), files.add(e.to.file))
+      this.logic = logic
+      this.logicDirty = true
+    }
+    for (const f of files) if (this.chapters.has(f)) this.chapter(f).dirty = true
+    this.changed()
+  }
+  setCanvas(canvas: CanvasData, ...files: string[]) {
+    if (canvas === this.canvas) return
+    const touched = new Set([...this.canvasFiles(this.canvas), ...this.canvasFiles(canvas), ...files])
+    this.canvas = canvas
+    this.canvasDirty = true
+    for (const f of touched) if (this.chapters.has(f)) this.chapter(f).dirty = true
     this.changed()
   }
   /** 論理関係の指す先を、まとめて付け替える。`whole` があれば、それに戻す。 */
@@ -604,6 +686,11 @@ export class Project {
       if (file === LOGIC_FILE) {
         this.logic = mergeLogic(this.logic, readLogic(text))
         this.logicTouched()
+        return true
+      }
+      if (file === CANVAS_FILE) {
+        this.setCanvas(mergeCanvas(this.canvas, readCanvas(text)))
+        this.canvasStore.clear()
         return true
       }
       const c = this.chapters.get(file.slice('.fude/'.length, -'.json'.length))
@@ -901,6 +988,7 @@ export class Project {
     const now = new Set(chapter.doc.children.map((n) => n.attrs.bid as string))
     for (const id of [...Object.keys(pairs), ...Object.keys(topics), ...proposals.flatMap((p) => p.block ?? [])]) if (now.has(id)) used.add(id)
     for (const e of this.logic.edges) for (const r of [e.from, e.to]) if (r.file === chapter.path) used.add(r.block)
+    for (const c of this.canvas.cards) if ((c.kind === 'paragraph' || c.kind === 'figure') && c.ref?.file === chapter.path) used.add(c.ref.block)
     const out: Record<string, Anchor> = {}
     if (used.size) {
       const blocks: Json[] = []
@@ -1033,11 +1121,12 @@ export class Project {
 
   private async write(path: string, force: boolean, metaFirst = false): Promise<SaveResult> {
     const c = this.chapter(path)
-    if (!c.dirty && !this.logicDirty) return 'clean'
+    if (!c.dirty && !this.logicDirty && !this.canvasDirty) return 'clean'
     // 書いている間の編集は、次の保存に回す。
-    const touched = { chapter: c.dirty, logic: this.logicDirty }
+    const touched = { chapter: c.dirty, logic: this.logicDirty, canvas: this.canvasDirty }
     c.dirty = false
     this.logicDirty = false
+    this.canvasDirty = false
     const put = async (file: string, text: string, disk: string | null) => {
       if (text !== disk && !(await this.backend.writeText(file, text, disk))) throw new Error(t('{path} が別のアプリで変更されています', { path: file }))
       return text
@@ -1051,16 +1140,19 @@ export class Project {
       c.sidecar.anchors = this.anchorsFor(c)
       const meta = c.sidecarDisk !== null || !isEmpty(c.sidecar) ? writeSidecar(this.tidy(c)) : null
       const logic = writeLogic(this.logic)
+      const canvas = this.canvasDisk !== null || !isCanvasEmpty(this.canvas) ? writeCanvas(this.canvas) : null
       if (force) {
         c.disk = (await this.backend.readText(path)) ?? c.disk
         c.sidecarDisk = await this.backend.readText(sidecarPath(path))
         this.logicDisk = await this.backend.readText(LOGIC_FILE)
+        this.canvasDisk = await this.backend.readText(CANVAS_FILE)
       }
       if (metaFirst && meta !== null) c.sidecarDisk = await put(sidecarPath(path), meta, c.sidecarDisk)
       if (text !== c.disk) {
         if (!(await this.backend.writeText(path, text, c.disk))) {
           c.dirty = touched.chapter
           this.logicDirty ||= touched.logic
+          this.canvasDirty ||= touched.canvas
           return 'conflict'
         }
         c.disk = text
@@ -1072,9 +1164,11 @@ export class Project {
       for (const id of landed) if (this.landing.get(id) === path) this.landing.delete(id)
       if (meta !== null) c.sidecarDisk = await put(sidecarPath(path), meta, c.sidecarDisk)
       if (touched.logic) this.logicDisk = await put(LOGIC_FILE, logic, this.logicDisk)
+      if (touched.canvas && canvas !== null) this.canvasDisk = await put(CANVAS_FILE, canvas, this.canvasDisk)
     } catch (e) {
       c.dirty = true
       this.logicDirty ||= touched.logic
+      this.canvasDirty ||= touched.canvas
       throw e
     } finally {
       this.reindex()
@@ -1107,7 +1201,7 @@ export class Project {
     // 原文を書くと、訳のメタデータにも書き足すことが出る。
     for (const [path, c] of this.chapters) if (c.dirty) await put(path)
     const free = this.order.find((path) => !conflicts.includes(path) && !this.after.get(path)?.size)
-    if (this.logicDirty && free) await this.save(free)
+    if ((this.logicDirty || this.canvasDirty) && free) await this.save(free)
     return conflicts
   }
 
@@ -1128,11 +1222,11 @@ export class Project {
   /** 本の中身にあたるファイル。原稿と、それに結んだメモなど。 */
   get kept(): string[] {
     const metas = this.order.filter((p) => this.chapter(p).sidecarDisk !== null).map(sidecarPath)
-    return [...this.order, ...metas, ...(this.logicDisk === null ? [] : [LOGIC_FILE])]
+    return [...this.order, ...metas, ...(this.logicDisk === null ? [] : [LOGIC_FILE]), ...(this.canvasDisk === null ? [] : [CANVAS_FILE])]
   }
 
   get dirty() {
-    return this.logicDirty || [...this.chapters.values()].some((c) => c.dirty)
+    return this.logicDirty || this.canvasDirty || [...this.chapters.values()].some((c) => c.dirty)
   }
 
   /** 書き出しが編集中の文書と同じ意味になるか。 */

@@ -1,4 +1,5 @@
-import { LOGIC_FILE, readLogic, refuse, writeLogic, type Edge, type Logic } from '../logic/graph'
+import { readCanvas, writeCanvas, type CanvasCard, type CanvasData, type CanvasGroup, type IdeaCard, type LooseEdge, type ParagraphCard } from '../canvas/model'
+import { CANVAS_FILE, LOGIC_FILE, readLogic, refKey, refuse, writeLogic, type Edge, type Logic } from '../logic/graph'
 import { readSidecar, writeSidecar, type Anchor, type Sidecar } from './types'
 
 /** 本人が書いた言葉。食い違っていたら、両方を残す。 */
@@ -89,12 +90,128 @@ export function mergeLogic(mine: Logic, theirs: Logic, base: Logic | null = null
   return { ...mine, edges }
 }
 
+/** 2つの端末のキャンバスを衝突なく合わせる。書いた言葉は失わず、どちらで合わせても同じ結果にする。 */
+export function mergeCanvas(mine: CanvasData, theirs: CanvasData, base: CanvasData | null = null): CanvasData {
+  const same = <T>(a: T | undefined, b: T | undefined) => JSON.stringify(a) === JSON.stringify(b)
+  const find = <T extends { id: string }>(list: T[] | null, id: string) => list?.find((x) => x.id === id)
+  const pickDet = <T>(a: T, b: T): T => (JSON.stringify(a) <= JSON.stringify(b) ? a : b)
+
+  // 1. カードを ID ごとに 3-way マージ
+  const rawCards: CanvasCard[] = []
+  const mergePair = (m: CanvasCard, t: CanvasCard) => {
+    // 片方で着想→段落に変換し、もう片方で着想を編集していた場合は、段落カードを採用しつつ相手の文を origin.history に残す。
+    if ((m.kind === 'paragraph' && t.kind === 'idea') || (m.kind === 'idea' && t.kind === 'paragraph')) {
+      const para = (m.kind === 'paragraph' ? m : t) as ParagraphCard
+      const idea = (m.kind === 'idea' ? m : t) as IdeaCard
+      const extra = idea.text.trim()
+      const hist = [...(para.origin?.history ?? [])]
+      if (extra && extra !== para.origin?.text && !hist.some((h) => h.text === extra)) {
+        hist.push({ text: extra, at: idea.updated ?? idea.created })
+      }
+      rawCards.push({
+        ...para,
+        ...(para.origin && { origin: { ...para.origin, ...(hist.length && { history: hist }) } }),
+      })
+      return
+    }
+    if (m.kind === 'idea' && t.kind === 'idea') {
+      const [a, b] = [m.text.trim(), t.text.trim()]
+      if (a === b) return void rawCards.push(pickDet(m, t))
+      if (a.includes(b)) return void rawCards.push(m)
+      if (b.includes(a)) return void rawCards.push(t)
+      const [first, second] = a < b ? [m, t] : [t, m]
+      rawCards.push(first, { ...second, id: twinId(second.id, second.text.trim()), x: second.x + 24, y: second.y + 24 })
+      return
+    }
+    rawCards.push(pickDet(m, t))
+  }
+
+  for (const m of mine.cards) {
+    const [t, b] = [find(theirs.cards, m.id), find(base?.cards ?? null, m.id)]
+    if (!t && b && same(m, b)) continue
+    if (!t || same(m, t) || (b && same(t, b))) rawCards.push(m)
+    else if (b && same(m, b)) rawCards.push(t)
+    else mergePair(m, t)
+  }
+  for (const t of theirs.cards) {
+    if (find(mine.cards, t.id)) continue
+    const b = find(base?.cards ?? null, t.id)
+    if (b && same(t, b)) continue
+    rawCards.push(t)
+  }
+
+  // ID の重複を除き、同じ段落を指す paragraph カードが両端末で別々に追加されていたら 1 つにまとめる。
+  const dedupById = rawCards.filter((c, i) => rawCards.findIndex((x) => x.id === c.id) === i)
+  const remap = new Map<string, string>()
+  const byParaRef = new Map<string, ParagraphCard>()
+  const cards: CanvasCard[] = []
+  for (const c of [...dedupById].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+    if (c.kind === 'paragraph') {
+      const k = refKey(c.ref)
+      const prev = byParaRef.get(k)
+      if (prev) {
+        remap.set(c.id, prev.id)
+        if (!prev.origin && c.origin) prev.origin = c.origin
+        continue
+      }
+      const copy = { ...c }
+      byParaRef.set(k, copy)
+      cards.push(copy)
+    } else {
+      cards.push(c)
+    }
+  }
+
+  const cardIds = new Set(cards.map((c) => c.id))
+  const mapEnd = (id: string) => remap.get(id) ?? id
+
+  // 2. 緩やかな関連線をマージ（label を note 扱いにして食い違い時は並べる）
+  const asNote = (list: LooseEdge[] | null) => list?.map((e) => ({ ...e, note: e.label })) ?? null
+  const mergedEdges = mergeItems(asNote(mine.edges)!, asNote(theirs.edges)!, asNote(base?.edges ?? null))
+  const edges: LooseEdge[] = []
+  const seenPairs = new Set<string>()
+  for (const { note, ...rest } of mergedEdges) {
+    const from = mapEnd(rest.from)
+    const to = mapEnd(rest.to)
+    if (from === to || !cardIds.has(from) || !cardIds.has(to)) continue
+    const pairKey = from < to ? `${from}\n${to}` : `${to}\n${from}`
+    if (seenPairs.has(pairKey)) continue
+    seenPairs.add(pairKey)
+    edges.push({ ...rest, from, to, label: note })
+  }
+
+  // 3. グループを 3-way マージ
+  const groups: CanvasGroup[] = []
+  for (const m of mine.groups) {
+    const [t, b] = [find(theirs.groups, m.id), find(base?.groups ?? null, m.id)]
+    if (!t && b && same(m, b)) continue
+    if (!t || same(m, t) || (b && same(t, b))) groups.push(m)
+    else if (b && same(m, b)) groups.push(t)
+    else {
+      const [a, c] = [m.title.trim(), t.title.trim()]
+      const winner = pickDet(m, t)
+      const title = a === c ? winner.title : a.includes(c) ? m.title : c.includes(a) ? t.title : [a, c].sort().join(' / ')
+      groups.push({ ...winner, title })
+    }
+  }
+  for (const t of theirs.groups) {
+    if (find(mine.groups, t.id)) continue
+    const b = find(base?.groups ?? null, t.id)
+    if (b && same(t, b)) continue
+    groups.push(t)
+  }
+  groups.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+
+  return { version: 1, cards, edges, groups }
+}
+
 /** メタデータのファイルなら、合わせた中身を返す。選んでもらうしかないファイルなら undefined。 */
 export function mergeMeta({ path, ours, theirs, base }: { path: string; ours: string | null; theirs: string | null; base: string | null }): string | undefined {
   if (!path.startsWith('.fude/') || !path.endsWith('.json')) return undefined
   if (ours === null || theirs === null) return ours ?? theirs ?? undefined
   try {
     if (path === LOGIC_FILE) return writeLogic(mergeLogic(readLogic(ours), readLogic(theirs), base === null ? null : readLogic(base)))
+    if (path === CANVAS_FILE) return writeCanvas(mergeCanvas(readCanvas(ours), readCanvas(theirs), base === null ? null : readCanvas(base)))
     return writeSidecar(mergeSidecar(readSidecar(ours), readSidecar(theirs), base === null ? null : readSidecar(base)))
   } catch {
     return undefined

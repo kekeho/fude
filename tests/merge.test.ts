@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { CANVAS_FILE, emptyCanvas, readCanvas, writeCanvas, type CanvasData, type IdeaCard, type ParagraphCard } from '../src/canvas/model'
 import type { Logic } from '../src/logic/graph'
-import { mergeLogic, mergeSidecar } from '../src/sidecar/merge'
+import { mergeCanvas, mergeLogic, mergeMeta, mergeSidecar } from '../src/sidecar/merge'
 import { emptySidecar, type Note, type Sidecar } from '../src/sidecar/types'
 
 const note = (id: string, body: string): Note => ({ id, block: `b-${id}`, quote: null, body, created: '2026-12-24T00:00:00Z' })
@@ -83,5 +84,101 @@ describe('2つの端末のメタデータを合わせる', () => {
     const r = (block: string) => ({ file: 'a.qmd', block })
     const logic = (...pairs: [string, string][]): Logic => ({ version: 1, edges: pairs.map(([a, b]) => ({ id: a + b, from: r(a), to: r(b), note: '' })) })
     expect(mergeLogic(logic(['1', '2']), logic(['2', '3'], ['2', '1'])).edges.map((e) => e.id)).toEqual(['12', '23'])
+  })
+})
+
+describe('思考のキャンバスのマージ', () => {
+  const idea = (id: string, text: string, x = 0, y = 0): IdeaCard => ({
+    id,
+    kind: 'idea',
+    x,
+    y,
+    text,
+    created: '2026-12-26T00:00:00Z',
+  })
+  const para = (id: string, block: string, x = 0, y = 0): ParagraphCard => ({
+    id,
+    kind: 'paragraph',
+    x,
+    y,
+    ref: { file: 'ch1.qmd', block },
+  })
+  const canvas = (patch: Partial<CanvasData>): CanvasData => ({ ...emptyCanvas(), ...patch })
+
+  it('両端末で異なる着想に書き換えたときは両方残し、どちらで合わせても同じ結果になる（可換・冪等）', () => {
+    const base = canvas({ cards: [idea('a', '元の文', 10, 20)] })
+    const mac = canvas({ cards: [idea('a', 'Mac の案', 10, 20), idea('m', 'Mac 追加', 100, 20)] })
+    const pad = canvas({ cards: [idea('a', 'iPad の案', 10, 20), idea('p', 'iPad 追加', 200, 20)] })
+
+    const m1 = mergeCanvas(mac, pad, base)
+    const m2 = mergeCanvas(pad, mac, base)
+    expect(m1).toEqual(m2)
+    const texts = m1.cards.map((c) => (c.kind === 'idea' ? c.text : '')).sort()
+    expect(texts).toEqual(['Mac の案', 'Mac 追加', 'iPad の案', 'iPad 追加'])
+    // 冪等
+    expect(mergeCanvas(m1, pad)).toEqual(mergeCanvas(mergeCanvas(m1, pad), pad))
+  })
+
+  it('片方で着想→段落に変換し、もう片方で着想を編集していた場合は段落カードを採用し相手の文を origin.history に残す', () => {
+    const base = canvas({ cards: [idea('a', '初稿')] })
+    const converted: ParagraphCard = {
+      id: 'a',
+      kind: 'paragraph',
+      x: 0,
+      y: 0,
+      ref: { file: 'ch1.qmd', block: 'b1' },
+      origin: { text: '初稿', convertedAt: '2026-12-26T01:00:00Z' },
+    }
+    const mac = canvas({ cards: [converted] })
+    const pad = canvas({ cards: [idea('a', 'iPad での推敲案')] })
+
+    const merged = mergeCanvas(mac, pad, base)
+    expect(merged.cards).toHaveLength(1)
+    const p = merged.cards[0] as ParagraphCard
+    expect(p.kind).toBe('paragraph')
+    expect(p.origin?.history?.map((h) => h.text)).toContain('iPad での推敲案')
+    expect(mergeCanvas(pad, mac, base)).toEqual(merged)
+  })
+
+  it('同じ段落を指すカードが両端末で別IDで追加されたら1つに統合し、ゆるい矢印の端点も付け替える', () => {
+    const mac = canvas({
+      cards: [para('p-a', 'b1', 0, 0), idea('i1', '着想')],
+      edges: [{ id: 'le1', from: 'p-a', to: 'i1', label: 'Mac' }],
+    })
+    const pad = canvas({
+      cards: [para('p-b', 'b1', 50, 50), idea('i2', '別着想')],
+      edges: [{ id: 'le2', from: 'p-b', to: 'i2', label: 'iPad' }],
+    })
+
+    const merged = mergeCanvas(mac, pad)
+    const paraCards = merged.cards.filter((c) => c.kind === 'paragraph')
+    expect(paraCards).toHaveLength(1)
+    expect(paraCards[0].id).toBe('p-a')
+    expect(merged.edges.find((e) => e.id === 'le2')?.from).toBe('p-a')
+  })
+
+  it('グループとゆるい矢印のマージ、および mergeMeta による .fude/canvas.json の自動マージ', () => {
+    const base = canvas({
+      cards: [idea('a', 'A'), idea('b', 'B')],
+      edges: [{ id: 'le', from: 'a', to: 'b', label: '' }],
+      groups: [{ id: 'g1', title: '導入', x: 0, y: 0, w: 300, h: 200 }],
+    })
+    const ours = canvas({
+      cards: [idea('a', 'A'), idea('b', 'B')],
+      edges: [{ id: 'le', from: 'a', to: 'b', label: '理由1' }],
+      groups: [{ id: 'g1', title: '導入（改）', x: 0, y: 0, w: 320, h: 200 }],
+    })
+    const theirs = canvas({
+      cards: [idea('a', 'A'), idea('b', 'B'), idea('c', 'C')],
+      edges: [{ id: 'le', from: 'a', to: 'b', label: '理由2' }],
+      groups: [{ id: 'g1', title: '導入', x: 0, y: 0, w: 300, h: 200 }],
+    })
+
+    const out = mergeMeta({ path: CANVAS_FILE, ours: writeCanvas(ours), theirs: writeCanvas(theirs), base: writeCanvas(base) })
+    expect(out).toBeDefined()
+    const parsed = readCanvas(out!)
+    expect(parsed.cards.map((c) => c.id).sort()).toEqual(['a', 'b', 'c'])
+    expect(parsed.edges[0].label).toBe('理由1\n理由2')
+    expect(parsed.groups[0].title).toBe('導入（改）')
   })
 })

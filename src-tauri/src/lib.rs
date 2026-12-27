@@ -805,6 +805,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&item("finished", say("解決済みのメモ", "Resolved Notes"), "")?)
         .separator()
         .item(&item("sources", say("資料", "Sources"), "CmdOrCtrl+1")?)
+        .item(&item("canvas", say("キャンバス", "Canvas"), "Alt+CmdOrCtrl+C")?)
         .item(&item("logic", say("論理関係", "Logic"), "CmdOrCtrl+2")?)
         .item(&item("review", say("校正", "Review"), "CmdOrCtrl+3")?)
         .item(&item("history", say("履歴", "History"), "CmdOrCtrl+4")?)

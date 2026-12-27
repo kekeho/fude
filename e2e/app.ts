@@ -26,7 +26,7 @@ export class App {
   get manuscript() {
     return this.page.getByRole('textbox', { name: '原稿' })
   }
-  pane(name: '資料' | '論理関係' | '校正' | '履歴') {
+  pane(name: 'キャンバス' | '資料' | '論理関係' | '校正' | '履歴') {
     return this.page.getByRole('region', { name, exact: true })
   }
   bar(name: string) {

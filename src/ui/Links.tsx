@@ -33,6 +33,7 @@ export interface Opened {
 export interface ParagraphActions {
   pick: (p: Picking) => void
   lay: (r: Ref) => void
+  canvas: (r: Ref) => void
   past: () => void
   /** 残した理由をまとめて見る。 */
   reasons: () => void
@@ -199,6 +200,7 @@ function ParagraphMenu({ at, block, close, connected, ...a }: { at: { top: numbe
           <hr />
           {premises.length + consequences.length > 0 && item('graph', t('関連する段落を表示'), '', () => connected(block))}
           {item('graph', t('前提となる段落を追加'), keys('⇧⌘L'), () => a.pick({ of: block, as: 'premise' }))}
+          {item('canvas', t('キャンバスに置く'), '', () => a.canvas(block))}
           {item('clock', t('過去の表現を表示'), keys('⇧⌘H'), a.past)}
           {item('note', t('メモを追加'), keys('⇧⌘M'), a.note)}
           <hr />

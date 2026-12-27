@@ -40,6 +40,7 @@ const KEYS: [string, Match][] = [
   ['zen', cmd('.')],
   ['sources', cmd('1')],
   ['logic', cmd('2')],
+  ['canvas', alted('KeyC')],
   ['design', alted('KeyP')],
   ['review', cmd('3')],
   ['history', cmd('4')],

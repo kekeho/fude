@@ -1,0 +1,239 @@
+import { describe, expect, it } from 'vitest'
+import {
+  addCard,
+  addGroup,
+  addLooseEdge,
+  CANVAS_FILE,
+  canvasRef,
+  cardRef,
+  cardsInGroup,
+  convertIdeaCard,
+  editIdeaCard,
+  emptyCanvas,
+  isCanvasRef,
+  moveCards,
+  moveGroup,
+  readCanvas,
+  removeCards,
+  removeGroup,
+  revertParagraphCard,
+  writeCanvas,
+  type CanvasGroup,
+  type FigureCard,
+  type IdeaCard,
+  type NoteCard,
+  type ParagraphCard,
+  type SourceCard,
+} from '../src/canvas/model'
+import { mergeCanvas } from '../src/sidecar/merge'
+import { consequences, premises, refKey, refuse, topological, type Edge, type Ref } from '../src/logic/graph'
+import { Project } from '../src/project'
+import { readSidecar } from '../src/sidecar/types'
+import { memory } from './helpers'
+
+const idea = (id: string, text: string, x = 0, y = 0): IdeaCard => ({
+  id,
+  kind: 'idea',
+  x,
+  y,
+  text,
+  created: '2026-12-26T00:00:00Z',
+})
+
+const para = (id: string, file: string, block: string, x = 0, y = 0): ParagraphCard => ({
+  id,
+  kind: 'paragraph',
+  x,
+  y,
+  ref: { file, block },
+  snapshot: `text-${block}`,
+})
+
+describe('思考のキャンバス: データモデル', () => {
+  it('読み書きの往復で変わらず、空や不正バージョンを正しく扱う', () => {
+    expect(readCanvas(null)).toEqual(emptyCanvas())
+    expect(readCanvas('  ')).toEqual(emptyCanvas())
+    expect(() => readCanvas('{"version":2}')).toThrow('対応していないバージョン')
+
+    let c = emptyCanvas()
+    c = addCard(c, idea('i1', '最初の着想', 10, 20))
+    c = addCard(c, para('p1', 'ch1.qmd', 'b1', 300, 40))
+    const fig: FigureCard = { id: 'f1', kind: 'figure', x: 100, y: 200, src: 'figures/a.svg', caption: '図1' }
+    const note: NoteCard = { id: 'n1', kind: 'note', x: 500, y: 120, file: 'ch1.qmd', noteId: 'note1', snapshot: '覚え書き' }
+    const src: SourceCard = { id: 's1', kind: 'source', x: 20, y: 320, source: 'sources/clocks.pdf', file: 'ch1.qmd', evidenceId: 'ev1', snapshot: '引用箇所' }
+    c = addCard(c, fig)
+    c = addCard(c, note)
+    c = addCard(c, src)
+    expect(cardRef(src)).toBeNull()
+    c = addLooseEdge(c, { id: 'le1', from: 'i1', to: 'n1', dir: 'forward', label: '関連' })
+    c = addGroup(c, { id: 'g1', title: '導入部', x: 0, y: 0, w: 400, h: 300, tone: 'evidence' })
+
+    expect(readCanvas(writeCanvas(c))).toEqual(c)
+    // mergeCanvas も SourceCard を可換にマージする
+    const other = addCard(emptyCanvas(), { id: 's2', kind: 'source', x: 80, y: 80, source: 'sources/memo.jpg' })
+    expect(mergeCanvas(c, other).cards.filter((x) => x.kind === 'source').map((x) => x.id).sort()).toEqual(['s1', 's2'])
+  })
+
+  it('グループの内包判定と移動・削除（中のカードは消さない）', () => {
+    let c = emptyCanvas()
+    c = addCard(c, idea('inside', '中', 50, 50))
+    c = addCard(c, idea('outside', '外', 600, 600))
+    const g: CanvasGroup = { id: 'g1', title: '枠', x: 0, y: 0, w: 350, h: 250, tone: 'accent' }
+    c = addGroup(c, g)
+
+    expect(cardsInGroup(g, c.cards).map((x) => x.id)).toEqual(['inside'])
+
+    const movedWith = moveGroup(c, 'g1', 100, 50, true)
+    expect(movedWith.groups[0]).toMatchObject({ x: 100, y: 50 })
+    expect(movedWith.cards.find((x) => x.id === 'inside')).toMatchObject({ x: 150, y: 100 })
+    expect(movedWith.cards.find((x) => x.id === 'outside')).toMatchObject({ x: 600, y: 600 })
+
+    const movedFrameOnly = moveGroup(c, 'g1', 100, 50, false)
+    expect(movedFrameOnly.cards.find((x) => x.id === 'inside')).toMatchObject({ x: 50, y: 50 })
+
+    const withoutGroup = removeGroup(c, 'g1')
+    expect(withoutGroup.groups).toEqual([])
+    expect(withoutGroup.cards.map((x) => x.id)).toEqual(['inside', 'outside'])
+  })
+
+  it('カード移動と削除時のゆるい矢印クリーンアップ', () => {
+    let c = emptyCanvas()
+    c = addCard(c, idea('a', 'A', 10, 20))
+    c = addCard(c, idea('b', 'B', 100, 200))
+    c = addCard(c, idea('c', 'C', 300, 200))
+    c = addLooseEdge(c, { id: 'e1', from: 'a', to: 'b', label: '' })
+    c = addLooseEdge(c, { id: 'e2', from: 'b', to: 'c', label: '' })
+
+    const moved = moveCards(c, new Set(['a']), 15, -5)
+    expect(moved.cards.find((x) => x.id === 'a')).toMatchObject({ x: 25, y: 15 })
+
+    const removed = removeCards(c, new Set(['a']))
+    expect(removed.cards.map((x) => x.id)).toEqual(['b', 'c'])
+    expect(removed.edges.map((e) => e.id)).toEqual(['e2'])
+  })
+
+  it('段落↔着想の混在グラフで循環検出・前提/帰結・トポロジカル順が機能する', () => {
+    const pA: Ref = { file: 'ch1.qmd', block: 'a' }
+    const iB: Ref = canvasRef('idea-b')
+    const pC: Ref = { file: 'ch1.qmd', block: 'c' }
+    expect(isCanvasRef(iB)).toBe(true)
+    expect(isCanvasRef(pA)).toBe(false)
+    expect(cardRef(idea('idea-b', 'B'))).toEqual(iB)
+
+    const edges: Edge[] = [
+      { id: 'e1', from: pA, to: iB, note: '' },
+      { id: 'e2', from: iB, to: pC, note: '' },
+    ]
+    expect(refuse(edges, pC, pA)).toContain('循環')
+    expect(refuse(edges, pC, iB)).toContain('循環')
+    expect(refuse(edges, iB, pA)).toContain('循環')
+    expect(premises(edges, pC)).toEqual(new Set([refKey(pA), refKey(iB)]))
+    expect(consequences(edges, pA)).toEqual(new Set([refKey(iB), refKey(pC)]))
+    expect(topological(edges, [refKey(pC), refKey(iB), refKey(pA)])).toEqual([refKey(pA), refKey(iB), refKey(pC)])
+  })
+
+  it('着想→段落の変換と孤立段落→着想への復帰で、座標・ID・履歴・ゆるい矢印を保つ', () => {
+    let i = idea('i1', '最初の案', 120, 240)
+    i = editIdeaCard(i, '推敲した案', '2026-12-26T01:00:00Z', true)
+    let c = addCard(addCard(emptyCanvas(), i), idea('i2', '隣の案', 420, 240))
+    c = addLooseEdge(c, { id: 'le1', from: 'i1', to: 'i2', label: '対比' })
+
+    const converted = convertIdeaCard(c, 'i1', { file: 'ch1.qmd', block: 'new-b' }, '2026-12-26T02:00:00Z')
+    const p = converted.cards.find((x) => x.id === 'i1') as ParagraphCard
+    expect(p.kind).toBe('paragraph')
+    expect(p).toMatchObject({
+      id: 'i1',
+      x: 120,
+      y: 240,
+      ref: { file: 'ch1.qmd', block: 'new-b' },
+      origin: {
+        text: '推敲した案',
+        history: [{ text: '最初の案', at: '2026-12-26T00:00:00Z' }],
+        convertedAt: '2026-12-26T02:00:00Z',
+      },
+    })
+    expect(converted.edges).toEqual([{ id: 'le1', from: 'i1', to: 'i2', label: '対比' }])
+
+    const reverted = revertParagraphCard(converted, 'i1', '消えた前の本文', '2026-12-26T03:00:00Z')
+    const back = reverted.cards.find((x) => x.id === 'i1') as IdeaCard
+    expect(back.kind).toBe('idea')
+    expect(back.text).toBe('消えた前の本文')
+    expect(back.history).toEqual([{ text: '最初の案', at: '2026-12-26T00:00:00Z' }])
+  })
+})
+
+describe('思考のキャンバス: プロジェクト連携（アンカー・非破壊削除・元の着想履歴）', () => {
+  const makeProject = async () => {
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n最初の段落です。\n\n二番目の段落です。\n',
+    })
+    const p = await Project.open(m.backend, m.info)
+    return { ...m, p }
+  }
+
+  it('メモも論理関係もない段落でも、キャンバスに置けばサイドカーにアンカーが保存され再読込後もIDを保つ', async () => {
+    const { p, files, backend, info } = await makeProject()
+    const b1 = p.chapter('ch1.qmd').doc.child(1).attrs.bid as string
+    p.canvasStore.commit(addCard(p.canvas, para('c1', 'ch1.qmd', b1, 100, 100)))
+    await p.saveAll()
+
+    expect(files.has(CANVAS_FILE)).toBe(true)
+    const sidecar = readSidecar(files.get('.fude/ch1.qmd.json') ?? null)
+    expect(sidecar.anchors[b1]).toBeDefined()
+    expect(sidecar.anchors[b1].text).toBe('最初の段落です。')
+
+    // 外部編集を挟んで開き直しても同じ bid に再結合される
+    files.set('ch1.qmd', '# 第1章\n\n冒頭に足した段落。\n\n最初の段落です。\n\n二番目の段落です。\n')
+    const reopened = await Project.open(backend, info)
+    expect(reopened.block({ file: 'ch1.qmd', block: b1 })?.textContent).toBe('最初の段落です。')
+  })
+
+  it('原稿リンク付きカードをキャンバスから外しても原稿と原稿間の論理関係は消えない／着想削除は着想の論理関係だけ消す', async () => {
+    const { p } = await makeProject()
+    const b1 = p.chapter('ch1.qmd').doc.child(1).attrs.bid as string
+    const b2 = p.chapter('ch1.qmd').doc.child(2).attrs.bid as string
+    const r1: Ref = { file: 'ch1.qmd', block: b1 }
+    const r2: Ref = { file: 'ch1.qmd', block: b2 }
+
+    let c = emptyCanvas()
+    c = addCard(c, para('cp1', 'ch1.qmd', b1))
+    c = addCard(c, para('cp2', 'ch1.qmd', b2))
+    c = addCard(c, idea('ci1', '途中の着想'))
+    c = addLooseEdge(c, { id: 'le1', from: 'cp1', to: 'cp2', label: '関連' })
+    const logic = {
+      version: 1 as const,
+      edges: [
+        { id: 'e-manuscript', from: r1, to: r2, note: '原稿どうし' },
+        { id: 'e-idea', from: r1, to: canvasRef('ci1'), note: '着想へ' },
+      ],
+    }
+    p.canvasStore.commit(c, logic)
+
+    // 段落カードを外す → .qmd も原稿間の論理関係も残る。ゆるい矢印だけ外れる。
+    p.canvasStore.removeCardIds(new Set(['cp1']))
+    expect(p.block(r1)?.textContent).toBe('最初の段落です。')
+    expect(p.logic.edges.map((e) => e.id)).toEqual(['e-manuscript', 'e-idea'])
+    expect(p.canvas.edges).toEqual([])
+
+    // 着想カードを削除 → 着想に紐づく論理関係だけ消える。
+    p.canvasStore.removeCardIds(new Set(['ci1']))
+    expect(p.logic.edges.map((e) => e.id)).toEqual(['e-manuscript'])
+  })
+
+  it('変換済み段落カードの origin が Project.originWordings に「段落にする前」「キャンバスでの編集履歴」として現れる', async () => {
+    const { p } = await makeProject()
+    const b1 = p.chapter('ch1.qmd').doc.child(1).attrs.bid as string
+    let i = idea('i1', '初稿のメモ', 0, 0)
+    i = editIdeaCard(i, '推敲した着想', '2026-12-26T01:00:00Z', true)
+    const c = convertIdeaCard(addCard(emptyCanvas(), i), 'i1', { file: 'ch1.qmd', block: b1 }, '2026-12-26T02:00:00Z')
+    p.canvasStore.commit(c)
+
+    const wordings = p.originWordings({ file: 'ch1.qmd', block: b1 })
+    expect(wordings).toHaveLength(2)
+    expect(wordings[0]).toMatchObject({ src: '推敲した着想', origin: true })
+    expect(wordings[0].from.message).toBe('段落にする前')
+    expect(wordings[1]).toMatchObject({ src: '初稿のメモ', origin: true })
+    expect(wordings[1].from.message).toBe('キャンバスでの編集履歴')
+  })
+})

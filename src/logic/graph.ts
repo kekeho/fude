@@ -20,7 +20,15 @@ export interface Logic {
 }
 
 export const LOGIC_FILE = '.fude/logic.json'
+/** 思考のキャンバス上の着想カードを指すときの仮のファイル名。既存の logic.json（version: 1）と互換を保つ。 */
+export const CANVAS_FILE = '.fude/canvas.json'
 export const refKey = (r: Ref) => `${r.file}#${r.block}`
+export const toRef = (key: string): Ref => {
+  const at = key.lastIndexOf('#')
+  return { file: key.slice(0, at), block: key.slice(at + 1) }
+}
+export const canvasRef = (id: string): Ref => ({ file: CANVAS_FILE, block: id })
+export const isCanvasRef = (r: Ref) => r.file === CANVAS_FILE
 
 export function readLogic(text: string | null): Logic {
   if (!text?.trim()) return { version: 1, edges: [] }

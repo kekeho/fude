@@ -1,3 +1,4 @@
+import type { EditorView } from '@tiptap/pm/view'
 import { cmdKey } from '../platform/keys'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { closeField, editField, setFieldValue } from '../editor/field'
@@ -12,9 +13,9 @@ import { t } from '../i18n'
  * 表を、マス目のまま直す。押したマス目の上に入力欄を重ね、表の上に行と列の操作を出す。
  * 打つそばから原稿の表を組み直すので、数式や引用もその場で確かめられる。
  */
-export function TableField({ table, pos, cell, source }: { table: Table; pos: number; cell: [number, number]; source: () => void }) {
+export function TableField({ table, pos, cell, source, view: customView }: { table: Table; pos: number; cell: [number, number]; source: () => void; view?: EditorView }) {
   const desk = useDesk()
-  const { view } = desk
+  const view = customView ?? desk.view
   const [[row, col], setAt] = useState(cell)
   const [raw, setRaw] = useState<string | null>(null)
   const [place, setPlace] = useState<{ cell: DOMRect; table: DOMRect } | null>(null)

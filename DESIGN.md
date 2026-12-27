@@ -96,6 +96,17 @@ PDFs and images used as evidence are copied into the book's `sources/` folder. W
 
 A link has one meaning, from premise to conclusion, and may carry a short comment. Links are stored in `.fude/logic.json`, and cycles are rejected. Each link remembers the premise as it read when the link was made (`Edge.seen`). If the premise changes in more than punctuation or spaces, the dependent paragraph appears in the Review panel (`Project.stale`). This isn't necessarily an error, so it isn't counted in the badge.
 
+### Thinking Canvas (`src/canvas/`)
+
+The Thinking Canvas supports nonlinear exploration alongside the linear manuscript. Its state lives in `.fude/canvas.json` (`version: 1`) and never touches `.qmd`.
+
+- **Cards, edges, and groups.** Supports five card kinds (`idea`, `paragraph`, `figure`, `note`, `source`), associative loose edges (`LooseEdge`), and named groups (`CanvasGroup`) whose membership is computed by rectangle containment. Viewport pan/zoom is kept per-device in `localStorage` to avoid noisy Git diffs.
+- **Backward-compatible logic refs.** `Ref` remains `{ file, block }`, using the sentinel `CANVAS_FILE = '.fude/canvas.json'` for canvas-only cards so existing `logic.json` (`version: 1`) files and DAG operations (`refuse`, `premises`, `consequences`, `topological`) work unchanged.
+- **Anchoring and non-destructive removal.** `Project.anchorsFor` writes sidecar anchors for any paragraph or manuscript figure placed on the canvas even if it has no notes or logic links. Removing a manuscript-linked card from the canvas never modifies `.qmd` or deletes manuscript-to-manuscript logic edges; if a target paragraph disappears, the card stays visible as detached (`Not in manuscript`).
+- **Conversion and history.** `src/canvas/placement.ts` computes the valid book-wide and chapter-local insertion range from transitive premises and consequences (non-blocking even when reversed). Placing a card inserts the paragraph into ProseMirror, converts the card in-place while preserving its position and arrows, and bridges its pre-conversion text (`origin`) into Past Wordings via `Project.originWordings`.
+- **Full QMD editing and scoped undo/redo.** Cards edit using a real embedded TipTap/ProseMirror instance (`cardExtensions()`), with `SuggestMenu` and `FieldPopover` portaled to `document.body` so fixed coordinates stay accurate under canvas pan/zoom. `CanvasStore` keeps `{ canvas, logic }` snapshots for undo/redo, and `Workspace` routes `⌘Z` / `⇧⌘Z` based on focus (manuscript, active card editor, or canvas).
+- **Conflict-free merge.** `mergeCanvas` (`src/sidecar/merge.ts`, wired into `mergeMeta` and `Project.absorb`) performs commutative 3-way merges: preserving divergent card edits via deterministic `twinId`, saving edits made concurrently with conversion into `origin.history`, and deduplicating same-paragraph cards while remapping loose-edge endpoints.
+
 ### Topic sentences (`src/topics.ts`)
 
 The Paragraph Plan lists the topic sentence, role, and number of supporting sentences and sources for each paragraph. Until the author chooses otherwise, the first sentence is used, so the table is useful as soon as it is opened. A choice is stored as a quotation. It follows small changes to the sentence, and falls back to the first sentence if the quoted one is deleted. AI answers with sentence numbers and never overrides the author's choice.

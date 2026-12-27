@@ -37,7 +37,7 @@ export function cardsOf(desk: Desk): Card[] {
     .sort((a, b) => a.from - b.from)
 }
 
-export function Entry({ card: c, active, editing, edit, openEvidence, whole = false, done }: { card: Card; active: boolean; editing: boolean; edit: (on: boolean) => void; openEvidence: (e: Evidence) => void; whole?: boolean; done?: () => void }) {
+export function Entry({ card: c, active, editing, edit, openEvidence, placeOnCanvas, whole = false, done }: { card: Card; active: boolean; editing: boolean; edit: (on: boolean) => void; openEvidence: (e: Evidence) => void; placeOnCanvas?: (c: Card) => void; whole?: boolean; done?: () => void }) {
   const desk = useDesk()
   return (
     <NoteCard
@@ -63,11 +63,13 @@ export function Entry({ card: c, active, editing, edit, openEvidence, whole = fa
         <>
           <Act icon="pencil" name={t('編集')} run={() => edit(true)} />
           <Act icon="into" name={t('本文に挿入')} run={() => (done?.(), desk.copyIntoText(c.note!))} />
+          {placeOnCanvas && <Act icon="canvas" name={t('キャンバスに置く')} run={() => placeOnCanvas(c)} />}
           <Act icon="check" name={t('解決')} run={() => desk.finishNote(desk.path, c.id)} />
         </>
       ) : (
         <>
           <Act icon="pencil" name={t('コメント')} run={() => edit(true)} />
+          {placeOnCanvas && <Act icon="canvas" name={t('キャンバスに置く')} run={() => placeOnCanvas(c)} />}
           <Act icon="x" name={t('解除')} run={() => desk.dropEvidence(c.id)} />
         </>
       )}
@@ -76,7 +78,7 @@ export function Entry({ card: c, active, editing, edit, openEvidence, whole = fa
 }
 
 /** 原稿の右の余白。メモと根拠を、結んだ見出しや文の高さに並べる。いま書いている節のものだけを濃く、全文で出す。 */
-export function Margin({ openEvidence, nowOnly, done }: { openEvidence: (e: Evidence) => void; nowOnly: boolean; done: boolean }) {
+export function Margin({ openEvidence, placeOnCanvas, nowOnly, done }: { openEvidence: (e: Evidence) => void; placeOnCanvas?: (c: Card) => void; nowOnly: boolean; done: boolean }) {
   const desk = useDesk()
   const box = useRef<HTMLElement>(null)
   const { state } = desk
@@ -125,7 +127,7 @@ export function Margin({ openEvidence, nowOnly, done }: { openEvidence: (e: Evid
         return (
           // 置く所が長いとき、中身は画面の上に貼り付いて残る。
           <div key={c.id} className={`rail${c.now ? ' is-now' : ''}`} style={{ top: spot?.top ?? 0, height: c.now && spot ? spot.end - spot.top : undefined }}>
-            <Entry card={c} active={pins.active === c.id} editing={editing === c.id} edit={(on) => setEditing(on ? c.id : null)} openEvidence={openEvidence} />
+            <Entry card={c} active={pins.active === c.id} editing={editing === c.id} edit={(on) => setEditing(on ? c.id : null)} openEvidence={openEvidence} placeOnCanvas={placeOnCanvas} />
           </div>
         )
       })}

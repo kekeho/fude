@@ -23,7 +23,8 @@ import { blockAt, findBlock, flatten, quoteIn } from './editor/flatten'
 import { refs } from './editor/render'
 import { schema } from './editor/schema'
 import { onTap } from './editor/tap'
-import type { Ref } from './logic/graph'
+import { canvasRef, refKey, type Ref } from './logic/graph'
+import { convertIdeaCard, type CanvasCard } from './canvas/model'
 import type { Backend, ProjectInfo } from './platform/backend'
 import { unitAt, wordingAt, Project, type Chapter, type Lifted } from './project'
 import { outlineOf } from './book'
@@ -142,7 +143,7 @@ export class Desk {
   cover: CoverStore | null = null
   covering = false
   /** 描いている図。`bid` は、原稿にある図。新しい図なら、`after` の段落の後ろに入れる。 */
-  drawing: { store: FigureStore; bid: string | null; after: string | null; name: string; /** 原稿の図ではなく、資料として描いている。 */ source?: true } | null = null
+  drawing: { store: FigureStore; bid: string | null; after: string | null; name: string; /** 原稿の図ではなく、資料として描いている。 */ source?: true; /** キャンバスカードなど、原稿以外へ入れるときの受け口。 */ onDone?: (src: string, label: string) => void } | null = null
   /** 描き終えて、まだ資料の欄で開いていない資料。 */
   newSource: string | null = null
   /** 原稿の場所を見せた回数。 */
@@ -711,7 +712,7 @@ export class Desk {
   // ───── 図 ─────
 
   /** 図の画面を開く。`bid` の図が fude で描いたものならその続きを、場所がまだなければ新しい図を描く。 */
-  async drawFigure(bid: string | null = null) {
+  async drawFigure(bid: string | null = null, onDone?: (src: string, label: string) => void) {
     const { backend, macros, info } = this.project
     const { FigureStore } = await import('./figure/store')
     const src = bid ? String(findBlock(this.state.doc, bid)?.node.attrs.src ?? '') : ''
@@ -726,7 +727,7 @@ export class Desk {
     if (path && !known) return this.say(t('この画像は、ほかのアプリで作成されたため、fude では編集できません'))
     const { $from } = this.state.selection
     const here = $from.depth ? ($from.node(1).attrs.bid as string | null) : null
-    this.drawing = { store: known ?? FigureStore.fresh(backend, macros, info.path), bid, after: here, name: this.figureName() }
+    this.drawing = { store: known ?? FigureStore.fresh(backend, macros, info.path), bid, after: here, name: this.figureName(), ...(onDone ? { onDone } : {}) }
     this.changed()
   }
   /** 資料にする図を描く。`path` があれば、その続き。 */
@@ -791,6 +792,11 @@ export class Desk {
     this.freshImage(path)
     const src = relativePath(this.path, path)
     const label = `fig-${path.split('/').at(-1)!.replace(/\.svg$/, '')}`
+    if (drawing.onDone) {
+      this.changed()
+      drawing.onDone(src, label)
+      return
+    }
     const hit = bid && findBlock(this.state.doc, bid)
     if (hit) {
       const attrs = /^\{?#?(fig-)?\}?$/.test(hit.node.attrs.attrs.trim()) ? `{#${label}}` : hit.node.attrs.attrs
@@ -965,16 +971,21 @@ export class Desk {
     }).catch((e) => this.say(t('画像を追加できません: {why}', { why: e instanceof Error ? e.message : String(e) })))
   }
 
-  /** `from` の原稿から見た場所の画像。 */
+  /** `from` の原稿から見た場所の画像。見つからなければ本のルート基準でも探す（キャンバスカード向け）。 */
   image(href: string, from = this.path): Promise<string | null> {
-    const path = resolvePath(from, href)
+    const primary = resolvePath(from, href)
+    const rootFallback = resolvePath('index.qmd', href.replace(/^(\.\.\/)+/, ''))
+    const path = primary ?? rootFallback
     const mime = path && MIME[path.split('.').at(-1)!.toLowerCase()]
     if (!mime) return Promise.resolve(null)
     if (!this.images.has(path)) {
       const { readBytes } = this.project.backend
       // 言語版に自分の図がなければ、元の本の図を見せる。
       const main = mainFigure(this.project, path)
-      const load = readBytes(path).catch((e) => (main ? readBytes(main) : Promise.reject(e))).then((bytes) => URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime })))
+      const load = readBytes(path)
+        .catch((e) => (main ? readBytes(main) : Promise.reject(e)))
+        .catch((e) => (rootFallback && rootFallback !== path ? readBytes(rootFallback) : Promise.reject(e)))
+        .then((bytes) => URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime })))
       this.images.set(path, load.catch(() => (this.images.delete(path), null)))
     }
     return this.images.get(path)!
@@ -1204,6 +1215,16 @@ export class Desk {
     if (kept.a.topics) (Object.assign(b.sidecar, { topics: { ...b.sidecar.topics, ...picked(kept.a.topics, true) } }), Object.assign(a.sidecar, { topics: picked(kept.a.topics, false) }))
     const ref = (r: Ref): Ref => (r.file === from && ids.has(r.block) ? { ...r, file: to } : r)
     project.relink((e) => ({ ...e, from: ref(e.from), to: ref(e.to) }))
+    const movedNotes = new Set(mine(kept.a.notes).map((n) => n.id))
+    const movedEvidence = new Set(mine(kept.a.evidence).map((e) => e.id))
+    const shiftCard = (c: CanvasCard, src: string, dst: string): CanvasCard => {
+      if ((c.kind === 'paragraph' || c.kind === 'figure') && c.ref?.file === src && ids.has(c.ref.block)) return { ...c, ref: { ...c.ref, file: dst } }
+      if (c.kind === 'note' && c.file === src && movedNotes.has(c.noteId)) return { ...c, file: dst }
+      if (c.kind === 'source' && c.file === src && c.evidenceId && movedEvidence.has(c.evidenceId)) return { ...c, file: dst }
+      return c
+    }
+    const nextCanvas = { ...project.canvas, cards: project.canvas.cards.map((c) => shiftCard(c, from, to)) }
+    if (JSON.stringify(nextCanvas) !== JSON.stringify(project.canvas)) project.setCanvas(nextCanvas, from, to)
     const content = moved(cut, from, to, top)
     done.push(...this.amend([to], (state) => (top ? state.tr.replaceWith(0, state.doc.content.size, content) : state.tr.insert(state.doc.content.size, content)).setMeta('addToHistory', false)))
     for (const c of this.columns) if (c.path === from || c.path === to) this.resetPins(c)
@@ -1234,6 +1255,8 @@ export class Desk {
       a.dirty = b.dirty = true
       const home = (r: Ref): Ref => (r.file === to && ids.has(r.block) ? { ...r, file: from } : r)
       project.relink((e) => ({ ...e, from: home(e.from), to: home(e.to) }))
+      const backCanvas = { ...project.canvas, cards: project.canvas.cards.map((c) => shiftCard(c, to, from)) }
+      if (JSON.stringify(backCanvas) !== JSON.stringify(project.canvas)) project.setCanvas(backCanvas, from, to)
       for (const c of this.columns) if (c.path === from || c.path === to) this.resetPins(c)
       project.reindex()
       project.changed()
@@ -1285,6 +1308,72 @@ export class Desk {
       this.changed()
     }
   }
+  /**
+   * キャンバス上の着想カードを原稿の段落へ変換する。
+   * 指定位置に段落を挿入し、カードは座標とIDを保ったまま段落カードへ差し替え、論理関係も付け替える。
+   */
+  convertIdeaToParagraph(cardId: string, insertPos: number, targetFile = this.path): Ref | null {
+    const { project } = this
+    const card = project.canvas.cards.find((c) => c.id === cardId)
+    if (!card || card.kind !== 'idea' || !project.chapters.has(targetFile)) return null
+    const parsed = (parse(card.text).doc.content ?? []).filter((n) => n.type !== 'frontmatter').map((n) => schema.nodeFromJSON(n))
+    const { paragraph } = schema.nodes
+    const nodes = parsed.length
+      ? parsed
+      : [paragraph.create(null, card.text.trim() ? schema.text(card.text.trim()) : undefined)]
+    const bid = newId()
+    nodes[0] = nodes[0].type.create({ ...nodes[0].attrs, bid }, nodes[0].content, nodes[0].marks)
+
+    const prevCanvas = project.canvas
+    const prevLogic = project.logic
+    const done = this.amend([targetFile], (state) => {
+      const pos = Math.max(0, Math.min(insertPos, state.doc.content.size))
+      const tr = state.tr.insert(pos, nodes)
+      return tr.setSelection(Selection.near(tr.doc.resolve(Math.min(pos + 1, tr.doc.content.size)))).scrollIntoView()
+    })
+    if (!done.length) return null
+
+    const newRef: Ref = { file: targetFile, block: bid }
+    const oldKey = refKey(canvasRef(card.id))
+    const swap = (r: Ref): Ref => (refKey(r) === oldKey ? newRef : r)
+    const nextLogic = {
+      ...prevLogic,
+      edges: prevLogic.edges.map((e) => ({ ...e, from: swap(e.from), to: swap(e.to) })),
+    }
+    const nextCanvas = convertIdeaCard(prevCanvas, card.id, newRef)
+    project.canvasStore.commit(nextCanvas, nextLogic)
+
+    this.say(
+      t('原稿に入れました'),
+      {
+        name: t('元に戻す'),
+        run: () => {
+          this.unamend(done)
+          project.applyCanvasSnapshot(prevCanvas, prevLogic)
+        },
+      },
+      10_000,
+    )
+    return newRef
+  }
+
+  /** キャンバスの段落カードから原稿の段落本文を直接編集する（ライブミラー編集）。 */
+  editParagraphText(ref: Ref, markdown: string): boolean {
+    if (!this.project.chapters.has(ref.file)) return false
+    const done = this.amend([ref.file], (state) => {
+      const hit = findBlock(state.doc, ref.block)
+      if (!hit || !hit.node.isTextblock || hit.node.type.spec.code) return null
+      const blocks = (parse(markdown).doc.content ?? []).filter((n) => n.type !== 'frontmatter')
+      if (blocks.length === 1 && blocks[0].type === hit.node.type.name) {
+        const next = schema.nodeFromJSON(blocks[0])
+        return state.tr.replaceWith(hit.pos + 1, hit.pos + hit.node.nodeSize - 1, next.content)
+      }
+      const nodes = parseInline(markdown).map((n) => schema.nodeFromJSON(n))
+      return state.tr.replaceWith(hit.pos + 1, hit.pos + hit.node.nodeSize - 1, Fragment.fromArray(nodes))
+    })
+    return done.length > 0
+  }
+
   /** ほかの端末で同時に書かれたメモなどを足す。 */
   absorb(file: string, text: string): boolean {
     this.syncAll()
@@ -1594,6 +1683,7 @@ export class Desk {
   async checkDisk() {
     if (this.status.kind === 'conflict') return
     await this.project.refreshLogic().catch(() => {})
+    await this.project.refreshCanvas().catch(() => {})
     await this.project.readTerms().catch(() => {})
     await this.project.refreshBib().catch(() => {})
     for (const path of this.project.order) {

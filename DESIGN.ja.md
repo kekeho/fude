@@ -84,6 +84,17 @@ Android のフォルダ選びは、ふつうのファイルの場所を返さな
 
 章をまたぐ DAG の辺は `.fude/logic.json` に置く。
 
+### 思考のキャンバス（`src/canvas/`）
+
+非線形の思考を広げながら原稿の段落へ落とし込むための作業台。データは `.fude/canvas.json`（`version: 1`）に持ち、原稿 `.qmd` には一切埋めない。
+
+- **カードと枠。** `idea`（キャンバス専用カード）、`paragraph`、`figure`（原稿の図または未配置の図）、`note`、`source`（資料／根拠）の5種と、緩やかな関連線（`LooseEdge`）、矩形包含で内包を判定する名前付きグループ（`CanvasGroup`）を持つ。表示位置と拡大率（`viewport`）は端末ごとに異なるため `localStorage` に置き、git 差分を出さない。
+- **`.fude/logic.json` との互換。** `Ref = { file, block }` の形のまま、キャンバス専用カードは仮のパス `CANVAS_FILE = '.fude/canvas.json'` で指す。既存の `logic.json`（`version: 1`）や循環検出・推移閉包（`premises` / `consequences`）をそのまま使える。
+- **アンカーと非破壊。** キャンバスに置かれた段落・図カードは、メモや論理関係がなくても `Project.anchorsFor` が `.fude/<章>.json` にアンカーを書き出すため、再読込や外部編集後も ID が保たれる。原稿リンク付きカードをキャンバスから外しても `.qmd` や原稿どうしの論理関係は消さず、原稿側で段落が消えた場合は孤立カードとして残す。
+- **段落への変換と履歴。** `placement.ts` が前提・帰結から章をまたぐ論理上の配置範囲を計算する（逆転時は配置を妨げず案内のみ）。カードを原稿へ入れると、カードの座標・ID・矢印を保ったまま `paragraph` カードへ差し替え、変換前の文と編集履歴（`origin`）を `Project.originWordings` 経由で「過去の表現」へ引き継ぐ。
+- **カード内フル QMD 編集と Undo/Redo。** カードの編集は `cardExtensions()` を用いた TipTap/ProseMirror エディタで行い、`SuggestMenu` と `FieldPopover` は `document.body` へポータル描画してズーム変形の影響を避ける。`CanvasStore` は `{ canvas, logic }` スナップショットの Undo/Redo を持ち、`Workspace` がフォーカス先（原稿／カード内エディタ／キャンバス）に応じて `⌘Z`・`⇧⌘Z` を振り分ける。
+- **自動マージ。** `mergeCanvas`（`src/sidecar/merge.ts`）が 3-way マージ（着想の競合は `twinId` で両方残し、変換と編集の競合は `origin.history` に退避、重複段落カードは統合して端点を付け替え）を行い、`mergeMeta` と `Project.absorb` に組み込まれている。
+
 ## 仕様の決定
 
 - DAG の辺は「前提 → 帰結」の1種類だけ。辺に短いメモを付けられる。循環はつくれない。
