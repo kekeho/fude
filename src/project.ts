@@ -819,7 +819,7 @@ export class Project {
       if ((x.kind === 'paragraph' || x.kind === 'figure') && x.ref) add(x.ref.file, x.ref.block)
     }
     for (const key of Object.keys(c.archivedOrigins ?? {})) {
-      const sep = key.indexOf('#')
+      const sep = key.lastIndexOf('#')
       if (sep > 0) add(key.slice(0, sep), key.slice(sep + 1))
     }
     return out
@@ -1244,7 +1244,7 @@ export class Project {
     for (const e of this.logic.edges) for (const r of [e.from, e.to]) if (r.file === chapter.path) used.add(r.block)
     for (const c of this.canvas.cards) if ((c.kind === 'paragraph' || c.kind === 'figure') && c.ref?.file === chapter.path) used.add(c.ref.block)
     for (const key of Object.keys(this.canvas.archivedOrigins ?? {})) {
-      const sep = key.indexOf('#')
+      const sep = key.lastIndexOf('#')
       if (sep > 0 && key.slice(0, sep) === chapter.path) used.add(key.slice(sep + 1))
     }
     const out: Record<string, Anchor> = {}
@@ -1483,24 +1483,30 @@ export class Project {
   }
 
   /** 章がすべて競合中でも `.fude/logic.json` と `.fude/canvas.json` だけは保存できるようにする。 */
-  private saveSharedMeta(): Promise<void> {
+  private saveSharedMeta(blocked?: ReadonlySet<string>): Promise<void> {
     return this.enqueue(async () => {
       const touched = { logic: this.logicDirty, canvas: this.canvasDirty }
       if (!touched.logic && !touched.canvas) return
+      // await 前に両方をスナップショットし、未保存・競合中の章を参照していないことも先に確かめる。
+      const logicSnap = this.logic
+      const canvasSnap = this.canvas
+      const refPending = (f: string) => !!blocked?.has(f) || !!this.chapters.get(f)?.dirty
+      const pending =
+        [...this.canvasRefsByFile(canvasSnap).keys()].some(refPending) ||
+        [...this.logicRefsByFile(logicSnap).keys()].some(refPending)
+      if (pending) return
+      const logicText = touched.logic ? writeLogic(logicSnap) : null
+      const canvasText = touched.canvas && (this.canvasDisk !== null || !isCanvasEmpty(canvasSnap)) ? writeCanvas(canvasSnap) : null
       this.logicDirty = false
       this.canvasDirty = false
       try {
-        if (touched.logic) {
-          const text = writeLogic(this.logic)
-          if (text !== this.logicDisk && !(await this.backend.writeText(LOGIC_FILE, text, this.logicDisk))) {
+        if (logicText !== null) {
+          if (logicText !== this.logicDisk && !(await this.backend.writeText(LOGIC_FILE, logicText, this.logicDisk))) {
             throw new Error(t('{path} が別のアプリで変更されています', { path: LOGIC_FILE }))
           }
-          this.logicDisk = text
+          this.logicDisk = logicText
         }
-        if (touched.canvas) {
-          const text = this.canvasDisk !== null || !isCanvasEmpty(this.canvas) ? writeCanvas(this.canvas) : null
-          if (text !== null) await this.putCanvas(text)
-        }
+        if (canvasText !== null) await this.putCanvas(canvasText)
       } catch (e) {
         this.logicDirty ||= touched.logic
         this.canvasDirty ||= touched.canvas
@@ -1534,14 +1540,8 @@ export class Project {
     for (const path of [...this.chapters.keys()]) await put(path)
     // 原文を書くと、訳のメタデータにも書き足すことが出る。
     for (const [path, c] of this.chapters) if (c.dirty) await put(path)
-    // 競合して保存できなかった章を指す変換済みカード等があるときは、参照先が欠けた状態で canvas/logic を先に書かない。
-    const conflictSet = new Set(conflicts)
-    const refsConflicted =
-      conflictSet.size > 0 &&
-      ([...this.canvasRefsByFile(this.canvas).keys()].some((f) => conflictSet.has(f)) ||
-        [...this.logicRefsByFile(this.logic).keys()].some((f) => conflictSet.has(f)))
-    if ((this.logicDirty || this.canvasDirty) && !refsConflicted) {
-      await this.saveSharedMeta()
+    if (this.logicDirty || this.canvasDirty) {
+      await this.saveSharedMeta(new Set(conflicts))
     }
     return conflicts
   }
