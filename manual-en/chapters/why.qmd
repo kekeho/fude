@@ -10,18 +10,18 @@ Missing reasons cause two kinds of trouble. The first is repeated work: when a c
 
 ## Four kinds of reasons {#sec-questions}
 
-fude keeps the reasons for a sentence in four forms. [@tbl-questions] lists the questions that come up on rereading and where the answer to each is kept.
+fude keeps the reasons for a sentence in four forms. [@tbl-questions] lists the four items and where each is kept.
 
 ![Four kinds of information attached to one sentence](../figures/sentence.svg){#fig-sentence}
 
-| Question on rereading | Where the answer is kept | Section |
+| Item | Where it is kept | Section |
 |:--|:--|:--|
-| Why did I write it this way? | Notes | [@sec-note] |
-| What is this based on? | Sources | [@sec-evidence] |
-| What does this assume? | Logic | [@sec-logic] |
-| How did this read before? | History | [@sec-past] |
+| Reason | Notes | [@sec-note] |
+| Evidence | Sources | [@sec-evidence] |
+| Premises | Logic | [@sec-logic] |
+| Past Wordings | History | [@sec-past] |
 
-: Four questions and where to find the answers {#tbl-questions}
+: Four items and where they are kept {#tbl-questions}
 
 All four are attached to a sentence or a paragraph rather than to a chapter or a file ([@fig-sentence]), because questions arise about particular sentences. From the sentence in question, you can go straight to the answer.
 

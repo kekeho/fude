@@ -195,7 +195,7 @@ function ParagraphMenu({ at, block, close, connected, ...a }: { at: { top: numbe
               <hr />
             </>
           )}
-          {item('why', t('この段落の理由…'), keys('⌥⌘R'), a.reasons)}
+          {item('why', t('この段落について…'), keys('⌥⌘R'), a.reasons)}
           <hr />
           {premises.length + consequences.length > 0 && item('graph', t('関連する段落を表示'), '', () => connected(block))}
           {item('graph', t('前提となる段落を追加'), keys('⇧⌘L'), () => a.pick({ of: block, as: 'premise' }))}
