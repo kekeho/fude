@@ -7,6 +7,8 @@ export interface BookSettings {
   subtitle: string
   author: string
   numbered: boolean
+  /** 引用形式の CSL ファイルパス（空なら標準の著者・年形式）。 */
+  csl: string
   /** mm。fude のひな形のように、書き方が分かるときだけ。 */
   paper: { width: number; height: number } | null
   /** 縦書き。jlreq を使う本だけ。 */
@@ -38,6 +40,7 @@ export function readBook(quarto: string): BookSettings & { locked: Text[] } {
     author: typeof book.author === 'string' ? book.author : '',
     locked: TEXTS.filter((k) => book[k] != null && !['string', 'number'].includes(typeof book[k])),
     numbered: y['number-sections'] !== false,
+    csl: typeof y.csl === 'string' ? y.csl.trim() : '',
     paper: trimSize(quarto),
     vertical: pdf?.documentclass === 'jlreq' && Array.isArray(pdf.classoption) ? options.includes('tate') : null,
   }
@@ -89,6 +92,23 @@ function setNumbered(quarto: string, on: boolean): string {
   return on ? quarto : `${quarto}${quarto.endsWith('\n') ? '' : newline(quarto)}number-sections: false${newline(quarto)}`
 }
 
+function setCsl(quarto: string, value: string): string {
+  const map = root(quarto)
+  const own = pair(map, 'csl')
+  const trimmed = value.trim()
+  if (own) {
+    if (trimmed) return swap(quarto, own.value, scalar(trimmed))
+    const kRange = (own.key as { range?: [number, number, number] }).range
+    const vRange = (own.value as { range?: [number, number, number] } | null)?.range
+    if (!kRange) throw new Uneditable()
+    const lineStart = quarto.lastIndexOf('\n', kRange[0] - 1) + 1
+    const [, lineEnd] = after(quarto, vRange?.[1] ?? kRange[1])
+    return quarto.slice(0, lineStart) + quarto.slice(lineEnd)
+  }
+  if (!trimmed) return quarto
+  return `${quarto}${quarto.endsWith('\n') ? '' : newline(quarto)}csl: ${scalar(trimmed)}${newline(quarto)}`
+}
+
 export const setPaper = (quarto: string, { width, height }: { width: number; height: number }) =>
   quarto.replace(/\bpaper=\{[\d.]+mm(\s*,\s*)[\d.]+mm\}/, (_, comma) => `paper={${width}mm${comma}${height}mm}`).replace(/\bpaperwidth=[\d.]+mm\b/, `paperwidth=${width}mm`).replace(/\bpaperheight=[\d.]+mm\b/, `paperheight=${height}mm`)
 
@@ -136,12 +156,14 @@ export function editBook(quarto: string, change: Partial<BookSettings>): string 
     text = setText(text, key, value)
   }
   if (change.numbered !== undefined && change.numbered !== now.numbered) text = setNumbered(text, change.numbered)
+  if (change.csl !== undefined && change.csl.trim() !== now.csl) text = setCsl(text, change.csl)
   if (change.paper && now.paper) text = setPaper(text, change.paper)
   if (typeof change.vertical === 'boolean' && now.vertical !== null && change.vertical !== now.vertical) text = setVertical(text, change.vertical)
 
   const got = readBook(text)
   const want = { ...now, ...Object.fromEntries(Object.entries(change).filter(([k, v]) => v != null && (now as never)[k] !== null)) } as BookSettings
   for (const key of TEXTS) want[key] = want[key].trim()
+  want.csl = want.csl.trim()
   if (JSON.stringify({ ...got, locked: 0 }) !== JSON.stringify({ ...want, locked: 0 }) || rest(text) !== rest(quarto)) throw new Uneditable()
   return text
 }
@@ -152,6 +174,7 @@ function rest(quarto: string): string {
   const y = doc.toJS() as Record<string, any>
   for (const k of TEXTS) delete y?.book?.[k]
   delete y['number-sections']
+  delete y.csl
   const pdf = pdfOf(y)
   const plain = (list: unknown) => (Array.isArray(list) ? list.filter((o) => o !== 'tate').map((o) => String(o).replace(/[\d.]+mm/g, 'mm')) : list)
   if (pdf) Object.assign(pdf, { classoption: plain(pdf.classoption), geometry: plain(pdf.geometry) })

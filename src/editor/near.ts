@@ -57,7 +57,30 @@ export class Near {
   private far = new Set<HTMLElement>()
   private frame = 0
   private sheet: HTMLElement | null = null
-  constructor(private readonly view: EditorView) {}
+  constructor(private readonly view: EditorView) {
+    view.dom.addEventListener('focus', this.reseat)
+  }
+
+  /** カーソルを置いたあとで、その段落を組んだか。 */
+  private stale = false
+  /**
+   * WebKit は、組んでいない段落にカーソルを置くと、段落の頭に置いたものと覚え、組んだあとも、打った字をそこへ入れる。同じ所に置き直す。
+   * 原稿の外で打っているあいだに置き直すと、打つ先が原稿に移ってしまうので、戻ってくるまで待つ。
+   */
+  private readonly reseat = () => {
+    const { view } = this
+    const at = getSelection()
+    if (!this.stale || view.composing || document.activeElement !== view.dom || !at?.anchorNode || !at.focusNode || !view.dom.contains(at.focusNode)) return
+    this.stale = false
+    const { anchorNode, anchorOffset, focusNode, focusOffset } = at
+    this.quietly(() => at.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset))
+  }
+  /** カーソルのある段落。見えていなくても、いつ打たれてもよいように組んでおく。 */
+  private held(): HTMLElement[] {
+    const { selection } = this.view.state
+    const doms = [selection.$anchor, selection.$head].map((at) => this.view.nodeDOM(at.depth ? at.before(1) : at.pos))
+    return [...new Set(doms)].filter((dom): dom is HTMLElement => dom instanceof HTMLElement && this.far.has(dom))
+  }
 
   /** 編集画面が自分で変えたものと取り違えて、原稿を読み直さないようにする。 */
   private quietly(f: () => void) {
@@ -72,6 +95,7 @@ export class Near {
   /** 章を入れ替える前に呼ぶ。入れたとたんに全体が組まれるのを防ぐ。 */
   begin(doc: Node) {
     this.far.clear()
+    this.stale = false
     this.view.dom.classList.toggle('is-coming', doc.childCount > FEW)
   }
   /** 入れ替えたあと。遠い段落に場所を取らせる。 */
@@ -111,6 +135,7 @@ export class Near {
     const before = this.far.size
     this.bring(target)
     if (this.far.size !== before) this.released.forEach((f) => f())
+    this.reseat()
   }
   private bring(target: HTMLElement | null) {
     cancelAnimationFrame(this.frame)
@@ -127,13 +152,14 @@ export class Near {
     if (!sheet || !this.far.size) return
     const box = sheet.getBoundingClientRect()
     if (!box.height) return
+    const held = this.held()
     // 高さが見積もりと違うと、次の段落が入ってくることがある。落ち着くまで繰り返す。
     for (let i = 0; i < 4; i++) {
       // 送り先が画面の中ほどに来たときに、見える所と、その前後。
       const middle = target?.getBoundingClientRect()
       const from = middle ? middle.top - box.height * (AHEAD + 1) : box.top - box.height * AHEAD
       const to = middle ? middle.bottom + box.height * (AHEAD + 1) : box.bottom + box.height * AHEAD
-      const near: HTMLElement[] = []
+      const near: HTMLElement[] = i ? [] : [...held]
       let anchor: HTMLElement | null = null
       for (const dom of this.view.dom.children as HTMLCollectionOf<HTMLElement>) {
         const r = dom.getBoundingClientRect()
@@ -141,10 +167,12 @@ export class Near {
         if (r.bottom < from) continue
         if (r.top > to && anchor) break
         if (r.top > to) continue
-        if (this.far.has(dom)) near.push(dom)
+        if (this.far.has(dom) && !near.includes(dom)) near.push(dom)
       }
       if (!near.length) return
       const was = anchor?.getBoundingClientRect().top
+      const caret = getSelection()
+      if (near.some((dom) => dom.contains(caret?.anchorNode ?? null) || dom.contains(caret?.focusNode ?? null))) this.stale = true
       this.quietly(() => near.forEach((dom) => this.release(dom)))
       if (anchor && was !== undefined) {
         const by = anchor.getBoundingClientRect().top - was
@@ -189,6 +217,7 @@ export class Near {
     cancelAnimationFrame(this.frame)
     this.sheet?.removeEventListener('scroll', this.soon)
     this.resized.disconnect()
+    this.view.dom.removeEventListener('focus', this.reseat)
     this.sheet = null
     this.released.clear()
   }

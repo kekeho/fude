@@ -8,6 +8,9 @@
 | Find in chapter | ⌘F |
 | Find in book | ⇧⌘F |
 | Back, forward | ⌘[, ⌘] |
+| Open a chapter in a tab, close a tab | ⌘T, ⌘W |
+| Previous tab, next tab | ⇧⌘[, ⇧⌘] |
+| Show another chapter beside this one | ⌘5 |
 | Next unwritten section (in the parallel view, the next paragraph to translate or update) | ⌘J |
 | Show or hide the sidebar | ⌘\\ |
 | Show only the manuscript (Zen) | ⌘. |
@@ -20,7 +23,7 @@
 | Add a note | ⇧⌘M |
 | Add evidence | ⇧⌘E |
 | Add a premise | ⇧⌘L |
-| Show the reasons for a paragraph | Option+⌘R |
+| About this paragraph | Option+⌘R |
 | Show past wordings | ⇧⌘H |
 | Move a paragraph up, down | Control+⌘↑, ↓ |
 | Read aloud from here | ⇧⌘R |

@@ -32,7 +32,7 @@ for (const [name, width, height, touch] of [['iPhone', 375, 812, true], ['iPad �
       await open('新しい本', 'Meta+Shift+n')
       await open('設定', 'Meta+,')
       await app.caretAfter('少しずつ離れていく．')
-      await open('この段落の理由', 'Meta+Alt+r')
+      await open('この段落について', 'Meta+Alt+r')
       if (!touch) await open('書き出し', 'Meta+Alt+e')
       for (const [where, key] of [['資料', '1'], ['論理関係', '2'], ['校正', '3'], ['履歴', '4'], ['別の章', '5']]) {
         await page.keyboard.press(`Meta+${key}`)

@@ -38,7 +38,7 @@ test('本の設定をあとから変え、取り消す', async ({ app, page }) =
   await page.getByRole('menuitem', { name: '本の設定…' }).click()
   const dialog = page.getByRole('dialog', { name: '本の設定' })
   await expect(dialog.getByRole('button', { name: '変更' })).toBeDisabled()
-  await dialog.getByLabel('著者').fill('山田 花子')
+  await dialog.getByLabel('著者', { exact: true }).fill('山田 花子')
   await dialog.getByLabel('章と節に番号を付ける').uncheck()
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
   await dialog.getByRole('button', { name: '変更' }).click()

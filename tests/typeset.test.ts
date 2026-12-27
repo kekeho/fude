@@ -43,12 +43,16 @@ describe('縦書きの本の、短い数字と「!?」', () => {
   })
   it('1字だけの欧字と、1字だけの数式も立てる', () => {
     expect(story(`${tate}ρとx軸とTシャツ`)).toContain('\\tatechuyoko{ρ}と\\tatechuyoko{x}軸と\\tatechuyoko{T}シャツ')
-    expect(story(`${tate}最大で$\\rho$のとき、$n$ 個`)).toContain('最大で\\tatechuyoko{$\\rho$}のとき、\\tatechuyoko{$n$} 個')
+    expect(story(`${tate}最大で$\\rho$のとき、$n$ 個`)).toContain('最大で\\tatechuyoko{\\(\\rho\\)}のとき、\\tatechuyoko{\\(n\\)} 個')
     expect(story(`${tate}最大で$\\rho$、$\\mathbf{v}$は`, 'epub')).toContain('最大で<i class="tcy">ρ</i>、<b class="tcy">v</b>は')
   })
   it('桁の多い数、時刻、欧文の単語、英文の中の字、長い式には触らない', () => {
     expect(story(`${tate}2026年に12.5冊、10:30にA4の紙を100円で、I am 20 now と。`)).not.toContain('tatechuyoko')
     expect(story(`${tate}3 apples、I'm a cat、H~2~OとNTPは$2\\rho\\tau$と$x_1$`)).not.toContain('tatechuyoko')
+  })
+  it('見出しの立てた数字や記号は、PDF のしおり（\\texorpdfstring）でも落ちない', () => {
+    const out = story(`${tate}# 第1章 12時の8.6秒と!?と$x$軸`)
+    expect(out).toContain('\\texorpdfstring{第\\tatechuyoko{1}章 \\tatechuyoko{12}時の\\tatechuyoko{\\fudenarrow{8.6}}秒と\\tatechuyoko{!?}と\\tatechuyoko{\\(x\\)}軸}{第1章 12時の8.6秒と!?とx軸}')
   })
   it('横書きの本では、何もしない', () => {
     expect(story('もう12時')).not.toContain('tatechuyoko')

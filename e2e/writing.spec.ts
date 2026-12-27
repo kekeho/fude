@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { CONSENSUS, expect, test, TIME } from './app'
 
 test('打つと2秒で保存され、変わるのはその行だけ', async ({ app, page }) => {
@@ -63,6 +64,26 @@ test('@ で参照を選んで入れ、/ から文献を選んで入れる', asyn
   await page.keyboard.type('を見よ．')
   await app.save()
   expect(await app.read(TIME)).toMatch(/逆は成り立たない．\[@(def|sec)-hb\]と \[@mattern1989virtual\]を見よ．/)
+})
+
+test('/ の候補を Ctrl+N と Ctrl+P で移って選べる', async ({ app, page }) => {
+  await app.caretAfter('この仮定が崩れると，見積もりは遅延の差の半分だけ狂う．')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('/')
+  const list = page.getByRole('listbox', { name: '挿入' })
+  const options = list.getByRole('option')
+  await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Control+n')
+  await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Control+n')
+  await expect(options.nth(2)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Control+p')
+  await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Enter')
+  await expect(list).toBeHidden()
+  await page.keyboard.type('小見出しの題')
+  await app.save()
+  expect(await app.read(TIME)).toContain('### 小見出しの題')
 })
 
 test('/ で定理を入れ、ラベルを付ける', async ({ app, page }) => {
@@ -348,4 +369,223 @@ test('書きかけの数式では、前に組めた形を残す。閉じたら�
   await expect(block).not.toHaveClass(/is-stale/)
   await expect(block.locator('.broken')).toHaveText("L(e) < L(e') \\fra")
   await page.keyboard.press('Meta+z')
+})
+
+test('目次から原稿の段落を押しても、画面は動かず、押した所にカーソルが入る', async ({ app, page }) => {
+  // WebKit は、`preventScroll` を付けて呼んでも、前にカーソルのあった所まで送る。Chromium で、それをまねる。
+  await page.evaluate(() => {
+    const { focus } = HTMLElement.prototype
+    HTMLElement.prototype.focus = function (options) {
+      focus.call(this, options)
+      if (this.matches('.manuscript')) this.closest('.sheet')!.scrollTop = 0
+    }
+  })
+  await app.tree.focus()
+  const p = app.manuscript.locator(':scope > p').nth(5)
+  await p.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  const top = () => page.evaluate(() => document.querySelector('.sheet')!.scrollTop)
+  const before = await top()
+  expect(before).toBeGreaterThan(100)
+  const box = (await p.boundingBox())!
+  await page.mouse.click(box.x + 60, box.y + 12)
+  await expect(app.manuscript).toBeFocused()
+  expect(await top()).toBe(before)
+  expect(await p.textContent()).toContain(await page.evaluate(() => window.__desk!.state.selection.$from.parent.textContent.slice(0, 8)))
+})
+
+test('段落を押しているあいだに画面が動いて、余白で離しても、段落を足さない', async ({ app, page }) => {
+  const last = app.manuscript.locator(':scope > p').last()
+  await last.evaluate((el) => el.scrollIntoView({ block: 'end', behavior: 'instant' }))
+  const count = () => page.evaluate(() => window.__desk!.state.doc.childCount)
+  const before = await count()
+  const box = (await last.boundingBox())!
+  await page.mouse.move(box.x + 60, box.y + 12)
+  await page.mouse.down()
+  await page.evaluate(() => (document.querySelector('.sheet')!.scrollTop = 1e6))
+  await page.mouse.up()
+  expect(await count()).toBe(before)
+})
+
+test('移動した先は端から離し、端の近くの行で打っても画面を動かさない', async ({ app, page }) => {
+  // 画面のほうに余白を付けると、WebKit は端の近くの行を見えていないとみなし、打つたびに中央へ送る。Chromium では起こらないので、付け方を確かめる。
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('.sheet')!).scrollPaddingBottom)).toBe('auto')
+  const p = app.manuscript.locator(':scope > p').last()
+  const below = () => p.evaluate((el) => el.closest('.sheet')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom)
+  await page.evaluate(() => (document.querySelector('.sheet')!.scrollTop = 0))
+  expect(await below()).toBeLessThan(0)
+  await p.evaluate((el) => el.scrollIntoView({ block: 'nearest', behavior: 'instant' }))
+  expect(await below()).toBeGreaterThan(80)
+  expect(await below()).toBeLessThan(130)
+})
+
+/** 描き終わるのを待って、画面の高さと、カーソルの上下の余りを見る。 */
+const look = (page: Page) =>
+  page.evaluate(() => new Promise<{ top: number; above: number; below: number; line: number; text: boolean }>((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const sheet = document.querySelector<HTMLElement>('.sheet')!
+    const box = sheet.getBoundingClientRect()
+    const { view, state } = window.__desk!
+    const caret = view.coordsAtPos(state.selection.head)
+    done({ top: sheet.scrollTop, above: caret.top - box.top, below: box.bottom - caret.bottom, line: parseFloat(getComputedStyle(view.dom).lineHeight), text: state.selection.empty })
+  }))))
+/** カーソルの行を、画面の下端に付ける。 */
+const toBottom = (page: Page) => page.evaluate(() => {
+  const sheet = document.querySelector<HTMLElement>('.sheet')!
+  const { view, state } = window.__desk!
+  sheet.scrollTop += view.coordsAtPos(state.selection.head).bottom - sheet.getBoundingClientRect().bottom + 4
+})
+
+for (const zen of [false, true]) {
+  test(`矢印キーで章を通しても、一度に数行しか送らない（${zen ? 'Zen' : 'ふだん'}）`, async ({ app, page }) => {
+    await app.caretAfter('分散システムには')
+    if (zen) await page.keyboard.press('Meta+.')
+    if (zen) await expect(page.locator('.app.is-zen')).toBeVisible()
+    for (const key of ['ArrowDown', 'ArrowUp']) {
+      let last = await look(page)
+      const start = last.top
+      for (let i = 0; i < 45; i++) {
+        await page.keyboard.press(key)
+        const now = await look(page)
+        // 図や擬似コードも、3行ずつ送る。
+        expect(Math.abs(now.top - last.top)).toBeLessThanOrEqual(now.line * 3 + 2)
+        if (now.text && now.top !== last.top) expect(Math.min(now.above, now.below)).toBeGreaterThan(0)
+        last = now
+      }
+      expect(Math.abs(last.top - start)).toBeGreaterThan(300)
+    }
+  })
+}
+
+test('Zen でも、画面の端でなければ、書いても動かしても画面は動かない', async ({ app, page }) => {
+  await app.caretAfter('逆は成り立たない．')
+  const before = { y: await page.evaluate(() => window.__desk!.view.coordsAtPos(window.__desk!.state.selection.head).top) }
+  await page.keyboard.press('Meta+.')
+  await expect(page.locator('.app.is-zen')).toBeVisible()
+  // 入っても、書いている行は、窓の中の同じ高さに残る。
+  const now = await look(page)
+  const box = await page.evaluate(() => document.querySelector('.sheet')!.getBoundingClientRect().top)
+  expect(Math.abs(now.above + box - before.y)).toBeLessThan(2)
+  const { top } = await look(page)
+  await page.keyboard.type('書く．')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  expect((await look(page)).top).toBe(top)
+})
+
+test('変換しながら下端で打っても、画面は1行ずつしか動かない', async ({ app, page }) => {
+  await app.manuscript.locator(':scope > p').nth(5).click({ position: { x: 60, y: 12 } })
+  await toBottom(page)
+  const cdp = await page.context().newCDPSession(page)
+  let last = await look(page)
+  for (let n = 5; n <= 120; n += 5) {
+    await cdp.send('Input.imeSetComposition', { text: 'か'.repeat(n), selectionStart: n, selectionEnd: n })
+    const now = await look(page)
+    expect(now.top - last.top).toBeLessThanOrEqual(now.line * 2 + 2)
+    expect(now.below).toBeGreaterThan(0)
+    last = now
+  }
+  await cdp.send('Input.insertText', { text: 'か' })
+})
+
+test('打った直後に自分で送っても、書いていた所へ引き戻されない', async ({ app, page }) => {
+  await app.caretAfter('分散システムには')
+  const { top } = await look(page)
+  // 忙しいと、打ったあとの後始末より先に、次の操作が届く。同じ順になるように、ひと続きに起こす。
+  const moved = (jump: number) => page.evaluate((jump) => {
+    const { view } = window.__desk!
+    const sheet = document.querySelector<HTMLElement>('.sheet')!
+    view.dom.dispatchEvent(new InputEvent('beforeinput', { bubbles: true }))
+    view.dispatch(view.state.tr.insertText('あ'))
+    // WebKit が、打った行を画面の中央へ飛ばすのをまねる。
+    sheet.scrollTop += jump
+    sheet.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 400 }))
+    sheet.scrollTop += 400
+  }, jump)
+  await moved(0)
+  expect((await look(page)).top).toBe(top + 400)
+  await page.evaluate((top) => (document.querySelector('.sheet')!.scrollTop = top), top)
+  await look(page)
+  await moved(200)
+  expect((await look(page)).top).toBe(top + 400)
+})
+
+test('下が切れた擬似コードを押しても、画面は動かない', async ({ app, page }) => {
+  const code = app.manuscript.locator(':scope > .pseudocode, :scope > :has(.ps-root)').first()
+  await code.evaluate((el) => {
+    const sheet = el.closest('.sheet')!
+    sheet.scrollTop += el.getBoundingClientRect().top - sheet.getBoundingClientRect().bottom + 60
+  })
+  const { top } = await look(page)
+  const box = (await code.boundingBox())!
+  await page.mouse.click(box.x + 200, box.y + 30)
+  expect((await look(page)).top).toBe(top)
+})
+
+test('読み直しを待つあいだに章を替えても、別の章に中身が入らない', async ({ app, page }) => {
+  await expect(app.manuscript).toBeVisible()
+  await page.evaluate(
+    async ([time, other]) => {
+      const d = window.__desk!
+      const { backend } = d.project
+      const real = backend.readText
+      const now = (await real(time))!
+      await backend.writeText(time, now.replace('NTPは', 'NTP（よその編集）は'), now)
+      let go = () => {}
+      const gate = new Promise<void>((done) => (go = done))
+      backend.readText = async (path) => (path === time && (await gate), real(path))
+      const done = d.reload(time)
+      d.show(other)
+      go()
+      await done
+      backend.readText = real
+    },
+    [TIME, CONSENSUS],
+  )
+  await expect(app.manuscript).toContainText('合意とは')
+  await app.caretAfter('選んだ値は後から変わらない．')
+  await page.keyboard.type('書き足す．')
+  await app.save()
+  const text = (await app.read(CONSENSUS))!
+  expect(text).toContain('# 合意')
+  expect(text).toContain('書き足す．')
+  expect(text).not.toContain('NTP')
+  await app.show(TIME)
+  await expect(app.manuscript).toContainText('よその編集')
+})
+
+test('行の端へ移るキーは、下に大きな図があっても横取りしない', async ({ app, page }) => {
+  const press = async (key: string) => {
+    const fig = app.manuscript.locator(':scope > figure, :scope > :has(> figure)').first()
+    await fig.evaluate((el) => {
+      const { view, state } = window.__desk!
+      const at = state.doc.resolve(view.posAtDOM(el, 0)).before(1)
+      const Text = state.selection.constructor as unknown as { create(doc: unknown, at: number): never }
+      view.focus()
+      view.dispatch(state.tr.setSelection(Text.create(state.doc, at - 3)))
+    })
+    await toBottom(page)
+    return page.evaluate((key) => {
+      const sheet = document.querySelector('.sheet')!
+      const { scrollTop } = sheet
+      const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      window.__desk!.view.dom.dispatchEvent(e)
+      return { taken: e.defaultPrevented, moved: sheet.scrollTop !== scrollTop }
+    }, key)
+  }
+  expect(await press('ArrowDown')).toEqual({ taken: true, moved: true })
+  expect(await press('End')).toEqual({ taken: false, moved: false })
+})
+
+test('窓の上端で書いていて Zen を出ても、書いている行が隠れない', async ({ app, page }) => {
+  await app.manuscript.locator(':scope > p').nth(3).click({ position: { x: 60, y: 12 } })
+  await page.keyboard.press('Meta+.')
+  await expect(page.locator('.app.is-zen')).toBeVisible()
+  await page.evaluate(() => {
+    const sheet = document.querySelector<HTMLElement>('.sheet')!
+    const { view, state } = window.__desk!
+    sheet.scrollTop += view.coordsAtPos(state.selection.head).top - sheet.getBoundingClientRect().top - 2
+  })
+  expect((await look(page)).above).toBeLessThan(5)
+  await page.keyboard.press('Meta+.')
+  await expect(page.locator('.app.is-zen')).toBeHidden()
+  expect((await look(page)).above).toBeGreaterThanOrEqual(-1)
 })

@@ -155,3 +155,36 @@ export function retype(raw: string, key: string, taken: (label: string) => boole
     .map((x) => (x.startsWith(`${from}=`) && values[to] === undefined ? to + x.slice(from.length) : x))
   return `{${[...(label ? [`#${label}`] : []), ...(key in CLASSED ? [`.${key}`] : []), ...rest].join(' ')}}`
 }
+
+/** 図や表が二段組で2段にまたがる指定（`fig-env="figure*"` / `tbl-env="table*"` / `column=page`）を持つか。 */
+export function isTwoCol(raw: string, kind: 'fig' | 'tbl'): boolean {
+  const { values } = parseAttrs(raw)
+  const env = values[`${kind}-env`]
+  return env === `${kind === 'fig' ? 'figure' : 'table'}*` || values.column === 'page'
+}
+
+/** 図や表の属性に、1段／2段通しの指定を付け外しする。ほかの属性（ラベルや幅など）は残す。 */
+export function setTwoCol(raw: string, kind: 'fig' | 'tbl', wide: boolean): string {
+  const key = `${kind}-env`
+  const env = `${kind === 'fig' ? 'figure' : 'table'}*`
+  const trimmed = raw.trim()
+  const body = trimmed.startsWith('{') && trimmed.endsWith('}') ? trimmed.slice(1, -1).trim() : trimmed
+  const tokens = (body.match(/[\w:-]+=(?:"[^"]*"|'[^']*'|\S+)|\S+/g) ?? []).filter((x) => !x.startsWith(`${key}=`) && x !== 'column=page' && x !== 'column="page"')
+  if (wide) tokens.push(`${key}="${env}"`)
+  return tokens.length ? `{${tokens.join(' ')}}` : ''
+}
+
+/** 表の説明行（`: 説明 {#tbl-name}`）に2段通し指定があるか。 */
+export function isTableTwoCol(captionText: string): boolean {
+  const m = /\{([^{}]*)\}\s*$/.exec(captionText.trim())
+  return !!m && isTwoCol(`{${m[1]}}`, 'tbl')
+}
+
+/** 表の説明行（`: 説明 {#tbl-name}`）の1段／2段通し指定を切り替える。 */
+export function setTableTwoCol(captionText: string, wide: boolean): string {
+  const trimmed = captionText.trimEnd()
+  const m = /\s*\{([^{}]*)\}\s*$/.exec(trimmed)
+  const head = m ? trimmed.slice(0, m.index) : trimmed
+  const next = setTwoCol(m ? `{${m[1]}}` : '', 'tbl', wide)
+  return next ? `${head} ${next}` : head
+}

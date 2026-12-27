@@ -146,6 +146,22 @@ test('原文を書き換えると、その訳に印が付く。変わった所�
   await expect(twin.pane.getByRole('status')).toHaveText('翻訳は最新です')
 })
 
+test('原文を書き換えたあと、右の別の段落を押すと押した段落にカーソルが入る', async ({ page, twin }) => {
+  await open(twin)
+  await twin.end('left', '共通の時計がない')
+  await page.keyboard.type('誰も正しい時刻を知らない．')
+  await expect(page.getByRole('group', { name: '原文が変わりました' })).toBeVisible()
+
+  // 枠の下にある別の訳の段落をクリックし、すぐ文字を打つ
+  const target = twin.right.locator('p', { hasText: 'Computer clocks drift apart' })
+  const bid = (await target.getAttribute('data-bid'))!
+  const box = (await target.boundingBox())!
+  await page.mouse.click(box.x + 24, box.y + box.height / 2)
+  await page.keyboard.type('HERE')
+  await expect(twin.right.locator(`p[data-bid="${bid}"]`)).toContainText('HERE')
+  await expect(page.getByRole('group', { name: '原文が変わりました' })).toBeHidden()
+})
+
 test('訳のない段落は原文を薄く出し、押すとそこから書ける', async ({ page, twin }) => {
   await open(twin)
   await twin.end('left', '共通の時計がない')
@@ -410,6 +426,71 @@ test.describe('文献のない本', () => {
     expect(await twin.read('en/_quarto.yml')).toContain('bibliography: ../references.bib')
     expect(await page.evaluate(() => window.__desk!.project.bib.map((b) => b.key))).toContain('a')
   })
+})
+
+test('右に訳を出している章のタブを閉じると、残ったタブの訳が左に替わる', async ({ page, twin }) => {
+  const tabs = () => page.evaluate(() => window.__desk!.columns.map((c) => c.path).concat('|', window.__desk!.main.tabs.list))
+  await page.evaluate(() => (window.__desk!.openTab('en/a.qmd'), window.__desk!.openTab('a.qmd')))
+  await open(twin)
+  const before = await tabs()
+  expect(before.slice(0, 3)).toEqual(['a.qmd', 'en/a.qmd', '|'])
+  await page.evaluate(() => window.__desk!.main.tabs.list.filter((p) => !p.endsWith('a.qmd')).forEach((p) => window.__desk!.closeTab(p)))
+  await page.keyboard.press('Meta+w')
+  await expect.poll(tabs).toEqual(['en/a.qmd', 'a.qmd', '|', 'en/a.qmd'])
+  await expect(twin.left).toContainText('The last paragraph')
+  await expect(twin.right).toContainText('最後の段落')
+})
+
+test.describe('指で使う端末', () => {
+  test.use({ hasTouch: true })
+  test('2分割で左右の版が違っても、どちらの列にも次の章が出る', async ({ page, twin }) => {
+    await page.evaluate(() => window.__desk!.show('index.qmd'))
+    await page.evaluate(() => window.__desk!.putBeside('en/index.qmd'))
+    await page.keyboard.press('Meta+5')
+    const right = page.getByRole('textbox', { name: '右の章' })
+    await expect(right).toContainText('A foreword')
+    for (const side of [twin.left, right]) {
+      await side.locator('p').first().click()
+      await expect(page.locator('.next-chapter button')).toHaveCount(2)
+    }
+  })
+})
+
+test('対訳と2分割を行き来しても、左右の章と、訳の印を取り違えない', async ({ page, twin }) => {
+  await open(twin)
+  await twin.end('right', 'The last paragraph')
+  await page.keyboard.type(' More.')
+  // ⌥クリックで、対訳をやめて別の章を右に出す
+  await page.locator('[data-row="en/index.qmd"], [data-row="index.qmd"]').first().click({ modifiers: ['Alt'] })
+  const right = page.getByRole('textbox', { name: '右の章' })
+  await expect(right).toContainText('まえがき')
+  await expect(twin.pane).toBeHidden()
+  await expect(page.locator('.twin-slot > *')).toHaveCount(0)
+  expect(await page.evaluate(() => window.__desk!.columns.map((c) => c.path))).toEqual(['en/a.qmd', 'index.qmd'])
+  await right.locator('p').first().click()
+  await page.waitForTimeout(100)
+  await page.keyboard.press('End')
+  await page.keyboard.type('足す．')
+  await page.keyboard.press('Meta+Alt+t')
+  await expect(twin.pane).toBeVisible()
+  await expect(twin.left).toContainText('足す．')
+  await expect(twin.right).toContainText('A foreword.')
+  await page.keyboard.press('Meta+Alt+t')
+  await twin.save()
+  expect(await twin.read('en/a.qmd')).toContain('The last paragraph. More.')
+  expect(await twin.read('index.qmd')).toContain('足す．')
+  expect(await twin.read('en/index.qmd')).toBe(BOOK['en/index.qmd'])
+  expect(await twin.read('a.qmd')).toBe(BOOK['a.qmd'])
+})
+
+test('対訳の右で書いているときに、別の本を開ける', async ({ page, twin }) => {
+  await open(twin)
+  await twin.end('right', 'The last paragraph')
+  await page.keyboard.press('Meta+Shift+n')
+  const dialog = page.getByRole('dialog', { name: '新しい本を作成' })
+  await dialog.getByLabel('書名').fill('夜の図書館')
+  await dialog.getByRole('button', { name: '保存場所を選択…' }).click()
+  await expect(twin.left.locator('h1')).toContainText('第一章')
 })
 
 test.describe('翻訳の道具の目印がある本', () => {

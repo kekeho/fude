@@ -82,7 +82,7 @@ The README, the design document, this guide, and the manual each have an English
 - Write the commit summary as one line that says what changes for the user or the code. The history is in Japanese; English is fine.
 - Describe why the change is needed, and how you tested it, including the operating system. Add screenshots for visible changes.
 
-A new version is published on every push to `main`. If automatic updates are enabled, the desktop version of fude downloads the new version and updates when restarted. Your change will reach users, so please check it with that in mind.
+Development happens on `main`, and regular pull requests continue to target `main`. A new version is published on every push to `release`. Before merging into `release`, we verify the build on a real Mac with `sh scripts/selftest.sh dist` and merge with a merge commit rather than squashing so the two branches keep a shared history. For an urgent fix that needs to ship ahead of `main`, branch from `release`, merge into `release`, and immediately merge `release` back into `main`. If automatic updates are enabled, the desktop version of fude downloads the new version and updates when restarted.
 
 ## License
 

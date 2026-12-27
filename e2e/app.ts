@@ -147,8 +147,8 @@ export class App {
     await this.page.mouse.up()
   }
   /** 文字列のすぐ後ろにカーソルを置く。 */
-  async caretAfter(text: string) {
-    const { to } = await this.ends(text)
+  async caretAfter(text: string, root?: string) {
+    const { to } = await this.ends(text, root)
     await this.page.mouse.click(to.x, to.y)
   }
   async drag(a: { x: number; y: number }, b: { x: number; y: number }) {

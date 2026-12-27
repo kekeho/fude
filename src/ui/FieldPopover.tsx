@@ -8,14 +8,16 @@ import { closeField, editField, MAIN, setFieldValue, stripGloss } from '../edito
 import { editing } from '../editor/extensions'
 import { findBlock } from '../editor/flatten'
 import { refs } from '../editor/render'
-import { blockType, retype } from '../qmd/attrs'
+import { blockType, isTableTwoCol, isTwoCol, retype, setTableTwoCol, setTwoCol } from '../qmd/attrs'
 import { shortCite } from '../qmd/bib'
 import { parseCite } from '../qmd/markdown'
 import { labelOf } from '../sidecar/match'
 import { composing, useDesk, useOutside } from './hooks'
 import { readTable } from '../qmd/table'
+import { readFrontmatter } from '../qmd/frontmatter'
 import { glossOf } from '../qmd/ruby'
 import { FootnoteField, footnoteText, GlossField } from './GlossField'
+import { FrontmatterField } from './FrontmatterField'
 import { TableField } from './TableField'
 import { TypeMenu } from './TypeMenu'
 import { useTexHints } from './TexHints'
@@ -113,10 +115,15 @@ export function FieldPopover({
   const [at, setAt] = useState({ left: 0, top: 0 })
   /** 種類の一覧の高さ。0 なら閉じている。 */
   const [types, setTypes] = useState(0)
+  const [rawYaml, setRawYaml] = useState(false)
   const key = current ? `${current.attr}` : ''
   const value = node && current ? String(node.attrs[current.attr] ?? '') : ''
   const table = current?.cell && node?.type.name === 'rawBlock' && (isCard || !desk.reading) ? readTable(value) : null
   const inline = !!node?.isInline || (!!node && current?.attr !== MAIN[node.type.name])
+
+  useEffect(() => {
+    setRawYaml(false)
+  }, [key, current?.pos, desk.path])
 
   useEffect(() => {
     if (!current) return
@@ -185,6 +192,7 @@ export function FieldPopover({
   const raw = field === 'rawInline.raw' ? value : ''
   const gloss = glossOf(raw)
   const note = footnoteText(raw)
+  const fm = field === 'frontmatter.text' && !rawYaml ? readFrontmatter(value) : null
   if (table) return <TableField view={view} table={table} pos={current.pos} cell={current.cell!} source={() => editField(view, current.pos, 'text')} />
   const close = () => closeField(view)
   const now = field === 'div.attrs' ? blockType(value) : null
@@ -226,6 +234,8 @@ export function FieldPopover({
         <GlossField key={current.pos} gloss={gloss} set={(raw) => setFieldValue(view, raw)} close={close} strip={() => stripGloss(view)} />
       ) : note !== null ? (
         <FootnoteField key={current.pos} text={note} set={(raw) => setFieldValue(view, raw)} close={close} />
+      ) : fm ? (
+        <FrontmatterField key={current.pos} data={fm} yaml={value} set={(next) => setFieldValue(view, next)} close={close} source={() => setRawYaml(true)} />
       ) : (
         <>
           <textarea
@@ -254,8 +264,37 @@ export function FieldPopover({
           <div className="foot">
             <span>{t(NAMES[`${node.type.name}.${current.attr}`] ?? '')}</span>
             {field === 'figure.src' && (
-              <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => (isCard ? void pickCardFigure() : (closeField(view, false), desk.replaceFigure(node.attrs.bid)))}>
-                {t('ファイルを選択…')}
+              <>
+                <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => (isCard ? void pickCardFigure() : (closeField(view, false), desk.replaceFigure(node.attrs.bid)))}>
+                  {t('ファイルを選択…')}
+                </button>
+                {!isCard && !TOUCH && value.trim() && !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(value.trim()) && (
+                  <button type="button" className="btn is-small" onMouseDown={(e) => e.preventDefault()} onClick={() => (closeField(view, false), void desk.openFigureExternal(node.attrs.bid))}>
+                    {t('別のアプリで開く')}
+                  </button>
+                )}
+              </>
+            )}
+            {field === 'figure.attrs' && (
+              <button
+                type="button"
+                className={`btn is-small${isTwoCol(value, 'fig') ? ' is-on' : ''}`}
+                aria-pressed={isTwoCol(value, 'fig')}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setFieldValue(view, setTwoCol(value, 'fig', !isTwoCol(value, 'fig')))}
+              >
+                {isTwoCol(value, 'fig') ? t('2段通し') : t('1段')}
+              </button>
+            )}
+            {field === 'rawBlock.text' && /^(:|Table:)\s/.test(value) && (
+              <button
+                type="button"
+                className={`btn is-small${isTableTwoCol(value) ? ' is-on' : ''}`}
+                aria-pressed={isTableTwoCol(value)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setFieldValue(view, setTableTwoCol(value, !isTableTwoCol(value)))}
+              >
+                {isTableTwoCol(value) ? t('2段通し') : t('1段')}
               </button>
             )}
             {now && (

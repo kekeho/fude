@@ -1,8 +1,8 @@
-# 製品ページを GitHub Pages に公開する。
+# 製品ページ（試用版とマニュアル）を release ブランチから GitHub Pages に公開する。
 name: Pages
 on:
   push:
-    branches: [main]
+    branches: [release]
   workflow_dispatch:
 concurrency:
   group: pages

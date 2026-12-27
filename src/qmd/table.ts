@@ -2,6 +2,14 @@ import { isWide } from './chars'
 
 /** パイプで書いた表。マス目の中身は、書いてあるとおりの Markdown。 */
 export type Align = 'left' | 'center' | 'right' | null
+export interface CellSpan {
+  col?: number
+  row?: number
+}
+export interface TableNote {
+  mark: string
+  text: string
+}
 export interface Table {
   head: string[]
   rows: string[][]
@@ -10,6 +18,10 @@ export interface Table {
   dashes: number[]
   /** 幅を揃えて書いてあったか。 */
   padded: boolean
+  /** 結合したセル（キーは `"row,col"`、見出しが 0）。結合がなければ省略。 */
+  spans?: Record<string, CellSpan>
+  /** 表のすぐ下の注（a, b, c ...）。なければ省略。 */
+  notes?: TableNote[]
 }
 
 const DIVIDER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
@@ -50,8 +62,10 @@ export const forScreen = (markdown: string) =>
     return out
   })
 
-/** パイプの表なら読む。ほかの形の表や、説明の付いたものは null。 */
+/** パイプの表、または結合・表の注を持つ HTML の表を読む。ほかの形の表や、説明の付いたものは null。 */
 export function readTable(text: string): Table | null {
+  const trimmed = text.trim()
+  if (trimmed.startsWith('<table')) return readHtmlTable(trimmed)
   const lines = text.replace(/\n+$/, '').split('\n')
   if (lines.length < 2 || !lines.every((l) => /^\s*\|/.test(l)) || !DIVIDER.test(lines[1])) return null
   const marks = cells(lines[1])
@@ -108,6 +122,9 @@ const steady = (row: string[]) => {
 }
 
 export function writeTable(table: Table): string {
+  const hasSpans = !!table.spans && Object.keys(table.spans).length > 0
+  const hasNotes = !!table.notes && table.notes.length > 0
+  if (hasSpans || hasNotes) return writeHtmlTable(table)
   const t = { ...table, head: steady(table.head), rows: table.rows.map(steady) }
   const all = [t.head, ...t.rows]
   const least = (i: number) => (t.aligns[i] === 'center' ? 5 : t.aligns[i] ? 4 : 3)
@@ -180,4 +197,215 @@ export function pour(t: Table, row: number, col: number, block: string[][]): Tab
   while (next.rows.length < row + block.length - 1) next = addRow(next, next.rows.length)
   block.forEach((r, i) => r.forEach((c, j) => (next = setCell(next, row + i, col + j, c))))
   return next
+}
+
+// ───── セルの結合と表の注 (#43) ─────
+
+const spanKey = (row: number, col: number) => `${row},${col}`
+
+export function spanAt(t: Table, row: number, col: number): { col: number; row: number } {
+  const s = t.spans?.[spanKey(row, col)]
+  return { col: s?.col ?? 1, row: s?.row ?? 1 }
+}
+
+/** ほかの結合セルに覆われているマス目の、親セル座標 `[row, col]`。覆われていなければ null。 */
+export function coverOwner(t: Table, row: number, col: number): [number, number] | null {
+  if (!t.spans) return null
+  for (const [k, s] of Object.entries(t.spans)) {
+    const [r, c] = k.split(',').map(Number)
+    const rs = s.row ?? 1
+    const cs = s.col ?? 1
+    if (row >= r && row < r + rs && col >= c && col < c + cs && (row !== r || col !== c)) return [r, c]
+  }
+  return null
+}
+
+/** ほかの結合セルに覆われているマス目か。 */
+export const isCovered = (t: Table, row: number, col: number): boolean => coverOwner(t, row, col) !== null
+
+/** 右隣のセルと結合する。 */
+export function mergeRight(t: Table, row: number, col: number): Table {
+  const cur = spanAt(t, row, col)
+  const nextCol = col + cur.col
+  if (nextCol >= t.head.length) return t
+  for (let r = row; r < row + cur.row; r++) {
+    if (isCovered(t, r, nextCol)) return t
+  }
+  const rightSpan = spanAt(t, row, nextCol)
+  const nextSpans = { ...(t.spans ?? {}) }
+  delete nextSpans[spanKey(row, nextCol)]
+  nextSpans[spanKey(row, col)] = { col: cur.col + rightSpan.col, ...(cur.row > 1 ? { row: cur.row } : {}) }
+  const rightVal = getCell(t, row, nextCol)
+  let next: Table = { ...t, spans: nextSpans }
+  if (rightVal) {
+    const curVal = getCell(next, row, col)
+    next = setCell(next, row, col, curVal ? `${curVal} ${rightVal}` : rightVal)
+    next = setCell(next, row, nextCol, '')
+  }
+  return next
+}
+
+/** 下のセルと結合する（見出し行と本文行はまたがない）。 */
+export function mergeDown(t: Table, row: number, col: number): Table {
+  if (row === 0) return t
+  const cur = spanAt(t, row, col)
+  const nextRow = row + cur.row
+  if (nextRow > t.rows.length) return t
+  for (let c = col; c < col + cur.col; c++) {
+    if (isCovered(t, nextRow, c)) return t
+  }
+  const downSpan = spanAt(t, nextRow, col)
+  const nextSpans = { ...(t.spans ?? {}) }
+  delete nextSpans[spanKey(nextRow, col)]
+  nextSpans[spanKey(row, col)] = { ...(cur.col > 1 ? { col: cur.col } : {}), row: cur.row + downSpan.row }
+  const downVal = getCell(t, nextRow, col)
+  let next: Table = { ...t, spans: nextSpans }
+  if (downVal) {
+    const curVal = getCell(next, row, col)
+    next = setCell(next, row, col, curVal ? `${curVal} ${downVal}` : downVal)
+    next = setCell(next, nextRow, col, '')
+  }
+  return next
+}
+
+/** 結合を解除する。すべての結合がなくなれば `spans` を消す。 */
+export function unmerge(t: Table, row: number, col: number): Table {
+  if (!t.spans?.[spanKey(row, col)]) return t
+  const nextSpans = { ...t.spans }
+  delete nextSpans[spanKey(row, col)]
+  return Object.keys(nextSpans).length ? { ...t, spans: nextSpans } : { ...t, spans: undefined }
+}
+
+/** 表の注を追加し、セルに印（a, b, c...）を付ける。 */
+export function addTableNote(t: Table, row: number, col: number, text: string): Table {
+  const existing = t.notes ?? []
+  const mark = String.fromCharCode(97 + (existing.length % 26))
+  const cur = getCell(t, row, col)
+  const next = setCell(t, row, col, `${cur}<sup>${mark}</sup>`)
+  return { ...next, notes: [...existing, { mark, text }] }
+}
+
+/** 表の注の文面を更新する。 */
+export function updateTableNote(t: Table, index: number, text: string): Table {
+  if (!t.notes?.[index]) return t
+  return { ...t, notes: t.notes.map((n, i) => (i === index ? { ...n, text } : n)) }
+}
+
+/** 表の注を削除し、セル内の対応する印も取り除く。 */
+export function removeTableNote(t: Table, index: number): Table {
+  const removed = t.notes?.[index]
+  const notes = (t.notes ?? []).filter((_, i) => i !== index)
+  const strip = (s: string) => (removed ? s.replaceAll(`<sup>${removed.mark}</sup>`, '') : s)
+  return {
+    ...t,
+    head: t.head.map(strip),
+    rows: t.rows.map((r) => r.map(strip)),
+    notes: notes.length ? notes : undefined,
+  }
+}
+
+const unescHtml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+
+function writeHtmlTable(t: Table): string {
+  const cols = t.head.length
+  const renderRow = (cells: string[], r: number, tag: 'th' | 'td') => {
+    const out: string[] = []
+    for (let c = 0; c < cols; c++) {
+      if (isCovered(t, r, c)) continue
+      const sp = spanAt(t, r, c)
+      const attrs: string[] = []
+      if (sp.col > 1) attrs.push(`colspan="${sp.col}"`)
+      if (sp.row > 1) attrs.push(`rowspan="${sp.row}"`)
+      const align = t.aligns[c]
+      if (align) attrs.push(`style="text-align: ${align};"`)
+      const attrStr = attrs.length ? ` ${attrs.join(' ')}` : ''
+      out.push(`<${tag}${attrStr}>${cells[c] ?? ''}</${tag}>`)
+    }
+    return `<tr>${out.join('')}</tr>`
+  }
+  const lines = [
+    '<table>',
+    '<thead>',
+    renderRow(t.head, 0, 'th'),
+    '</thead>',
+    '<tbody>',
+    ...t.rows.map((r, i) => renderRow(r, i + 1, 'td')),
+    '</tbody>',
+    '</table>',
+  ]
+  if (t.notes?.length) {
+    lines.push('<div class="table-notes">')
+    for (const note of t.notes) lines.push(`<p><sup>${note.mark}</sup> ${note.text}</p>`)
+    lines.push('</div>')
+  }
+  return lines.join('\n')
+}
+
+function readHtmlTable(source: string): Table | null {
+  const tableMatch = /^<table\b[^>]*>([\s\S]*?)<\/table>/.exec(source)
+  if (!tableMatch) return null
+  const inner = tableMatch[1]
+  const rest = source.slice(tableMatch[0].length).trim()
+  const trMatches = [...inner.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)]
+  if (!trMatches.length) return null
+
+  const grid: string[][] = []
+  const aligns: Align[] = []
+  const spans: Record<string, CellSpan> = {}
+  const occupied = new Set<string>()
+
+  trMatches.forEach((tr, r) => {
+    const row: string[] = []
+    let c = 0
+    for (const cell of tr[1].matchAll(/<(th|td)\b([^>]*)>([\s\S]*?)<\/\1>/gi)) {
+      while (occupied.has(spanKey(r, c))) {
+        row[c] = ''
+        c++
+      }
+      const attrs = cell[2]
+      const cs = Number(/colspan=["']?(\d+)/i.exec(attrs)?.[1] ?? 1)
+      const rs = Number(/rowspan=["']?(\d+)/i.exec(attrs)?.[1] ?? 1)
+      const al = /text-align:\s*(left|center|right)/i.exec(attrs)?.[1]?.toLowerCase() as Align | undefined
+      if (r === 0 && al) aligns[c] = al
+      row[c] = unescHtml(cell[3].trim())
+      if (cs > 1 || rs > 1) {
+        spans[spanKey(r, c)] = { ...(cs > 1 ? { col: cs } : {}), ...(rs > 1 ? { row: rs } : {}) }
+        for (let dr = 0; dr < rs; dr++) {
+          for (let dc = 0; dc < cs; dc++) {
+            if (dr === 0 && dc === 0) continue
+            occupied.add(spanKey(r + dr, c + dc))
+          }
+        }
+      }
+      c += cs
+    }
+    grid.push(row)
+  })
+
+  const cols = Math.max(...grid.map((r) => r.length), 0)
+  if (!cols) return null
+  const fit = (r: string[]) => Array.from({ length: cols }, (_, i) => r[i] ?? '')
+  const head = fit(grid[0])
+  const rows = grid.slice(1).map(fit)
+  const fitAligns: Align[] = Array.from({ length: cols }, (_, i) => aligns[i] ?? null)
+
+  const notes: TableNote[] = []
+  const notesBox = /<div\s+class="table-notes"[^>]*>([\s\S]*?)<\/div>/i.exec(rest)
+  if (notesBox) {
+    for (const p of notesBox[1].matchAll(/<p[^>]*>\s*<sup>([^<]+)<\/sup>\s*([\s\S]*?)<\/p>/gi)) {
+      notes.push({ mark: p[1].trim(), text: unescHtml(p[2].trim()) })
+    }
+  } else if (rest) {
+    return null
+  }
+
+  return {
+    head,
+    rows,
+    aligns: fitAligns,
+    dashes: Array.from({ length: cols }, () => 3),
+    padded: true,
+    ...(Object.keys(spans).length ? { spans } : {}),
+    ...(notes.length ? { notes } : {}),
+  }
 }

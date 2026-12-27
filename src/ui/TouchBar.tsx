@@ -134,7 +134,7 @@ export function TouchBar({ undo, redo, note, evidence, premise, past, reasons, r
           {picked && !reading && item('italic', t('斜体'), mark('italic'))}
           {item('speaker', picked ? t('選択範囲を読み上げ') : t('ここから読み上げ'), read)}
           {item('graph', t('前提となる段落を追加'), premise)}
-          {item('why', t('この段落の理由…'), reasons)}
+          {item('why', t('この段落について…'), reasons)}
           {item('clock', t('この段落の過去の表現を表示'), past)}
           {picked && !reading && selection.to - selection.from <= 40 && (
             <>

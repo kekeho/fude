@@ -110,6 +110,7 @@ export async function webBackend(): Promise<Backend> {
     exporter: { profiles: async () => [], run: appOnly, cancel: async () => {}, open: appOnly, site: appOnly },
     setFullscreen: async () => {},
     onClose() {},
+    closeWindow() {},
     confirm: async (message) => window.confirm(message),
     ...window.__fudeShared?.backend,
   }

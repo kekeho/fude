@@ -65,19 +65,25 @@ local function edge(inlines, at, step)
     el = inlines[at]
   end
 end
-local function tcy(tex, html)
-  if quarto.doc.is_format('latex') then return pandoc.RawInline('latex', '\\tatechuyoko{' .. tex .. '}') end
-  return pandoc.RawInline('html', html)
-end
 -- 小数は3字並ぶので、PDF では漢字の幅からはみ出す。1字の幅まで狭める。
 local narrowed = false
-local function narrow(run)
-  if not run:find('.', 1, true) or not quarto.doc.is_format('latex') then return run end
+local function ensureNarrow()
   if not narrowed then
     quarto.doc.include_text('in-header', '\\usepackage{graphicx}\n\\DeclareRobustCommand{\\fudenarrow}[1]{\\resizebox{1\\zw}{\\height}{#1}}')
     narrowed = true
   end
-  return '\\fudenarrow{' .. run .. '}'
+end
+-- LaTeX の見出しでは、Pandoc が RawInline の中身を \texorpdfstring のしおり用文字列から落とす。
+-- 開きと閉じの命令だけを RawInline にして中身の要素を残すと、しおりにも元の字がそのまま残る。
+local function tcy(out, el, isNarrow, html)
+  if quarto.doc.is_format('latex') then
+    if isNarrow then ensureNarrow() end
+    out:insert(pandoc.RawInline('latex', isNarrow and '\\tatechuyoko{\\fudenarrow{' or '\\tatechuyoko{'))
+    out:insert(el)
+    out:insert(pandoc.RawInline('latex', isNarrow and '}}' or '}'))
+  else
+    out:insert(pandoc.RawInline('html', html))
+  end
 end
 local function split(el, before, after, out)
   local codes, at, i = codesOf(el.text), 1, 1
@@ -88,7 +94,7 @@ local function split(el, before, after, out)
       local run = utf8.char(table.unpack(codes, i, to))
       if stands(run, near(codes, i - 1, -1) or before, near(codes, to + 1, 1) or after) then
         if i > at then out:insert(pandoc.Str(utf8.char(table.unpack(codes, at, i - 1)))) end
-        out:insert(tcy(narrow(run), '<span class="tcy">' .. run .. '</span>'))
+        tcy(out, pandoc.Str(run), run:find('.', 1, true) ~= nil, '<span class="tcy">' .. run .. '</span>')
         at = to + 1
       end
       i = to
@@ -98,16 +104,16 @@ local function split(el, before, after, out)
   if at == 1 then out:insert(el) elseif at <= #codes then out:insert(pandoc.Str(utf8.char(table.unpack(codes, at)))) end
 end
 -- 本文の中の数式は、1字だけなら立てる。長い式は、横に倒したままにする。
-local function formula(el, before, after)
-  if #el.text > 24 then return el end
+local function formula(el, before, after, out)
+  if #el.text > 24 then return out:insert(el) end
   local function write(format) return (pandoc.write(pandoc.Pandoc({ pandoc.Plain({ el }) }), format):gsub('%s+$', '')) end
   local said = write('plain')
   -- 表のます目のように、数式だけが置いてあるところでも立てる。
   if not before and not after then before = 0x3001 end
-  if not stands(said, before, after) then return el end
+  if not stands(said, before, after) then return out:insert(el) end
   local html = write('html')
   local tag = html:find('<strong>', 1, true) and 'b' or html:find('<em>', 1, true) and 'i' or 'span'
-  return tcy(narrow('$' .. el.text .. '$'), '<' .. tag .. ' class="tcy">' .. said .. '</' .. tag .. '>')
+  tcy(out, el, said:find('.', 1, true) ~= nil, '<' .. tag .. ' class="tcy">' .. said .. '</' .. tag .. '>')
 end
 local function upright(inlines)
   local out = pandoc.Inlines({})
@@ -115,7 +121,7 @@ local function upright(inlines)
     if el.t == 'Str' then
       split(el, edge(inlines, i - 1, -1), edge(inlines, i + 1, 1), out)
     elseif el.t == 'Math' and el.mathtype == 'InlineMath' then
-      out:insert(formula(el, edge(inlines, i - 1, -1), edge(inlines, i + 1, 1)))
+      formula(el, edge(inlines, i - 1, -1), edge(inlines, i + 1, 1), out)
     else
       out:insert(el)
     end

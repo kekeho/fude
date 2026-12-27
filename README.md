@@ -11,7 +11,7 @@ fude is an editor for writing long books. To any sentence in the manuscript you 
 
 ## Download
 
-[Releases](https://github.com/kekeho/fude/releases/tag/latest) holds the latest build of the `main` branch. It is rebuilt automatically on every push. On macOS, Windows, and Linux, fude downloads new versions by itself and asks you to restart. You can turn this off in Settings.
+[Releases](https://github.com/kekeho/fude/releases/tag/latest) holds the latest build of the `release` branch. It is rebuilt automatically on every push to `release`. On macOS, Windows, and Linux, fude downloads new versions by itself and asks you to restart. You can turn this off in Settings.
 
 | OS | File | Status |
 |---|---|---|
@@ -46,6 +46,7 @@ fude sends your data to outside services in three cases only. Apart from these, 
 | Action | Sent to | What is sent |
 |---|---|---|
 | Searching for references | Crossref, DataCite | The title or number you typed |
+| Checking for retracted references | Crossref | DOIs in your bibliography (only when you click the button) |
 | AI review, translation, and topic sentence extraction | The AI service chosen in Settings | The range you chose and the text around it |
 | Git sync and clone | The remote you set up | The manuscript, notes, and history |
 
