@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { addCard, DEFAULT_CARD_W, findCardByRef, type ParagraphCard } from '../canvas/model'
+import { placeParagraphCard } from '../canvas/model'
 import { requestFocusCard } from '../canvas/drag'
 import { newId } from '../editor/ids'
 import { isCanvasRef, type Edge, type Ref } from '../logic/graph'
@@ -13,16 +13,17 @@ import { t } from '../i18n'
 /** 段落の中身を読むだけの形で出す。 */
 export function Reading({ block }: { block: Ref }) {
   const desk = useDesk()
-  if (isCanvasRef(block)) {
+  const isIdea = isCanvasRef(block)
+  const node = isIdea ? null : desk.project.block(block)
+  const box = useRef<HTMLDivElement>(null)
+  const html = useMemo(() => (isIdea ? null : node && nodeHtml(node)), [isIdea, node, desk.project.version])
+  useEffect(() => {
+    if (!isIdea) fillImages(box.current, (src) => desk.image(src, block.file))
+  }, [isIdea, html, block.file, desk.path])
+  if (isIdea) {
     const text = desk.project.lastText(block)
     return text ? <div className="reading" dangerouslySetInnerHTML={{ __html: qmdHtml(text) }} /> : <div className="reading"><p>{t('（内容不明）')}</p></div>
   }
-  const node = desk.project.block(block)
-  const box = useRef<HTMLDivElement>(null)
-  const html = useMemo(() => node && nodeHtml(node), [node, desk.project.version])
-  useEffect(() => {
-    fillImages(box.current, (src) => desk.image(src, block.file))
-  }, [html, block.file, desk.path])
   if (!node) return <p className="quiet">{t('見つからない段落：{text}', { text: desk.project.lastText(block).slice(0, 120) || t('（内容不明）') })}</p>
   return <div ref={box} className="reading" dangerouslySetInnerHTML={{ __html: html! }} />
 }
@@ -32,26 +33,11 @@ export function UnitCard({ block, focus, edge, fresh, onFocus, onOpenCanvas }: {
   const { project } = desk
   const isIdea = isCanvasRef(block)
   const placeOnCanvas = () => {
-    const existing = findCardByRef(project.canvas, block)
-    if (existing) {
-      requestFocusCard(existing.id)
-      onOpenCanvas?.()
-      return
-    }
     const node = project.block(block)
-    const offset = (project.canvas.cards.length % 5) * 24
-    const id = newId()
-    const card: ParagraphCard = {
-      id,
-      kind: 'paragraph',
-      x: 80 + offset,
-      y: 80 + offset,
-      w: DEFAULT_CARD_W,
-      ref: block,
-      snapshot: node ? plain(node.toJSON() as Json) : project.lastText(block),
-    }
-    project.canvasStore.commit(addCard(project.canvas, card))
-    requestFocusCard(id)
+    const snapshot = node ? plain(node.toJSON() as Json) : project.lastText(block)
+    const res = placeParagraphCard(project.canvas, block, snapshot, newId())
+    if (res.added) project.canvasStore.commit(res.canvas)
+    requestFocusCard(res.cardId)
     onOpenCanvas?.()
   }
   return (

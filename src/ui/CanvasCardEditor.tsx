@@ -30,10 +30,14 @@ export function CanvasCardEditor({
   initialQmd,
   ariaLabel,
   onCommit,
+  addReference,
+  openReferences,
 }: {
   initialQmd: string
   ariaLabel: string
   onCommit: (qmd: string) => void
+  addReference?: (query: string) => void
+  openReferences?: (key?: string) => void
 }) {
   const desk = useDesk()
   const hostRef = useRef<HTMLDivElement>(null)
@@ -124,8 +128,7 @@ export function CanvasCardEditor({
     if (!ed) return
     const [file] = await choose('image/*')
     if (!file) return
-    const data = new Uint8Array(await file.arrayBuffer())
-    const path = await desk.project.backend.addFile('figures', file.name, data)
+    const path = await desk.keepFigure(file)
     const label = `fig-${file.name.replace(/\.[^.]+$/, '').replace(/[^\w-]/g, '') || 'card'}`
     insertFigure(ed.view, path, label, ed.state.selection.from)
     ed.view.focus()
@@ -144,6 +147,8 @@ export function CanvasCardEditor({
   }
 
   const noop = () => {}
+  const addRef = addReference ?? noop
+  const openRefs = openReferences ?? noop
   const view = editorRef.current?.view
 
   return (
@@ -165,10 +170,10 @@ export function CanvasCardEditor({
               editorState={viewState}
               onPickFigure={() => void pickFigure()}
               onDrawFigure={drawFigure}
-              addReference={noop}
-              openReferences={noop}
+              addReference={addRef}
+              openReferences={openRefs}
             />
-            <FieldPopover editorView={view} editorState={viewState} addReference={noop} openReferences={noop} />
+            <FieldPopover editorView={view} editorState={viewState} addReference={addRef} openReferences={openRefs} />
           </>,
           document.body,
         )}

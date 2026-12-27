@@ -236,4 +236,34 @@ describe('思考のキャンバス: プロジェクト連携（アンカー・�
     expect(wordings[1]).toMatchObject({ src: '初稿のメモ', origin: true })
     expect(wordings[1].from.message).toBe('キャンバスでの編集履歴')
   })
+
+  it('着想カードの移動やグループ編集では原稿の章を dirty にせず、段落カードの追加・削除だけが該当章を dirty にする', async () => {
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd, ch2.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n最初の段落です。\n',
+      'ch2.qmd': '# 第2章\n\n二章の段落です。\n',
+    })
+    const p = await Project.open(m.backend, m.info)
+    const b1 = p.chapter('ch1.qmd').doc.child(1).attrs.bid as string
+    p.canvasStore.commit(addCard(addCard(p.canvas, para('cp1', 'ch1.qmd', b1, 0, 0)), idea('ci1', 'メモ', 200, 0)))
+    await p.saveAll()
+    expect(p.chapter('ch1.qmd').dirty).toBe(false)
+    expect(p.chapter('ch2.qmd').dirty).toBe(false)
+
+    // 着想カードを移動しても ch1 / ch2 は dirty にならない
+    p.canvasStore.commit(moveCards(p.canvas, new Set(['ci1']), 40, 20))
+    expect(p.chapter('ch1.qmd').dirty).toBe(false)
+    expect(p.chapter('ch2.qmd').dirty).toBe(false)
+
+    // グループ追加でも dirty にならない
+    p.canvasStore.commit(addGroup(p.canvas, { id: 'g1', title: '枠', x: 0, y: 0, w: 300, h: 200 }))
+    expect(p.chapter('ch1.qmd').dirty).toBe(false)
+    expect(p.chapter('ch2.qmd').dirty).toBe(false)
+
+    // ch2.qmd の段落カードを追加すると ch2.qmd だけが dirty になる
+    const b2 = p.chapter('ch2.qmd').doc.child(1).attrs.bid as string
+    p.canvasStore.commit(addCard(p.canvas, para('cp2', 'ch2.qmd', b2, 300, 0)))
+    expect(p.chapter('ch1.qmd').dirty).toBe(false)
+    expect(p.chapter('ch2.qmd').dirty).toBe(true)
+  })
 })

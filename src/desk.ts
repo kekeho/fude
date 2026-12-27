@@ -831,10 +831,11 @@ export class Desk {
     this.changed()
   }
   cancelFigure() {
+    const stay = !!this.drawing?.onDone
     this.drawing?.store.discard()
     this.drawing = null
     this.changed()
-    this.uncover()
+    if (!stay) this.uncover()
   }
   /** 書き換えた画像を、原稿に出し直す。 */
   private stamps = new Map<string, number>()
@@ -935,7 +936,7 @@ export class Desk {
   }
 
   /** 画像を `figures/` に置き、その場所を返す。同じものがもうあれば、それを使う。 */
-  private async keepFigure(file: File, into = this.path): Promise<string> {
+  async keepFigure(file: File, into = this.path): Promise<string> {
     const { backend } = this.project
     const folder = this.figuresFor(into)
     const { name, data } = await prepared(file, 'figure')
@@ -1349,7 +1350,8 @@ export class Desk {
         name: t('元に戻す'),
         run: () => {
           this.unamend(done)
-          project.applyCanvasSnapshot(prevCanvas, prevLogic)
+          // 変換のあとにキャンバスへ別の編集が入っていなければ、キャンバスも同時に元へ戻す。
+          if (project.canvas === nextCanvas && project.logic === nextLogic) project.canvasStore.undo()
         },
       },
       10_000,
@@ -1357,19 +1359,19 @@ export class Desk {
     return newRef
   }
 
-  /** キャンバスの段落カードから原稿の段落本文を直接編集する（ライブミラー編集）。 */
+  /** キャンバスの段落カードから原稿の段落本文を直接編集する（ライブミラー編集）。見出し・コードブロック・複数ブロックにも対応する。 */
   editParagraphText(ref: Ref, markdown: string): boolean {
     if (!this.project.chapters.has(ref.file)) return false
     const done = this.amend([ref.file], (state) => {
       const hit = findBlock(state.doc, ref.block)
-      if (!hit || !hit.node.isTextblock || hit.node.type.spec.code) return null
+      if (!hit) return null
       const blocks = (parse(markdown).doc.content ?? []).filter((n) => n.type !== 'frontmatter')
-      if (blocks.length === 1 && blocks[0].type === hit.node.type.name) {
-        const next = schema.nodeFromJSON(blocks[0])
-        return state.tr.replaceWith(hit.pos + 1, hit.pos + hit.node.nodeSize - 1, next.content)
-      }
-      const nodes = parseInline(markdown).map((n) => schema.nodeFromJSON(n))
-      return state.tr.replaceWith(hit.pos + 1, hit.pos + hit.node.nodeSize - 1, Fragment.fromArray(nodes))
+      const nodes = blocks.length
+        ? blocks.map((b) => schema.nodeFromJSON(b))
+        : [schema.nodes.paragraph.create()]
+      // 先頭ブロックに元の bid を引き継ぎ、アンカー・メモ・論理関係を保つ。
+      nodes[0] = nodes[0].type.create({ ...nodes[0].attrs, bid: ref.block }, nodes[0].content, nodes[0].marks)
+      return state.tr.replaceWith(hit.pos, hit.pos + hit.node.nodeSize, Fragment.fromArray(nodes))
     })
     return done.length > 0
   }

@@ -163,6 +163,28 @@ export function findCardByRef(canvas: CanvasData, ref: Ref): CanvasCard | undefi
   })
 }
 
+/** 段落カードをキャンバスに置く（すでにあればその ID を返す）。 */
+export function placeParagraphCard(
+  canvas: CanvasData,
+  ref: Ref,
+  snapshot: string,
+  newCardId: string,
+): { cardId: string; canvas: CanvasData; added: boolean } {
+  const existing = findCardByRef(canvas, ref)
+  if (existing) return { cardId: existing.id, canvas, added: false }
+  const offset = (canvas.cards.length % 5) * 24
+  const card: ParagraphCard = {
+    id: newCardId,
+    kind: 'paragraph',
+    x: 80 + offset,
+    y: 80 + offset,
+    w: DEFAULT_CARD_W,
+    ref,
+    snapshot,
+  }
+  return { cardId: newCardId, canvas: addCard(canvas, card), added: true }
+}
+
 /** グループ枠の中心包含で内包カードを返す。 */
 export function cardsInGroup(group: CanvasGroup, cards: readonly CanvasCard[]): CanvasCard[] {
   return cards.filter((c) => {

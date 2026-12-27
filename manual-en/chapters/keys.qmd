@@ -31,6 +31,14 @@
 
 : Writing and keeping reasons {#tbl-keys-write}
 
+| Action | Key |
+|:--|:--|
+| Preview | ⇧⌘P |
+| Export | Option+⌘E |
+| Commit | ⇧⌘S |
+
+: Finishing {#tbl-keys-finish}
+
 ## Thinking Canvas {#sec-keys-canvas}
 
 | Action | Key |
@@ -41,13 +49,5 @@
 | Undo, redo on canvas | ⌘Z, ⇧⌘Z |
 
 : Thinking Canvas {#tbl-keys-canvas}
-
-| Action | Key |
-|:--|:--|
-| Preview | ⇧⌘P |
-| Export | Option+⌘E |
-| Commit | ⇧⌘S |
-
-: Finishing {#tbl-keys-finish}
 
 On Windows and Linux, use Ctrl in place of ⌘ and Alt in place of Option. To move a paragraph, press Ctrl+Alt+↑ or ↓.

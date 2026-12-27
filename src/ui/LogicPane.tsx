@@ -33,7 +33,7 @@ export function LogicPane({
   const [picked, setPicked] = useState<string[]>([])
   const center = focus ?? desk.unitHere()
   return (
-    <section className="pane logic-pane" aria-label={t('論理関係')} onPointerDown={() => setActiveSurface('canvas')}>
+    <section className="pane logic-pane" aria-label={t('論理関係')} onPointerDown={() => setActiveSurface(view === 'table' ? 'manuscript' : 'canvas')}>
       <header>
         <button type="button" className={`btn${view === 'graph' ? ' is-on' : ''}`} aria-pressed={view === 'graph'} onClick={() => setView('graph')}>
           {t('全体図')}
@@ -271,7 +271,14 @@ function Graph({ picked, setPicked, open, openCanvas }: { picked: string[]; setP
                 `edit:edge:${selected.id}`,
               )
             }
-            onKeyDown={(e) => e.key === 'Escape' && !composing(e) && setEdge(null)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !composing(e)) {
+                e.preventDefault()
+                e.stopPropagation()
+                e.nativeEvent.stopPropagation()
+                setEdge(null)
+              }
+            }}
           />
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
             <button

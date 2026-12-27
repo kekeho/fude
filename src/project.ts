@@ -429,13 +429,21 @@ export class Project {
     })
   }
 
-  /** キャンバスのファイルだけが変わっていたら読み直す。 */
+  /** キャンバスのファイルだけが変わっていたら読み直す。手元に未保存の変更があれば自動マージする。 */
   async refreshCanvas() {
     await this.enqueue(async () => {
-      if (this.canvasDirty) return
       const text = await this.backend.readText(CANVAS_FILE)
-      if (text === null || text === this.canvasDisk || this.canvasDirty) return
-      this.canvas = readCanvas(text)
+      if (text === null || text === this.canvasDisk) return
+      const disk = readCanvas(text)
+      if (this.canvasDirty) {
+        const base = this.canvasDisk ? readCanvas(this.canvasDisk) : null
+        this.canvas = mergeCanvas(this.canvas, disk, base)
+        this.canvasDisk = text
+        this.canvasStore.clear()
+        this.changed()
+        return
+      }
+      this.canvas = disk
       this.canvasDisk = text
       this.canvasStore.clear()
       this.changed()
@@ -594,22 +602,50 @@ export class Project {
     for (const f of files) if (this.chapters.has(f)) this.chapter(f).dirty = true
     this.changed()
   }
-  private canvasFiles(c: CanvasData): string[] {
-    return c.cards.flatMap((x) => ((x.kind === 'paragraph' || x.kind === 'figure') && x.ref ? [x.ref.file] : []))
+  private canvasRefsByFile(c: CanvasData): Map<string, Set<string>> {
+    const out = new Map<string, Set<string>>()
+    for (const x of c.cards) {
+      if ((x.kind === 'paragraph' || x.kind === 'figure') && x.ref) {
+        const set = out.get(x.ref.file) ?? new Set<string>()
+        set.add(x.ref.block)
+        out.set(x.ref.file, set)
+      }
+    }
+    return out
   }
-  /** キャンバス（および必要に応じて論理関係）のスナップショットを反映する。 */
+  private logicRefsByFile(l: Logic): Map<string, Set<string>> {
+    const out = new Map<string, Set<string>>()
+    for (const e of l.edges) {
+      for (const r of [e.from, e.to]) {
+        const set = out.get(r.file) ?? new Set<string>()
+        set.add(r.block)
+        out.set(r.file, set)
+      }
+    }
+    return out
+  }
+  private diffRefFiles(before: Map<string, Set<string>>, after: Map<string, Set<string>>): string[] {
+    const changed: string[] = []
+    for (const f of new Set([...before.keys(), ...after.keys()])) {
+      const a = before.get(f)
+      const b = after.get(f)
+      if (!a || !b || a.size !== b.size || [...a].some((id) => !b.has(id))) changed.push(f)
+    }
+    return changed
+  }
+  /** キャンバス（および必要に応じて論理関係）のスナップショットを反映する。参照先ブロック集合が変わった章だけ dirty にする。 */
   applyCanvasSnapshot(canvas: CanvasData, logic: Logic) {
     const canvasChanged = canvas !== this.canvas
     const logicChanged = logic !== this.logic
     if (!canvasChanged && !logicChanged) return
     const files = new Set<string>()
     if (canvasChanged) {
-      for (const f of [...this.canvasFiles(this.canvas), ...this.canvasFiles(canvas)]) files.add(f)
+      for (const f of this.diffRefFiles(this.canvasRefsByFile(this.canvas), this.canvasRefsByFile(canvas))) files.add(f)
       this.canvas = canvas
       this.canvasDirty = true
     }
     if (logicChanged) {
-      for (const e of [...this.logic.edges, ...logic.edges]) (files.add(e.from.file), files.add(e.to.file))
+      for (const f of this.diffRefFiles(this.logicRefsByFile(this.logic), this.logicRefsByFile(logic))) files.add(f)
       this.logic = logic
       this.logicDirty = true
     }
@@ -618,7 +654,7 @@ export class Project {
   }
   setCanvas(canvas: CanvasData, ...files: string[]) {
     if (canvas === this.canvas) return
-    const touched = new Set([...this.canvasFiles(this.canvas), ...this.canvasFiles(canvas), ...files])
+    const touched = new Set([...this.diffRefFiles(this.canvasRefsByFile(this.canvas), this.canvasRefsByFile(canvas)), ...files])
     this.canvas = canvas
     this.canvasDirty = true
     for (const f of touched) if (this.chapters.has(f)) this.chapter(f).dirty = true
@@ -1164,7 +1200,7 @@ export class Project {
       for (const id of landed) if (this.landing.get(id) === path) this.landing.delete(id)
       if (meta !== null) c.sidecarDisk = await put(sidecarPath(path), meta, c.sidecarDisk)
       if (touched.logic) this.logicDisk = await put(LOGIC_FILE, logic, this.logicDisk)
-      if (touched.canvas && canvas !== null) this.canvasDisk = await put(CANVAS_FILE, canvas, this.canvasDisk)
+      if (touched.canvas && canvas !== null) await this.putCanvas(canvas)
     } catch (e) {
       c.dirty = true
       this.logicDirty ||= touched.logic
@@ -1175,6 +1211,56 @@ export class Project {
       this.changed()
     }
     return 'saved'
+  }
+
+  /** `.fude/canvas.json` を書き込む。ディスク側が変わっていれば自動マージして再試行する。 */
+  private async putCanvas(text: string) {
+    if (text === this.canvasDisk) return
+    if (await this.backend.writeText(CANVAS_FILE, text, this.canvasDisk)) {
+      this.canvasDisk = text
+      return
+    }
+    const latest = await this.backend.readText(CANVAS_FILE)
+    if (latest !== null) {
+      const base = this.canvasDisk ? readCanvas(this.canvasDisk) : null
+      this.canvas = mergeCanvas(this.canvas, readCanvas(latest), base)
+      const merged = writeCanvas(this.canvas)
+      if (await this.backend.writeText(CANVAS_FILE, merged, latest)) {
+        this.canvasDisk = merged
+        this.canvasStore.clear()
+        return
+      }
+    }
+    throw new Error(t('{path} が別のアプリで変更されています', { path: CANVAS_FILE }))
+  }
+
+  /** 章がすべて競合中でも `.fude/logic.json` と `.fude/canvas.json` だけは保存できるようにする。 */
+  private saveSharedMeta(): Promise<void> {
+    return this.enqueue(async () => {
+      const touched = { logic: this.logicDirty, canvas: this.canvasDirty }
+      if (!touched.logic && !touched.canvas) return
+      this.logicDirty = false
+      this.canvasDirty = false
+      try {
+        if (touched.logic) {
+          const text = writeLogic(this.logic)
+          if (text !== this.logicDisk && !(await this.backend.writeText(LOGIC_FILE, text, this.logicDisk))) {
+            throw new Error(t('{path} が別のアプリで変更されています', { path: LOGIC_FILE }))
+          }
+          this.logicDisk = text
+        }
+        if (touched.canvas) {
+          const text = this.canvasDisk !== null || !isCanvasEmpty(this.canvas) ? writeCanvas(this.canvas) : null
+          if (text !== null) await this.putCanvas(text)
+        }
+      } catch (e) {
+        this.logicDirty ||= touched.logic
+        this.canvasDirty ||= touched.canvas
+        throw e
+      } finally {
+        this.changed()
+      }
+    })
   }
 
   /** 変わったものを全部書く。ぶつかった原稿のパスを返す。`waiting` は、前にぶつかって、書かずに待たせる原稿。 */
@@ -1201,7 +1287,10 @@ export class Project {
     // 原文を書くと、訳のメタデータにも書き足すことが出る。
     for (const [path, c] of this.chapters) if (c.dirty) await put(path)
     const free = this.order.find((path) => !conflicts.includes(path) && !this.after.get(path)?.size)
-    if ((this.logicDirty || this.canvasDirty) && free) await this.save(free)
+    if (this.logicDirty || this.canvasDirty) {
+      if (free) await this.save(free)
+      else await this.saveSharedMeta()
+    }
     return conflicts
   }
 

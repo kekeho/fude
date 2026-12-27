@@ -96,29 +96,48 @@ export function mergeCanvas(mine: CanvasData, theirs: CanvasData, base: CanvasDa
   const find = <T extends { id: string }>(list: T[] | null, id: string) => list?.find((x) => x.id === id)
   const pickDet = <T>(a: T, b: T): T => (JSON.stringify(a) <= JSON.stringify(b) ? a : b)
 
+  const mergeHistory = (
+    a: { text: string; at: string }[] = [],
+    b: { text: string; at: string }[] = [],
+  ): { text: string; at: string }[] => {
+    const out: { text: string; at: string }[] = []
+    for (const h of [...a, ...b].sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : x.text < y.text ? -1 : x.text > y.text ? 1 : 0))) {
+      if (h.text.trim() && !out.some((x) => x.text === h.text)) out.push(h)
+    }
+    return out
+  }
+
   // 1. カードを ID ごとに 3-way マージ
   const rawCards: CanvasCard[] = []
   const mergePair = (m: CanvasCard, t: CanvasCard) => {
-    // 片方で着想→段落に変換し、もう片方で着想を編集していた場合は、段落カードを採用しつつ相手の文を origin.history に残す。
+    // 片方で着想→段落に変換し、もう片方で着想を編集していた場合は、段落カードを採用しつつ相手の文と履歴を origin.history に残す。
     if ((m.kind === 'paragraph' && t.kind === 'idea') || (m.kind === 'idea' && t.kind === 'paragraph')) {
       const para = (m.kind === 'paragraph' ? m : t) as ParagraphCard
       const idea = (m.kind === 'idea' ? m : t) as IdeaCard
       const extra = idea.text.trim()
-      const hist = [...(para.origin?.history ?? [])]
-      if (extra && extra !== para.origin?.text && !hist.some((h) => h.text === extra)) {
-        hist.push({ text: extra, at: idea.updated ?? idea.created })
-      }
+      const baseOrigin = para.origin ?? { text: para.snapshot ?? extra, convertedAt: idea.updated ?? idea.created }
+      const incoming = [...(idea.history ?? []), ...(extra && extra !== baseOrigin.text ? [{ text: extra, at: idea.updated ?? idea.created }] : [])]
+      const hist = mergeHistory(baseOrigin.history, incoming)
       rawCards.push({
         ...para,
-        ...(para.origin && { origin: { ...para.origin, ...(hist.length && { history: hist }) } }),
+        ...(para.w === undefined && idea.w !== undefined && { w: idea.w }),
+        ...(para.h === undefined && idea.h !== undefined && { h: idea.h }),
+        origin: { ...baseOrigin, ...(hist.length && { history: hist }) },
       })
       return
     }
     if (m.kind === 'idea' && t.kind === 'idea') {
       const [a, b] = [m.text.trim(), t.text.trim()]
-      if (a === b) return void rawCards.push(pickDet(m, t))
-      if (a.includes(b)) return void rawCards.push(m)
-      if (b.includes(a)) return void rawCards.push(t)
+      const hist = mergeHistory(m.history, t.history)
+      const withSize = (win: IdeaCard, lose: IdeaCard): IdeaCard => ({
+        ...win,
+        ...(win.w === undefined && lose.w !== undefined && { w: lose.w }),
+        ...(win.h === undefined && lose.h !== undefined && { h: lose.h }),
+        ...(hist.length && { history: hist }),
+      })
+      if (a === b) return void rawCards.push(withSize(pickDet(m, t), pickDet(m, t) === m ? t : m))
+      if (a.includes(b)) return void rawCards.push(withSize(m, t))
+      if (b.includes(a)) return void rawCards.push(withSize(t, m))
       const [first, second] = a < b ? [m, t] : [t, m]
       rawCards.push(first, { ...second, id: twinId(second.id, second.text.trim()), x: second.x + 24, y: second.y + 24 })
       return
@@ -140,22 +159,31 @@ export function mergeCanvas(mine: CanvasData, theirs: CanvasData, base: CanvasDa
     rawCards.push(t)
   }
 
-  // ID の重複を除き、同じ段落を指す paragraph カードが両端末で別々に追加されていたら 1 つにまとめる。
+  // ID の重複を除き、同じ対象を指すリンク付きカードが両端末で別々に追加されていたら 1 つにまとめる。
   const dedupById = rawCards.filter((c, i) => rawCards.findIndex((x) => x.id === c.id) === i)
   const remap = new Map<string, string>()
-  const byParaRef = new Map<string, ParagraphCard>()
+  const byTarget = new Map<string, CanvasCard>()
+  const targetKey = (c: CanvasCard): string | null => {
+    if (c.kind === 'paragraph') return `p:${refKey(c.ref)}`
+    if (c.kind === 'figure' && c.ref) return `f:${refKey(c.ref)}`
+    if (c.kind === 'note') return `n:${c.file}#${c.noteId}`
+    if (c.kind === 'source') return c.evidenceId ? `s:ev:${c.evidenceId}` : `s:file:${c.source}`
+    return null
+  }
   const cards: CanvasCard[] = []
   for (const c of [...dedupById].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
-    if (c.kind === 'paragraph') {
-      const k = refKey(c.ref)
-      const prev = byParaRef.get(k)
+    const k = targetKey(c)
+    if (k) {
+      const prev = byTarget.get(k)
       if (prev) {
         remap.set(c.id, prev.id)
-        if (!prev.origin && c.origin) prev.origin = c.origin
+        if (prev.kind === 'paragraph' && c.kind === 'paragraph' && !prev.origin && c.origin) prev.origin = c.origin
+        if (prev.w === undefined && c.w !== undefined) prev.w = c.w
+        if (prev.h === undefined && c.h !== undefined) prev.h = c.h
         continue
       }
       const copy = { ...c }
-      byParaRef.set(k, copy)
+      byTarget.set(k, copy)
       cards.push(copy)
     } else {
       cards.push(c)

@@ -1,15 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { createPortal } from 'react-dom'
-import { DRAFT_NAMES } from '../book'
 import {
   markJustPlaced,
   requestFocusCard,
   resolveManuscriptGap,
   setActiveSurface,
-  startPlacingIdea,
   updateIdeaDrag,
   useCanvasInteraction,
 } from '../canvas/drag'
+import { clamp, edgeCurve, portPoint, type PortSide, type ResizeDir } from '../canvas/geometry'
 import {
   addCard,
   addGroup,
@@ -18,7 +16,6 @@ import {
   cardsInGroup,
   DEFAULT_CARD_H,
   DEFAULT_CARD_W,
-  editIdeaCard,
   findCardByRef,
   moveCards,
   moveGroup,
@@ -30,39 +27,29 @@ import {
   type CanvasCard,
   type CanvasGroup,
   type CanvasViewport,
-  type FigureCard,
   type GroupTone,
   type IdeaCard,
   type NoteCard,
   type ParagraphCard,
   type SourceCard,
 } from '../canvas/model'
-import { fileName } from '../evidence/name'
 import { newId } from '../editor/ids'
-import { topicSentence } from '../editor/outline'
-import { nodeHtml, qmdHtml, qmdInlineHtml } from '../editor/render'
-import { schema } from '../editor/schema'
-import { parse, type Json } from '../qmd/parse'
-import { toQmd } from '../qmd/serialize'
+import { type Json } from '../qmd/parse'
 import { t } from '../i18n'
 import { canvasRef, refKey, refuse, type Edge, type Ref } from '../logic/graph'
-import { choose } from '../platform/files'
 import { cmdKey } from '../platform/keys'
-import { divLabel, parseAttrs } from '../qmd/attrs'
 import { remember } from '../settings'
-import { labelOf, plain } from '../sidecar/match'
-import { CanvasCardEditor } from './CanvasCardEditor'
-import { composing, useDesk, useOutside } from './hooks'
+import { plain } from '../sidecar/match'
+import { CanvasCardView } from './CanvasCard'
+import { AddFromManuscriptPicker, GroupJumpMenu } from './CanvasPickers'
+import { composing, useDesk } from './hooks'
 import { Icon } from './icons'
 
 type ArrowKind = 'logic' | 'loose'
-type PortSide = 'n' | 'e' | 's' | 'w'
-type ResizeDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
 
 const TONES: GroupTone[] = ['default', 'accent', 'evidence', 'note', 'todo']
 const MIN_ZOOM = 0.25
 const MAX_ZOOM = 2.5
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
 type SelectedEdge = { kind: 'logic'; id: string } | { kind: 'loose'; id: string }
 
@@ -75,51 +62,15 @@ interface WireDraft {
   hoverCardId: string | null
 }
 
-/** 2つの矩形間の最適な接続点と3次ベジェ曲線を計算する。 */
-function edgeCurve(
-  a: { x: number; y: number; w: number; h: number },
-  b: { x: number; y: number; w: number; h: number },
-): { d: string; mid: { x: number; y: number } } {
-  const acx = a.x + a.w / 2
-  const acy = a.y + a.h / 2
-  const bcx = b.x + b.w / 2
-  const bcy = b.y + b.h / 2
-  const dx = bcx - acx
-  const dy = bcy - acy
-  let p1: { x: number; y: number }
-  let p2: { x: number; y: number }
-  let c1: { x: number; y: number }
-  let c2: { x: number; y: number }
-  if (Math.abs(dx) > Math.abs(dy)) {
-    const dir = dx >= 0 ? 1 : -1
-    p1 = { x: acx + (dir * a.w) / 2, y: acy }
-    p2 = { x: bcx - (dir * b.w) / 2 - dir * 4, y: bcy }
-    const bend = clamp(Math.abs(p2.x - p1.x) * 0.45, 28, 120)
-    c1 = { x: p1.x + dir * bend, y: p1.y }
-    c2 = { x: p2.x - dir * bend, y: p2.y }
-  } else {
-    const dir = dy >= 0 ? 1 : -1
-    p1 = { x: acx, y: acy + (dir * a.h) / 2 }
-    p2 = { x: bcx, y: bcy - (dir * b.h) / 2 - dir * 4 }
-    const bend = clamp(Math.abs(p2.y - p1.y) * 0.45, 28, 120)
-    c1 = { x: p1.x, y: p1.y + dir * bend }
-    c2 = { x: p2.x, y: p2.y - dir * bend }
-  }
-  const mid = {
-    x: 0.125 * p1.x + 0.375 * c1.x + 0.375 * c2.x + 0.125 * p2.x,
-    y: 0.125 * p1.y + 0.375 * c1.y + 0.375 * c2.y + 0.125 * p2.y,
-  }
-  return { d: `M${p1.x} ${p1.y}C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${p2.x} ${p2.y}`, mid }
-}
-
-function portPoint(box: { x: number; y: number; w: number; h: number }, side: PortSide) {
-  if (side === 'n') return { x: box.x + box.w / 2, y: box.y }
-  if (side === 's') return { x: box.x + box.w / 2, y: box.y + box.h }
-  if (side === 'e') return { x: box.x + box.w, y: box.y + box.h / 2 }
-  return { x: box.x, y: box.y + box.h / 2 }
-}
-
-export function CanvasPane({ openSource }: { openSource?: (source: string, evidenceId?: string | null) => void } = {}) {
+export function CanvasPane({
+  openSource,
+  addReference,
+  openReferences,
+}: {
+  openSource?: (source: string, evidenceId?: string | null) => void
+  addReference?: (query: string) => void
+  openReferences?: (key?: string) => void
+} = {}) {
   const desk = useDesk()
   const { project } = desk
   const { canvas, logic, canvasStore } = project
@@ -158,6 +109,27 @@ export function CanvasPane({ openSource }: { openSource?: (source: string, evide
   const [message, setMessage] = useState('')
   const [spacePan, setSpacePan] = useState(false)
 
+  // 進行中のウィンドウポインタリスナをアンマウント時に確実に解放する。
+  const gestureCleanupRef = useRef<(() => void) | null>(null)
+  const runGesture = (move: (ev: PointerEvent) => void, end: (ev: PointerEvent) => void) => {
+    gestureCleanupRef.current?.()
+    const stop = (ev: PointerEvent) => {
+      cleanup()
+      end(ev)
+    }
+    const cleanup = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+      if (gestureCleanupRef.current === cleanup) gestureCleanupRef.current = null
+    }
+    gestureCleanupRef.current = cleanup
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
+  }
+  useEffect(() => () => gestureCleanupRef.current?.(), [])
+
   // カードの実測高さを測って矢印の接続点を合わせる。
   useLayoutEffect(() => {
     const next: Record<string, number> = {}
@@ -168,7 +140,7 @@ export function CanvasPane({ openSource }: { openSource?: (source: string, evide
       if (heights[c.id] !== h) changed = true
     }
     if (changed) setHeights(next)
-  })
+  }, [canvas.cards, editingCard, project.version])
 
   // ほかの欄から「キャンバスで表示」が呼ばれたら、そのカードへ視点を移動する。
   useEffect(() => {
@@ -439,29 +411,27 @@ export function CanvasPane({ openSource }: { openSource?: (source: string, evide
       e.preventDefault()
       const start = screenToWorld(e.clientX, e.clientY)
       setMarquee({ x1: start.x, y1: start.y, x2: start.x, y2: start.y })
-      const move = (ev: PointerEvent) => {
-        const pt = screenToWorld(ev.clientX, ev.clientY)
-        setMarquee({ x1: start.x, y1: start.y, x2: pt.x, y2: pt.y })
-      }
-      const up = (ev: PointerEvent) => {
-        window.removeEventListener('pointermove', move)
-        window.removeEventListener('pointerup', up)
-        const pt = screenToWorld(ev.clientX, ev.clientY)
-        const minX = Math.min(start.x, pt.x)
-        const maxX = Math.max(start.x, pt.x)
-        const minY = Math.min(start.y, pt.y)
-        const maxY = Math.max(start.y, pt.y)
-        const hit = new Set<string>()
-        for (const c of project.canvas.cards) {
-          const b = cardBox(c)
-          if (b.x + b.w >= minX && b.x <= maxX && b.y + b.h >= minY && b.y <= maxY) hit.add(c.id)
-        }
-        setSelectedCards(hit)
-        setSelectedGroup(null)
-        setMarquee(null)
-      }
-      window.addEventListener('pointermove', move)
-      window.addEventListener('pointerup', up)
+      runGesture(
+        (ev) => {
+          const pt = screenToWorld(ev.clientX, ev.clientY)
+          setMarquee({ x1: start.x, y1: start.y, x2: pt.x, y2: pt.y })
+        },
+        (ev) => {
+          const pt = screenToWorld(ev.clientX, ev.clientY)
+          const minX = Math.min(start.x, pt.x)
+          const maxX = Math.max(start.x, pt.x)
+          const minY = Math.min(start.y, pt.y)
+          const maxY = Math.max(start.y, pt.y)
+          const hit = new Set<string>()
+          for (const c of project.canvas.cards) {
+            const b = cardBox(c)
+            if (b.x + b.w >= minX && b.x <= maxX && b.y + b.h >= minY && b.y <= maxY) hit.add(c.id)
+          }
+          setSelectedCards(hit)
+          setSelectedGroup(null)
+          setMarquee(null)
+        },
+      )
       return
     }
 
@@ -472,15 +442,10 @@ export function CanvasPane({ openSource }: { openSource?: (source: string, evide
       const startX = e.clientX
       const startY = e.clientY
       const orig = vpRef.current
-      const move = (ev: PointerEvent) => {
-        updateVp({ x: orig.x + (ev.clientX - startX), y: orig.y + (ev.clientY - startY), zoom: orig.zoom })
-      }
-      const up = () => {
-        window.removeEventListener('pointermove', move)
-        window.removeEventListener('pointerup', up)
-      }
-      window.addEventListener('pointermove', move)
-      window.addEventListener('pointerup', up)
+      runGesture(
+        (ev) => updateVp({ x: orig.x + (ev.clientX - startX), y: orig.y + (ev.clientY - startY), zoom: orig.zoom }),
+        () => {},
+      )
     }
   }
 
@@ -511,55 +476,54 @@ export function CanvasPane({ openSource }: { openSource?: (source: string, evide
 
     const startX = e.clientX
     const startY = e.clientY
+    const origX = card.x
+    const origY = card.y
     const dragKey = `drag:${[...nextSelected].sort().join(',')}`
     let lastClientX = startX
     let lastClientY = startY
     let moved = false
     const canDropToManuscript = card.kind === 'idea' && nextSelected.size === 1
 
-    const move = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return
-      moved = true
-      const dx = (ev.clientX - lastClientX) / vpRef.current.zoom
-      const dy = (ev.clientY - lastClientY) / vpRef.current.zoom
-      lastClientX = ev.clientX
-      lastClientY = ev.clientY
+    runGesture(
+      (ev) => {
+        if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return
+        moved = true
+        const dx = (ev.clientX - lastClientX) / vpRef.current.zoom
+        const dy = (ev.clientY - lastClientY) / vpRef.current.zoom
+        lastClientX = ev.clientX
+        lastClientY = ev.clientY
 
-      if (canDropToManuscript) {
-        const hit = resolveManuscriptGap(desk, ev.clientX, ev.clientY)
-        if (hit.overManuscript) {
-          updateIdeaDrag({
-            cardId: card.id,
-            text: card.text,
-            clientX: ev.clientX,
-            clientY: ev.clientY,
-            ...hit,
-          })
-          return
+        if (canDropToManuscript) {
+          const hit = resolveManuscriptGap(desk, ev.clientX, ev.clientY)
+          if (hit.overManuscript) {
+            updateIdeaDrag({
+              cardId: card.id,
+              text: card.text,
+              clientX: ev.clientX,
+              clientY: ev.clientY,
+              ...hit,
+            })
+            return
+          }
+          updateIdeaDrag(null)
         }
-        updateIdeaDrag(null)
-      }
-      canvasStore.commit(moveCards(project.canvas, nextSelected, dx, dy), project.logic, dragKey)
-    }
-
-    const up = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-      canvasStore.pause()
-      if (canDropToManuscript) {
-        const hit = resolveManuscriptGap(desk, ev.clientX, ev.clientY)
-        updateIdeaDrag(null)
-        if (moved && hit.overManuscript && hit.insertPos !== null) {
-          const placed = desk.convertIdeaToParagraph(card.id, hit.insertPos, desk.path)
-          if (placed) markJustPlaced(card.id)
+        canvasStore.commit(moveCards(project.canvas, nextSelected, dx, dy), project.logic, dragKey)
+      },
+      (ev) => {
+        canvasStore.pause()
+        if (canDropToManuscript) {
+          const hit = resolveManuscriptGap(desk, ev.clientX, ev.clientY)
+          updateIdeaDrag(null)
+          if (moved && hit.overManuscript && hit.insertPos !== null) {
+            // 原稿へドロップしたときは、ドラッグ前のキャンバス位置を保つ。
+            const restored = updateCard(project.canvas, card.id, (c) => ({ ...c, x: origX, y: origY }))
+            if (restored !== project.canvas) project.applyCanvasSnapshot(restored, project.logic)
+            const placed = desk.convertIdeaToParagraph(card.id, hit.insertPos, desk.path)
+            if (placed) markJustPlaced(card.id)
+          }
         }
-      }
-    }
-
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
+      },
+    )
   }
 
   // ───── カードリサイズ（4辺・4隅） ─────
@@ -579,44 +543,38 @@ export function CanvasPane({ openSource }: { openSource?: (source: string, evide
     const resizesX = dir.includes('e') || dir.includes('w')
     const resizesY = dir.includes('n') || dir.includes('s')
     const key = `resize:card:${card.id}`
-    const move = (ev: PointerEvent) => {
-      const dx = (ev.clientX - startX) / vpRef.current.zoom
-      const dy = (ev.clientY - startY) / vpRef.current.zoom
-      let x = origX
-      let y = origY
-      let w = origW
-      let h = origH
-      if (dir.includes('e')) w = Math.round(clamp(origW + dx, 160, 720))
-      if (dir.includes('w')) {
-        w = Math.round(clamp(origW - dx, 160, 720))
-        x = Math.round(origX + (origW - w))
-      }
-      if (dir.includes('s')) h = Math.round(clamp(origH + dy, 56, 900))
-      if (dir.includes('n')) {
-        h = Math.round(clamp(origH - dy, 56, 900))
-        y = Math.round(origY + (origH - h))
-      }
-      canvasStore.commit(
-        updateCard(project.canvas, card.id, (c) => ({
-          ...c,
-          x,
-          y,
-          ...(resizesX ? { w } : {}),
-          ...(resizesY ? { h } : {}),
-        })),
-        project.logic,
-        key,
-      )
-    }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-      canvasStore.pause()
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
+    runGesture(
+      (ev) => {
+        const dx = (ev.clientX - startX) / vpRef.current.zoom
+        const dy = (ev.clientY - startY) / vpRef.current.zoom
+        let x = origX
+        let y = origY
+        let w = origW
+        let h = origH
+        if (dir.includes('e')) w = Math.round(clamp(origW + dx, 160, 720))
+        if (dir.includes('w')) {
+          w = Math.round(clamp(origW - dx, 160, 720))
+          x = Math.round(origX + (origW - w))
+        }
+        if (dir.includes('s')) h = Math.round(clamp(origH + dy, 56, 900))
+        if (dir.includes('n')) {
+          h = Math.round(clamp(origH - dy, 56, 900))
+          y = Math.round(origY + (origH - h))
+        }
+        canvasStore.commit(
+          updateCard(project.canvas, card.id, (c) => ({
+            ...c,
+            x,
+            y,
+            ...(resizesX ? { w } : {}),
+            ...(resizesY ? { h } : {}),
+          })),
+          project.logic,
+          key,
+        )
+      },
+      () => canvasStore.pause(),
+    )
   }
 
   const onCardResizeReset = (card: CanvasCard) => {
@@ -647,20 +605,16 @@ export function CanvasPane({ openSource }: { openSource?: (source: string, evide
     let lastX = e.clientX
     let lastY = e.clientY
     const key = `drag:group:${group.id}`
-    const move = (ev: PointerEvent) => {
-      const dx = (ev.clientX - lastX) / vpRef.current.zoom
-      const dy = (ev.clientY - lastY) / vpRef.current.zoom
-      lastX = ev.clientX
-      lastY = ev.clientY
-      canvasStore.commit(moveGroup(project.canvas, group.id, dx, dy, withCards), project.logic, key)
-    }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      canvasStore.pause()
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    runGesture(
+      (ev) => {
+        const dx = (ev.clientX - lastX) / vpRef.current.zoom
+        const dy = (ev.clientY - lastY) / vpRef.current.zoom
+        lastX = ev.clientX
+        lastY = ev.clientY
+        canvasStore.commit(moveGroup(project.canvas, group.id, dx, dy, withCards), project.logic, key)
+      },
+      () => canvasStore.pause(),
+    )
   }
 
   const onGroupResizeDown = (e: ReactPointerEvent<HTMLDivElement>, group: CanvasGroup, dir: ResizeDir) => {
@@ -672,35 +626,31 @@ export function CanvasPane({ openSource }: { openSource?: (source: string, evide
     const key = `resize:group:${group.id}`
     const MIN_W = 180
     const MIN_H = 120
-    const move = (ev: PointerEvent) => {
-      const dx = (ev.clientX - startX) / vpRef.current.zoom
-      const dy = (ev.clientY - startY) / vpRef.current.zoom
-      let { x, y, w, h } = orig
-      if (dir.includes('e')) w = Math.max(MIN_W, orig.w + dx)
-      if (dir.includes('s')) h = Math.max(MIN_H, orig.h + dy)
-      if (dir.includes('w')) {
-        const nw = Math.max(MIN_W, orig.w - dx)
-        x = orig.x + (orig.w - nw)
-        w = nw
-      }
-      if (dir.includes('n')) {
-        const nh = Math.max(MIN_H, orig.h - dy)
-        y = orig.y + (orig.h - nh)
-        h = nh
-      }
-      canvasStore.commit(
-        updateGroup(project.canvas, group.id, { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }),
-        project.logic,
-        key,
-      )
-    }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      canvasStore.pause()
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    runGesture(
+      (ev) => {
+        const dx = (ev.clientX - startX) / vpRef.current.zoom
+        const dy = (ev.clientY - startY) / vpRef.current.zoom
+        let { x, y, w, h } = orig
+        if (dir.includes('e')) w = Math.max(MIN_W, orig.w + dx)
+        if (dir.includes('s')) h = Math.max(MIN_H, orig.h + dy)
+        if (dir.includes('w')) {
+          const nw = Math.max(MIN_W, orig.w - dx)
+          x = orig.x + (orig.w - nw)
+          w = nw
+        }
+        if (dir.includes('n')) {
+          const nh = Math.max(MIN_H, orig.h - dy)
+          y = orig.y + (orig.h - nh)
+          h = nh
+        }
+        canvasStore.commit(
+          updateGroup(project.canvas, group.id, { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }),
+          project.logic,
+          key,
+        )
+      },
+      () => canvasStore.pause(),
+    )
   }
 
   // ───── 矢印ドラッグ描画（ポートから他カードへ） ─────
@@ -713,57 +663,53 @@ export function CanvasPane({ openSource }: { openSource?: (source: string, evide
     const pt = screenToWorld(e.clientX, e.clientY)
     setWire({ fromCardId: fromCard.id, fromSide: side, x: pt.x, y: pt.y, kind: startKind, hoverCardId: null })
 
-    const move = (ev: PointerEvent) => {
-      const w = screenToWorld(ev.clientX, ev.clientY)
-      const hover = document
-        .elementsFromPoint(ev.clientX, ev.clientY)
-        .map((el) => (el as HTMLElement).closest<HTMLElement>('[data-canvas-card]')?.dataset.canvasCard)
-        .find((id) => id && id !== fromCard.id) ?? null
-      const kind: ArrowKind = ev.altKey ? (arrowMode === 'logic' ? 'loose' : 'logic') : arrowMode
-      setWire({ fromCardId: fromCard.id, fromSide: side, x: w.x, y: w.y, kind, hoverCardId: hover })
-    }
-
-    const up = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      const targetId = document
-        .elementsFromPoint(ev.clientX, ev.clientY)
-        .map((el) => (el as HTMLElement).closest<HTMLElement>('[data-canvas-card]')?.dataset.canvasCard)
-        .find((id) => id && id !== fromCard.id)
-      const kind: ArrowKind = ev.altKey ? (arrowMode === 'logic' ? 'loose' : 'logic') : arrowMode
-      setWire(null)
-      if (!targetId) return
-      const toCard = project.canvas.cards.find((c) => c.id === targetId)
-      if (!toCard) return
-      if (kind === 'logic') {
-        const fromRef = cardRef(fromCard)
-        const toRef = cardRef(toCard)
-        if (!fromRef || !toRef) {
-          setMessage(t('論理の矢印は、段落とカードの間だけで結べます'))
-          return
+    runGesture(
+      (ev) => {
+        const w = screenToWorld(ev.clientX, ev.clientY)
+        const hover = document
+          .elementsFromPoint(ev.clientX, ev.clientY)
+          .map((el) => (el as HTMLElement).closest<HTMLElement>('[data-canvas-card]')?.dataset.canvasCard)
+          .find((id) => id && id !== fromCard.id) ?? null
+        const kind: ArrowKind = ev.altKey ? (arrowMode === 'logic' ? 'loose' : 'logic') : arrowMode
+        setWire({ fromCardId: fromCard.id, fromSide: side, x: w.x, y: w.y, kind, hoverCardId: hover })
+      },
+      (ev) => {
+        const targetId = document
+          .elementsFromPoint(ev.clientX, ev.clientY)
+          .map((el) => (el as HTMLElement).closest<HTMLElement>('[data-canvas-card]')?.dataset.canvasCard)
+          .find((id) => id && id !== fromCard.id)
+        const kind: ArrowKind = ev.altKey ? (arrowMode === 'logic' ? 'loose' : 'logic') : arrowMode
+        setWire(null)
+        if (!targetId) return
+        const toCard = project.canvas.cards.find((c) => c.id === targetId)
+        if (!toCard) return
+        if (kind === 'logic') {
+          const fromRef = cardRef(fromCard)
+          const toRef = cardRef(toCard)
+          if (!fromRef || !toRef) {
+            setMessage(t('論理の矢印は、段落とカードの間だけで結べます'))
+            return
+          }
+          const reason = refuse(project.logic.edges, fromRef, toRef)
+          if (reason) {
+            setMessage(reason)
+            return
+          }
+          const id = newId()
+          const seenText = fromCard.kind === 'idea' ? fromCard.text : project.block(fromRef) ? plain(project.block(fromRef)!.toJSON() as Json) : undefined
+          const edge: Edge = { id, from: fromRef, to: toRef, note: '', ...(seenText !== undefined && { seen: seenText }) }
+          canvasStore.commit(project.canvas, { ...project.logic, edges: [...project.logic.edges, edge] })
+          setSelectedEdge({ kind: 'logic', id })
+        } else {
+          const id = newId()
+          const next = addLooseEdge(project.canvas, { id, from: fromCard.id, to: toCard.id, dir: 'forward', label: '' })
+          if (next !== project.canvas) {
+            canvasStore.commit(next)
+            setSelectedEdge({ kind: 'loose', id })
+          }
         }
-        const reason = refuse(project.logic.edges, fromRef, toRef)
-        if (reason) {
-          setMessage(reason)
-          return
-        }
-        const id = newId()
-        const seenText = fromCard.kind === 'idea' ? fromCard.text : project.block(fromRef) ? plain(project.block(fromRef)!.toJSON() as Json) : undefined
-        const edge: Edge = { id, from: fromRef, to: toRef, note: '', ...(seenText !== undefined && { seen: seenText }) }
-        canvasStore.commit(project.canvas, { ...project.logic, edges: [...project.logic.edges, edge] })
-        setSelectedEdge({ kind: 'logic', id })
-      } else {
-        const id = newId()
-        const next = addLooseEdge(project.canvas, { id, from: fromCard.id, to: toCard.id, dir: 'forward', label: '' })
-        if (next !== project.canvas) {
-          canvasStore.commit(next)
-          setSelectedEdge({ kind: 'loose', id })
-        }
-      }
-    }
-
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+      },
+    )
   }
 
   // ───── キーボードショートカット ─────
@@ -1138,7 +1084,7 @@ export function CanvasPane({ openSource }: { openSource?: (source: string, evide
 
         {/* 3. カード層 */}
         {canvas.cards.map((card) => (
-          <CardView
+          <CanvasCardView
             key={card.id}
             card={card}
             setRef={(el) => (el ? cardEls.current.set(card.id, el) : cardEls.current.delete(card.id))}
@@ -1150,6 +1096,8 @@ export function CanvasPane({ openSource }: { openSource?: (source: string, evide
             isHere={card.kind === 'paragraph' && card.ref.file === desk.path && card.ref.block === activeBid}
             knownSources={knownSources}
             openSource={openSource}
+            addReference={addReference}
+            openReferences={openReferences}
             onPointerDown={(e) => onCardPointerDown(e, card)}
             onResizeDown={(e, dir) => onCardResizeDown(e, card, dir)}
             onResizeReset={() => onCardResizeReset(card)}
@@ -1356,760 +1304,6 @@ export function CanvasPane({ openSource }: { openSource?: (source: string, evide
           +
         </button>
       </div>
-    </div>
-  )
-}
-
-function CardView({
-  card,
-  setRef,
-  selected,
-  editing,
-  parked,
-  wireTarget,
-  justPlaced,
-  isHere,
-  knownSources,
-  openSource,
-  onPointerDown,
-  onResizeDown,
-  onResizeReset,
-  onPortDown,
-  onStartEdit,
-  onStopEdit,
-  onRemove,
-  onRevertOrphan,
-}: {
-  card: CanvasCard
-  setRef: (el: HTMLDivElement | null) => void
-  selected: boolean
-  editing: boolean
-  parked: boolean
-  wireTarget: boolean
-  justPlaced: boolean
-  isHere: boolean
-  knownSources: Set<string> | null
-  openSource?: (source: string, evidenceId?: string | null) => void
-  onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => void
-  onResizeDown: (e: ReactPointerEvent<HTMLDivElement>, dir: ResizeDir) => void
-  onResizeReset: () => void
-  onPortDown: (e: ReactPointerEvent<HTMLSpanElement>, side: PortSide) => void
-  onStartEdit: () => void
-  onStopEdit: () => void
-  onRemove: () => void
-  onRevertOrphan: (fallback: string) => void
-}) {
-  const desk = useDesk()
-  const { project } = desk
-  const { canvas, canvasStore } = project
-  const [imgUrl, setImgUrl] = useState<string | null>(null)
-  const [lightbox, setLightbox] = useState<{ url: string; caption?: string } | null>(null)
-  const richRef = useRef<HTMLDivElement>(null)
-
-  const paraNode = card.kind === 'paragraph' ? project.block(card.ref) : null
-  const figNode = card.kind === 'figure' && card.ref ? project.block(card.ref) : null
-  const noteObj = card.kind === 'note' ? project.chapters.get(card.file)?.sidecar.notes.find((n) => n.id === card.noteId) ?? null : null
-  const evObj =
-    card.kind === 'source' && card.file && card.evidenceId
-      ? project.chapters.get(card.file)?.sidecar.evidence.find((e) => e.id === card.evidenceId) ?? null
-      : null
-  const isSourceImage = card.kind === 'source' && /\.(png|jpe?g|webp|gif|svg)$/i.test(card.source)
-  const sourceMissing =
-    card.kind === 'source' &&
-    ((!!card.evidenceId && !evObj) || (knownSources !== null && !knownSources.has(card.source)))
-
-  const lost =
-    (card.kind === 'paragraph' && !paraNode) ||
-    (card.kind === 'figure' && !!card.ref && !figNode) ||
-    (card.kind === 'note' && !noteObj) ||
-    sourceMissing
-
-  useEffect(() => {
-    if (card.kind !== 'figure' && !isSourceImage) return
-    let live = true
-    const src = card.kind === 'figure' ? card.src : card.source
-    const baseFile = card.kind === 'figure' ? (card.ref?.file ?? desk.path) : 'index.qmd'
-    void desk.image(src, baseFile).then((url) => live && setImgUrl(url))
-    return () => void (live = false)
-  }, [card.kind === 'figure' ? card.src : card.kind === 'source' ? card.source : '', card.kind === 'figure' ? card.ref?.file : '', isSourceImage, desk])
-
-  const initialQmd = useMemo(() => {
-    if (!editing) return ''
-    if (card.kind === 'idea') return card.text
-    if (card.kind === 'paragraph' && paraNode) return toQmd(paraNode.type.schema.node('doc', null, [paraNode])).trim()
-    return ''
-  }, [editing, card.id])
-
-  const commitEdit = (qmd: string) => {
-    if (card.kind === 'idea') {
-      canvasStore.commit(updateCard(canvas, card.id, (c) => (c.kind === 'idea' ? editIdeaCard(c, qmd, new Date().toISOString(), true) : c)))
-    } else if (card.kind === 'paragraph' && paraNode) {
-      desk.editParagraphText(card.ref, qmd)
-    }
-    onStopEdit()
-  }
-
-  const ideaHtml = useMemo(() => {
-    if (card.kind !== 'idea' || !card.text.trim()) return ''
-    try {
-      const blocks = (parse(card.text).doc.content ?? []).filter((n) => n.type !== 'frontmatter')
-      return blocks.map((n) => nodeHtml(schema.nodeFromJSON(n))).join('')
-    } catch {
-      return qmdHtml(card.text)
-    }
-  }, [card.kind === 'idea' ? card.text : '', project.version])
-  const paraHtml = useMemo(() => (card.kind === 'paragraph' && paraNode ? nodeHtml(paraNode) : ''), [paraNode, project.version])
-  const noteText = card.kind === 'note' ? noteObj?.body || card.snapshot || t('（内容不明）') : ''
-  const noteHtml = useMemo(() => (card.kind === 'note' ? qmdHtml(noteText) : ''), [noteText, project.version])
-  const figCap = card.kind === 'figure' ? figNode?.textContent || card.caption || '' : ''
-  const figCapHtml = useMemo(() => (figCap ? qmdInlineHtml(figCap) : ''), [figCap, project.version])
-  const label = card.kind === 'paragraph' && paraNode?.type.name === 'div' ? divLabel(paraNode.attrs.attrs).name : ''
-  const paraText =
-    card.kind === 'paragraph'
-      ? paraNode
-        ? (paraNode.type.name === 'div' && paraNode.firstChild?.type.name === 'heading'
-            ? paraNode.firstChild.textContent
-            : topicSentence(paraNode.type.name === 'div' ? paraNode.child(0) : paraNode) || paraNode.textContent || paraNode.type.name)
-        : project.lastText(card.ref) || card.snapshot || t('（内容不明）')
-      : ''
-  const richHtml = card.kind === 'idea' ? ideaHtml : card.kind === 'paragraph' ? (paraNode ? paraHtml : qmdHtml(paraText)) : card.kind === 'note' ? noteHtml : ''
-  const imageBase = card.kind === 'paragraph' ? card.ref.file : card.kind === 'note' ? card.file : desk.path
-
-  useEffect(() => {
-    if (!lightbox) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        setLightbox(null)
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [lightbox])
-
-  useEffect(() => {
-    const root = richRef.current
-    if (editing || !root || !richHtml) return
-    let live = true
-    const label = t('画像を拡大')
-    const attach = (fig: HTMLElement, img: HTMLImageElement) => {
-      if (fig.querySelector('.canvas-fig-zoom')) return
-      const wrap = document.createElement('span')
-      wrap.className = 'canvas-fig-img-wrap'
-      img.replaceWith(wrap)
-      wrap.append(img)
-      const btn = document.createElement('button')
-      btn.type = 'button'
-      btn.className = 'canvas-fig-zoom icon is-small'
-      btn.setAttribute('aria-label', label)
-      btn.title = label
-      btn.innerHTML = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.4 10.4 13.5 13.5" /></svg>'
-      btn.addEventListener('pointerdown', (e) => e.stopPropagation())
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation()
-        const cap = fig.querySelector('figcaption')?.textContent?.trim() || img.alt || undefined
-        setLightbox({ url: img.src, caption: cap })
-      })
-      wrap.append(btn)
-    }
-    root.querySelectorAll<HTMLElement>('figure[data-src]').forEach((fig) => {
-      const existing = fig.querySelector<HTMLImageElement>('img')
-      if (existing) return attach(fig, existing)
-      void desk.image(fig.dataset.src!, imageBase).then((url) => {
-        if (!live || !url || fig.querySelector('img')) return
-        const img = document.createElement('img')
-        img.src = url
-        img.draggable = false
-        fig.prepend(img)
-        attach(fig, img)
-      })
-    })
-    return () => void (live = false)
-  }, [editing, richHtml, imageBase, desk])
-
-  const noteKindClass = card.kind === 'note' && noteObj?.kind === 'todo' ? ' is-todo' : ''
-  const noteDoneClass = card.kind === 'note' && noteObj?.done ? ' is-done' : ''
-  const unplacedFigClass = card.kind === 'figure' && !card.ref ? ' is-unplaced' : ''
-  const paraEvidences = useMemo(
-    () => (card.kind === 'paragraph' ? (project.chapters.get(card.ref.file)?.sidecar.evidence.filter((e) => e.block === card.ref.block) ?? []) : []),
-    [card, project.version],
-  )
-  const paraNotes = useMemo(
-    () => (card.kind === 'paragraph' ? (project.chapters.get(card.ref.file)?.sidecar.notes.filter((n) => n.block === card.ref.block && !n.done) ?? []) : []),
-    [card, project.version],
-  )
-  const sourceExcerpt =
-    card.kind === 'source'
-      ? evObj
-        ? evObj.comment || (evObj.target.kind === 'text' ? evObj.target.quote.exact : '') || evObj.quote?.exact || ''
-        : card.snapshot || ''
-      : ''
-
-  return (
-    <div
-      ref={setRef}
-      data-canvas-card={card.id}
-      data-card-kind={card.kind}
-      className={`canvas-card is-${card.kind}${card.h !== undefined ? ' has-height' : ''}${selected ? ' is-selected' : ''}${editing ? ' is-editing' : ''}${parked ? ' is-parked' : ''}${lost ? ' is-lost' : ''}${wireTarget ? ' is-wire-target' : ''}${justPlaced ? ' is-just-placed' : ''}${isHere ? ' is-here' : ''}${noteKindClass}${noteDoneClass}${unplacedFigClass}`}
-      style={{ left: card.x, top: card.y, width: card.w ?? DEFAULT_CARD_W, ...(card.h !== undefined ? { height: card.h } : {}) }}
-      onPointerDown={onPointerDown}
-      onDoubleClick={(e) => {
-        e.stopPropagation()
-        if (card.kind === 'idea' || (card.kind === 'paragraph' && !lost && paraNode?.isTextblock)) onStartEdit()
-      }}
-    >
-      {/* ヘッダ（キャンバス専用のカードは名無しにして用途を限定しない） */}
-      {(card.kind !== 'idea' || lost) && (
-        <div className="canvas-card-head">
-          {card.kind === 'paragraph' && (
-            <>
-              {isHere && <i className="canvas-here-dot" title={t('いま編集している段落')} />}
-              <span className="canvas-card-meta">{project.title(card.ref.file)}</span>
-              {label && <span className="canvas-card-tag">{label}</span>}
-            </>
-          )}
-          {card.kind === 'figure' && (
-            <>
-              <Icon name="image" />
-              <span className="canvas-card-meta">{card.ref ? project.title(card.ref.file) : t('未配置の図')}</span>
-              {figNode && labelOf(figNode.toJSON() as Json) && <span className="canvas-card-tag">#{labelOf(figNode.toJSON() as Json)}</span>}
-            </>
-          )}
-          {card.kind === 'note' && (
-            <>
-              <Icon name={noteObj?.kind === 'todo' ? 'flag' : noteObj?.kind === 'plan' ? 'plan' : 'note'} />
-              <span className="canvas-card-meta">
-                {[noteObj?.kind ? t(DRAFT_NAMES[noteObj.kind]) : t('メモ'), project.title(card.file)].filter(Boolean).join(t(' ・ '))}
-              </span>
-            </>
-          )}
-          {card.kind === 'source' && (
-            <>
-              <Icon name="doc" />
-              <span className="canvas-card-meta">{fileName(card.source)}</span>
-              {evObj && <span className="canvas-card-tag">p.{evObj.target.page}</span>}
-            </>
-          )}
-          {lost && <span className="canvas-lost-pill">{card.kind === 'source' ? t('資料にありません') : t('原稿にありません')}</span>}
-        </div>
-      )}
-
-      {/* 本文 */}
-      <div className="canvas-card-body">
-        {editing ? (
-          <CanvasCardEditor
-            key={card.id}
-            initialQmd={initialQmd}
-            ariaLabel={card.kind === 'idea' ? t('カードの内容') : t('段落の内容')}
-            onCommit={commitEdit}
-          />
-        ) : card.kind === 'idea' ? (
-          card.text.trim() ? (
-            <div ref={richRef} className="canvas-card-rich reading" dangerouslySetInnerHTML={{ __html: ideaHtml }} />
-          ) : (
-            <p className="canvas-card-text is-placeholder">{t('ダブルクリックして書く…')}</p>
-          )
-        ) : card.kind === 'paragraph' ? (
-          <>
-            <div ref={richRef} className="canvas-card-rich reading" dangerouslySetInnerHTML={{ __html: richHtml }} />
-            {(paraEvidences.length > 0 || paraNotes.length > 0) && (
-              <div className="canvas-ev-chips" onPointerDown={(e) => e.stopPropagation()}>
-                {paraEvidences.map((ev, idx) => (
-                  <button
-                    key={ev.id}
-                    type="button"
-                    className="canvas-ev-chip"
-                    title={t('クリックでキャンバスに資料を置く（⌥ で資料を開く）')}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      if (e.altKey || e.shiftKey) {
-                        openSource?.(ev.source, ev.id)
-                        return
-                      }
-                      const existing = canvas.cards.find(
-                        (c) => c.kind === 'source' && (c.evidenceId === ev.id || (!c.evidenceId && c.source === ev.source)),
-                      )
-                      if (existing) {
-                        requestFocusCard(existing.id)
-                        return
-                      }
-                      const id = newId()
-                      const nextCard: SourceCard = {
-                        id,
-                        kind: 'source',
-                        x: Math.round(card.x - (DEFAULT_CARD_W + 48)),
-                        y: Math.round(card.y + idx * 36),
-                        source: ev.source,
-                        file: card.ref.file,
-                        evidenceId: ev.id,
-                        snapshot: ev.comment || (ev.target.kind === 'text' ? ev.target.quote.exact : '') || fileName(ev.source),
-                      }
-                      canvasStore.commit(addCard(canvas, nextCard))
-                    }}
-                  >
-                    <Icon name="doc" />
-                    <span>{fileName(ev.source)}</span>
-                  </button>
-                ))}
-                {paraNotes.map((n, idx) => (
-                  <button
-                    key={n.id}
-                    type="button"
-                    className={`canvas-note-chip${n.kind === 'todo' ? ' is-todo' : ''}`}
-                    title={t('クリックでキャンバスにメモを置く（⌥ で原稿を表示）')}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      if (e.altKey || e.shiftKey) {
-                        desk.reveal(card.ref.file, { block: card.ref.block, quote: n.quote })
-                        return
-                      }
-                      const existing = canvas.cards.find((c) => c.kind === 'note' && c.file === card.ref.file && c.noteId === n.id)
-                      if (existing) {
-                        requestFocusCard(existing.id)
-                        return
-                      }
-                      const id = newId()
-                      const nextCard: NoteCard = {
-                        id,
-                        kind: 'note',
-                        x: Math.round(card.x + (card.w ?? DEFAULT_CARD_W) + 48),
-                        y: Math.round(card.y + idx * 36),
-                        file: card.ref.file,
-                        noteId: n.id,
-                        snapshot: n.body,
-                      }
-                      canvasStore.commit(addCard(canvas, nextCard))
-                    }}
-                  >
-                    <Icon name={n.kind === 'todo' ? 'flag' : n.kind === 'plan' ? 'plan' : 'note'} />
-                    <span>{n.body.replace(/\s+/g, ' ').trim().slice(0, 18) || t('メモ')}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
-        ) : card.kind === 'figure' ? (
-          <div className="canvas-fig-body">
-            {imgUrl ? (
-              <div className="canvas-fig-tray">
-                <img src={imgUrl} alt={card.caption || card.src} draggable={false} />
-                <button
-                  type="button"
-                  className="canvas-fig-zoom icon is-small"
-                  aria-label={t('画像を拡大')}
-                  title={t('画像を拡大')}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => (e.stopPropagation(), setLightbox({ url: imgUrl, caption: figCap || undefined }))}
-                >
-                  <Icon name="search" />
-                </button>
-              </div>
-            ) : (
-              <p className="quiet">{card.src}</p>
-            )}
-            {figCap && <p className="canvas-fig-cap" dangerouslySetInnerHTML={{ __html: figCapHtml }} />}
-          </div>
-        ) : card.kind === 'source' ? (
-          <div className="canvas-fig-body">
-            {isSourceImage && imgUrl && (
-              <div className="canvas-fig-tray">
-                <img src={imgUrl} alt={fileName(card.source)} draggable={false} />
-                <button
-                  type="button"
-                  className="canvas-fig-zoom icon is-small"
-                  aria-label={t('画像を拡大')}
-                  title={t('画像を拡大')}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => (e.stopPropagation(), setLightbox({ url: imgUrl, caption: fileName(card.source) }))}
-                >
-                  <Icon name="search" />
-                </button>
-              </div>
-            )}
-            {sourceExcerpt ? (
-              <p className="canvas-card-text">{sourceExcerpt}</p>
-            ) : !isSourceImage ? (
-              <p className="quiet">{card.source}</p>
-            ) : null}
-          </div>
-        ) : (
-          <div ref={richRef} className="canvas-card-rich reading" dangerouslySetInnerHTML={{ __html: noteHtml }} />
-        )}
-      </div>
-      {lightbox &&
-        createPortal(
-          <div
-            className="canvas-lightbox"
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('画像を拡大')}
-            onClick={() => setLightbox(null)}
-            onPointerDown={(e) => e.stopPropagation()}
-          >
-            <div className="canvas-lightbox-inner" onClick={(e) => e.stopPropagation()}>
-              <button type="button" className="canvas-lightbox-close icon" aria-label={t('閉じる')} onClick={() => setLightbox(null)}>
-                <Icon name="x" />
-              </button>
-              <div className="canvas-lightbox-frame">
-                <img src={lightbox.url} alt={lightbox.caption ?? ''} />
-              </div>
-              {lightbox.caption && <p className="canvas-lightbox-cap">{lightbox.caption}</p>}
-            </div>
-          </div>,
-          document.body,
-        )}
-
-      {/* 孤立カードの下部アクション */}
-      {!editing && card.kind === 'paragraph' && lost && (
-        <div className="canvas-lost-acts">
-          <button type="button" className="btn is-small is-fill" onClick={() => onRevertOrphan(paraText)}>
-            <Icon name="restore" />
-            {t('カードに戻す')}
-          </button>
-          <button type="button" className="icon is-small is-danger" aria-label={t('キャンバスから外す')} title={t('キャンバスから外す')} onClick={onRemove}>
-            <Icon name="x" />
-          </button>
-        </div>
-      )}
-
-      {/* ホバー／選択時のフローティングアクション */}
-      {!editing && !(card.kind === 'paragraph' && lost) && (
-        <div className="canvas-card-acts float" onPointerDown={(e) => e.stopPropagation()}>
-          {card.kind === 'idea' && (
-            <>
-              <button type="button" className="btn is-small" onClick={() => startPlacingIdea(card.id, card.text)}>
-                <Icon name="into" />
-                {t('原稿に入れる…')}
-              </button>
-              <button type="button" className="icon is-small" aria-label={t('編集')} title={t('編集')} onClick={onStartEdit}>
-                <Icon name="pencil" />
-              </button>
-            </>
-          )}
-          {card.kind === 'paragraph' && !lost && (
-            <>
-              <button type="button" className="icon is-small" aria-label={t('原稿で表示')} title={t('原稿で表示')} onClick={() => desk.reveal(card.ref.file, { block: card.ref.block, quote: null })}>
-                <Icon name="goto" />
-              </button>
-              {paraNode?.isTextblock && (
-                <button type="button" className="icon is-small" aria-label={t('編集')} title={t('編集')} onClick={onStartEdit}>
-                  <Icon name="pencil" />
-                </button>
-              )}
-            </>
-          )}
-          {card.kind === 'figure' && card.ref && !lost && (
-            <button type="button" className="icon is-small" aria-label={t('原稿で表示')} title={t('原稿で表示')} onClick={() => desk.reveal(card.ref!.file, { block: card.ref!.block, quote: null })}>
-              <Icon name="goto" />
-            </button>
-          )}
-          {card.kind === 'source' && !lost && openSource && (
-            <button type="button" className="btn is-small" onClick={() => openSource(card.source, card.evidenceId ?? null)}>
-              <Icon name="goto" />
-              {t('資料を開く')}
-            </button>
-          )}
-          <button
-            type="button"
-            className="icon is-small is-danger"
-            aria-label={card.kind === 'idea' ? t('削除') : t('キャンバスから外す')}
-            title={card.kind === 'idea' ? t('削除') : t('キャンバスから外す')}
-            onClick={onRemove}
-          >
-            <Icon name={card.kind === 'idea' ? 'trash' : 'x'} />
-          </button>
-        </div>
-      )}
-
-      {/* 4辺の接続ポート */}
-      {(['n', 'e', 's', 'w'] as PortSide[]).map((side) => (
-        <span
-          key={side}
-          className={`canvas-port is-${side}`}
-          title={t('ドラッグして矢印をつなぐ（⌥ で種類切替）')}
-          onPointerDown={(e) => onPortDown(e, side)}
-        />
-      ))}
-
-      {/* 4辺・4隅のリサイズハンドル（ダブルクリックで高さを自動に戻す） */}
-      {!editing && (
-        <>
-          {(['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'] as ResizeDir[]).map((dir) => (
-            <div
-              key={dir}
-              className={`canvas-card-resize is-${dir}`}
-              onPointerDown={(e) => onResizeDown(e, dir)}
-              onDoubleClick={(e) => {
-                e.stopPropagation()
-                onResizeReset()
-              }}
-            />
-          ))}
-        </>
-      )}
-    </div>
-  )
-}
-
-function AddFromManuscriptPicker({ center, close }: { center: { x: number; y: number }; close: () => void }) {
-  const desk = useDesk()
-  const { project } = desk
-  const { canvas, canvasStore } = project
-  const box = useOutside<HTMLDivElement>(true, close)
-  const [tab, setTab] = useState<'paragraph' | 'figure' | 'note' | 'source'>('paragraph')
-  const [query, setQuery] = useState('')
-  const [sourceFiles, setSourceFiles] = useState<string[]>([])
-  useEffect(() => {
-    let live = true
-    void project.backend.listSources().then((list) => live && setSourceFiles(list), () => {})
-    return () => void (live = false)
-  }, [project])
-  const q = query.trim().toLowerCase()
-
-  const paragraphs = useMemo(() => {
-    const out: { ref: Ref; chapter: string; text: string }[] = []
-    for (const file of project.shelf) {
-      const ch = project.title(file)
-      project.chapters.get(file)?.doc.forEach((n) => {
-        if (n.type.name === 'frontmatter' || n.type.name === 'figure' || !n.attrs.bid) return
-        const text = topicSentence(n.type.name === 'div' ? n.child(0) : n) || n.textContent.trim()
-        if (!text) return
-        if (!q || text.toLowerCase().includes(q) || ch.toLowerCase().includes(q)) out.push({ ref: { file, block: n.attrs.bid }, chapter: ch, text })
-      })
-    }
-    return out.slice(0, 60)
-  }, [project.version, q])
-
-  const figures = useMemo(() => {
-    const out: { ref: Ref; chapter: string; src: string; caption: string }[] = []
-    for (const file of project.shelf) {
-      const ch = project.title(file)
-      project.chapters.get(file)?.doc.forEach((n) => {
-        if (n.type.name !== 'figure' || !n.attrs.bid) return
-        const src = String(n.attrs.src ?? '')
-        const caption = n.textContent.trim() || parseAttrs(n.attrs.attrs).id || src
-        if (!q || caption.toLowerCase().includes(q) || src.toLowerCase().includes(q) || ch.toLowerCase().includes(q)) {
-          out.push({ ref: { file, block: n.attrs.bid }, chapter: ch, src, caption })
-        }
-      })
-    }
-    return out
-  }, [project.version, q])
-
-  const notes = useMemo(() => {
-    const out: { file: string; noteId: string; chapter: string; body: string }[] = []
-    for (const file of project.shelf) {
-      const ch = project.title(file)
-      for (const n of project.chapters.get(file)?.sidecar.notes ?? []) {
-        if (!q || n.body.toLowerCase().includes(q) || ch.toLowerCase().includes(q)) {
-          out.push({ file, noteId: n.id, chapter: ch, body: n.body })
-        }
-      }
-    }
-    return out.slice(0, 60)
-  }, [project.version, q])
-
-  const offset = (canvas.cards.length % 5) * 18
-  const placeAt = { x: Math.round(center.x - DEFAULT_CARD_W / 2 + offset), y: Math.round(center.y - DEFAULT_CARD_H / 2 + offset) }
-
-  const addImageFile = async () => {
-    const files = await choose('image/*')
-    const [file] = files
-    if (!file) return
-    const data = new Uint8Array(await file.arrayBuffer())
-    const path = await project.backend.addFile('figures', file.name, data)
-    const card: FigureCard = { id: newId(), kind: 'figure', ...placeAt, src: path, caption: file.name }
-    canvasStore.commit(addCard(canvas, card))
-    close()
-  }
-
-  return (
-    <div ref={box} className="canvas-picker float" onPointerDown={(e) => e.stopPropagation()}>
-      <div className="canvas-picker-head">
-        <div className="seg" role="tablist">
-          <button type="button" role="tab" className={tab === 'paragraph' ? 'is-on' : ''} aria-selected={tab === 'paragraph'} onClick={() => setTab('paragraph')}>
-            {t('段落')}
-          </button>
-          <button type="button" role="tab" className={tab === 'figure' ? 'is-on' : ''} aria-selected={tab === 'figure'} onClick={() => setTab('figure')}>
-            {t('図')}
-          </button>
-          <button type="button" role="tab" className={tab === 'note' ? 'is-on' : ''} aria-selected={tab === 'note'} onClick={() => setTab('note')}>
-            {t('メモ')}
-          </button>
-          <button type="button" role="tab" className={tab === 'source' ? 'is-on' : ''} aria-selected={tab === 'source'} onClick={() => setTab('source')}>
-            {t('資料')}
-          </button>
-        </div>
-        <input type="search" aria-label={t('絞り込み')} placeholder={t('絞り込み…')} value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
-      </div>
-      <div className="canvas-picker-list">
-        {tab === 'paragraph' &&
-          (paragraphs.length ? (
-            paragraphs.map((item) => {
-              const already = !!findCardByRef(canvas, item.ref)
-              return (
-                <button
-                  key={refKey(item.ref)}
-                  type="button"
-                  className="canvas-picker-item"
-                  disabled={already}
-                  onClick={() => {
-                    const card: ParagraphCard = { id: newId(), kind: 'paragraph', ...placeAt, ref: item.ref, snapshot: item.text }
-                    canvasStore.commit(addCard(canvas, card))
-                    close()
-                  }}
-                >
-                  <small>{item.chapter}</small>
-                  <span>{item.text.slice(0, 72)}</span>
-                </button>
-              )
-            })
-          ) : (
-            <p className="quiet">{t('該当する段落がありません')}</p>
-          ))}
-        {tab === 'figure' && (
-          <>
-            <button type="button" className="canvas-picker-item is-action" onClick={() => void addImageFile()}>
-              <Icon name="image" />
-              <span>{t('画像ファイルを追加…')}</span>
-            </button>
-            {figures.map((item) => {
-              const already = !!findCardByRef(canvas, item.ref)
-              return (
-                <button
-                  key={refKey(item.ref)}
-                  type="button"
-                  className="canvas-picker-item"
-                  disabled={already}
-                  onClick={() => {
-                    const card: FigureCard = { id: newId(), kind: 'figure', ...placeAt, ref: item.ref, src: item.src, caption: item.caption }
-                    canvasStore.commit(addCard(canvas, card))
-                    close()
-                  }}
-                >
-                  <small>{item.chapter}</small>
-                  <span>{item.caption.slice(0, 72)}</span>
-                </button>
-              )
-            })}
-          </>
-        )}
-        {tab === 'note' &&
-          (notes.length ? (
-            notes.map((item) => {
-              const already = canvas.cards.some((c) => c.kind === 'note' && c.file === item.file && c.noteId === item.noteId)
-              return (
-                <button
-                  key={`${item.file}#${item.noteId}`}
-                  type="button"
-                  className="canvas-picker-item"
-                  disabled={already}
-                  onClick={() => {
-                    const card: NoteCard = { id: newId(), kind: 'note', ...placeAt, file: item.file, noteId: item.noteId, snapshot: item.body }
-                    canvasStore.commit(addCard(canvas, card))
-                    close()
-                  }}
-                >
-                  <small>{item.chapter}</small>
-                  <span>{item.body.slice(0, 72)}</span>
-                </button>
-              )
-            })
-          ) : (
-            <p className="quiet">{t('該当するメモがありません')}</p>
-          ))}
-        {tab === 'source' &&
-          (() => {
-            const evItems = project.shelf.flatMap((file) => {
-              const ch = project.title(file)
-              return (project.chapters.get(file)?.sidecar.evidence ?? [])
-                .filter((ev) => {
-                  const txt = `${fileName(ev.source)} ${ev.comment} ${ev.target.kind === 'text' ? ev.target.quote.exact : ''} ${ch}`.toLowerCase()
-                  return !q || txt.includes(q)
-                })
-                .map((ev) => ({ file, ch, ev }))
-            })
-            const fileItems = sourceFiles.filter((src) => !q || fileName(src).toLowerCase().includes(q) || src.toLowerCase().includes(q))
-            if (!evItems.length && !fileItems.length) return <p className="quiet">{t('該当する資料がありません')}</p>
-            return (
-              <>
-                {fileItems.map((src) => {
-                  const already = canvas.cards.some((c) => c.kind === 'source' && !c.evidenceId && c.source === src)
-                  return (
-                    <button
-                      key={`src:${src}`}
-                      type="button"
-                      className="canvas-picker-item"
-                      disabled={already}
-                      onClick={() => {
-                        const card: SourceCard = { id: newId(), kind: 'source', ...placeAt, source: src }
-                        canvasStore.commit(addCard(canvas, card))
-                        close()
-                      }}
-                    >
-                      <small>{t('資料')}</small>
-                      <span>{fileName(src)}</span>
-                    </button>
-                  )
-                })}
-                {evItems.map(({ file, ch, ev }) => {
-                  const already = canvas.cards.some((c) => c.kind === 'source' && c.evidenceId === ev.id)
-                  const excerpt = ev.comment || (ev.target.kind === 'text' ? ev.target.quote.exact : '') || fileName(ev.source)
-                  return (
-                    <button
-                      key={`ev:${file}#${ev.id}`}
-                      type="button"
-                      className="canvas-picker-item"
-                      disabled={already}
-                      onClick={() => {
-                        const card: SourceCard = {
-                          id: newId(),
-                          kind: 'source',
-                          ...placeAt,
-                          source: ev.source,
-                          file,
-                          evidenceId: ev.id,
-                          snapshot: excerpt,
-                        }
-                        canvasStore.commit(addCard(canvas, card))
-                        close()
-                      }}
-                    >
-                      <small>{[fileName(ev.source), ch, `p.${ev.target.page}`].join(t(' ・ '))}</small>
-                      <span>{excerpt.slice(0, 72)}</span>
-                    </button>
-                  )
-                })}
-              </>
-            )
-          })()}
-      </div>
-    </div>
-  )
-}
-
-function GroupJumpMenu({
-  groups,
-  cards,
-  jump,
-  close,
-}: {
-  groups: CanvasGroup[]
-  cards: CanvasCard[]
-  jump: (g: CanvasGroup) => void
-  close: () => void
-}) {
-  const box = useOutside<HTMLDivElement>(true, close)
-  return (
-    <div ref={box} className="canvas-group-menu float" role="menu" onPointerDown={(e) => e.stopPropagation()}>
-      {groups.map((g) => (
-        <button key={g.id} type="button" role="menuitem" onClick={() => jump(g)}>
-          <i className={`canvas-tone-dot tone-${g.tone ?? 'default'}`} />
-          <span className="grow">{g.title || t('無題のグループ')}</span>
-          <small className="num">{t('{n}枚', { n: cardsInGroup(g, cards).length })}</small>
-        </button>
-      ))}
     </div>
   )
 }

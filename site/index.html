@@ -44,7 +44,7 @@ h1, h2, h3, .big { font-family: var(--mincho); font-weight: 700; font-feature-se
 h2 { font-size: clamp(29px, 3.7vw, 50px); line-height: 1.42 }
 h3 { font-size: clamp(21px, 1.9vw, 26px); line-height: 1.5 }
 h2 span, .big span { display: inline-block }
-.page[lang=ja] :is(h3, h2 span, .lead span, small, dd, .head p, .plan p, .canvas-sec .points p, .answers p, figcaption p, figcaption, .own li span, .own li b), .facing > p[lang=ja] { word-break: auto-phrase }
+.page[lang=ja] :is(h3, h2 span, .lead span, small, dd, .head p, .ask-intro p, .plan p, .canvas-sec .points p, .answers p, figcaption p, figcaption, .own li span, .own li b), .facing > p[lang=ja] { word-break: auto-phrase }
 p { text-wrap: pretty }
 img { display: block; width: 100%; height: auto }
 small span { display: inline-block }
@@ -102,11 +102,11 @@ small a + i { display: inline-block; width: 1.4em }
   .page[lang=ja] .hero .logo { position: absolute; left: var(--m); top: 30px }
   .page[lang=ja] h1 { grid-area: h1; align-self: center; writing-mode: vertical-rl; font-size: clamp(42px, min(5.3vw, 7.6svh), 76px); line-height: 1.62; letter-spacing: .03em; white-space: nowrap }
   .page[lang=ja] h1 span { display: block }
-  .page[lang=ja] h1 span + span { margin-block-start: 0; padding-inline-start: 2.9em }
-  .page[lang=ja] .hero .lead { grid-area: lead; align-self: start; writing-mode: vertical-rl; font: 500 clamp(15px, min(1.42vw, 2.3svh), 21px)/2.1 var(--mincho); margin-top: clamp(20px, 6svh, 64px); letter-spacing: .06em }
+  .page[lang=ja] h1 span + span { margin-block-start: 0; padding-inline-start: 2.2em }
+  .page[lang=ja] .hero .lead { grid-area: lead; align-self: start; writing-mode: vertical-rl; font: 500 clamp(15px, min(1.42vw, 2.3svh), 21px)/2.1 var(--mincho); margin-top: clamp(12px, 3svh, 36px); letter-spacing: .06em }
   .page[lang=ja] .lead span { display: block }
   .page[lang=ja] .hero .do { grid-area: do; width: 13em; padding-bottom: 6px }
-  .page[lang=ja] .art { grid-area: art; width: 113%; margin-left: -5% }
+  .page[lang=ja] .hero-vis { grid-area: art; width: 110%; margin-left: -4% }
   .page[lang=en] .hero { grid-template: 'logo logo' auto 'h1 h1' auto 'lead art' auto 'do art' 1fr / minmax(0, 21.5em) minmax(0, 1fr); column-gap: 24px; padding-block: 24px 40px }
   .page[lang=en] .hero .logo { --s: 66px }
   .page[lang=en] .hero .logo { grid-area: logo }
@@ -114,7 +114,7 @@ small a + i { display: inline-block; width: 1.4em }
   .page[lang=en] h1 span { display: block; white-space: nowrap }
   .page[lang=en] .hero .lead { grid-area: lead; margin: clamp(28px, 5svh, 56px) 0 28px; font-size: 18px; line-height: 1.6 }
   .page[lang=en] .hero .do { grid-area: do }
-  .page[lang=en] .art { grid-area: art; width: 100%; max-width: 980px; margin-top: clamp(-150px, -9.4vw, -60px); justify-self: end }
+  .page[lang=en] .hero-vis { grid-area: art; width: 100%; max-width: 900px; margin-top: clamp(-28px, -2vw, 0px); justify-self: end; align-self: start }
 }
 
 /* ───── 思考のキャンバス ───── */
@@ -125,6 +125,9 @@ small a + i { display: inline-block; width: 1.4em }
 .canvas-sec .points p { color: var(--soft); font-size: 15px; line-height: 1.85 }
 
 /* ───── 一文と、四つの問い ───── */
+.ask-intro { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px clamp(32px, 5vw, 72px); align-items: center }
+.ask-intro p { margin-top: 22px; max-width: 30em; color: var(--soft) }
+.ask-intro .art { width: 100%; margin: 0; max-width: none }
 .ask .rows { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 500px); gap: 0 clamp(60px, 12vw, 200px); margin-top: clamp(56px, 7vw, 112px) }
 .quote { position: sticky; top: max(24px, calc(50svh - 220px)); align-self: start; margin-bottom: 120px }
 .quote p { font: 500 clamp(19px, 1.9vw, 27px)/2.1 var(--mincho); line-break: strict; transition: color .3s }
@@ -262,13 +265,13 @@ small a + i { display: inline-block; width: 1.4em }
   .page[lang=ja] .hero .do { width: auto; grid-template-columns: auto auto; justify-content: start; gap: 14px; align-items: center }
   .page[lang=ja] .hero .do small { grid-column: 1 / -1 }
   .page[lang=ja] h1 { font-size: clamp(42px, 5.9vw, 62px); align-self: start }
-  .page[lang=ja] .art { width: 100%; margin-left: 0 }
+  .page[lang=ja] .hero-vis { width: 100%; margin-left: 0 }
 }
 @media (min-width: 761px) and (max-width: 1000px) {
   .page[lang=en] .hero { grid-template: 'logo logo' auto 'h1 h1' auto 'lead do' auto 'art art' auto / minmax(0, 1fr) auto; column-gap: 40px }
   .page[lang=en] h1 { font-size: 7.5vw }
   .page[lang=en] .hero .do { margin-top: clamp(28px, 5svh, 56px) }
-  .page[lang=en] .art { margin-top: 0; max-width: 780px; justify-self: center }
+  .page[lang=en] .hero-vis { margin-top: 12px; max-width: 780px; justify-self: center }
 }
 @media (max-width: 1040px) {
   .ask .rows { gap: 0 64px }
@@ -277,7 +280,8 @@ small a + i { display: inline-block; width: 1.4em }
   .index .in { grid-template-columns: minmax(0, 1fr) }
 }
 @media (max-width: 860px) {
-  .head, .ask .rows, .canvas-sec .points, .make .set, .away > div, .colophon .in { grid-template-columns: minmax(0, 1fr) }
+  .head, .ask-intro, .ask .rows, .canvas-sec .points, .make .set, .away > div, .colophon .in { grid-template-columns: minmax(0, 1fr) }
+  .ask-intro .art { max-width: 560px; justify-self: center }
   .head { align-items: start }
   /* 線は、段落から4つの問いへ縦に下りる */
   .tied { display: none }
@@ -302,7 +306,8 @@ small a + i { display: inline-block; width: 1.4em }
   .page[lang=ja] .hero { grid-template: 'logo h1' auto 'lead h1' 1fr 'do do' auto 'art art' auto / minmax(0, 1fr) auto }
   .page[lang=en] .hero { grid-template: 'logo' auto 'h1' auto 'lead' auto 'do' auto 'art' auto / minmax(0, 1fr) }
   .hero .logo { grid-area: logo; --s: 58px; align-self: start }
-  .hero h1 { grid-area: h1 } .hero .lead { grid-area: lead } .hero .do { grid-area: do } .hero .art { grid-area: art }
+  .hero h1 { grid-area: h1 } .hero .lead { grid-area: lead } .hero .do { grid-area: do } .hero .art, .hero .hero-vis { grid-area: art }
+  .hero .hero-vis { margin: 28px 0 0; max-width: 540px; width: 100%; justify-self: center }
   .lang { top: 12px }
   .page[lang=ja] h1 { writing-mode: vertical-rl; margin-top: 48px; font-size: clamp(38px, 12.2vw, 62px); line-height: 1.5; letter-spacing: .02em; white-space: nowrap }
   .page[lang=ja] h1 span { display: block }
@@ -352,7 +357,7 @@ small a + i { display: inline-block; width: 1.4em }
     <p class="lead">Explore ideas freely on a canvas beside your book, pull them into the manuscript when ready, and keep every link and earlier draft attached.</p>
     <div class="do"><a class="btn dl" href="https://github.com/kekeho/fude/releases/tag/latest" data-os="Download for {os}">Download</a><a class="btn go sub" href="demo/en.html">Try it here</a><small><span>macOS, Windows, Linux,</span> <span>Android, and iOS (in development)</span><br><a href="https://github.com/kekeho/fude/releases/tag/latest">Other platforms</a><i></i><a href="manual-en/index.html">Manual</a></small></div>
   </div>
-  <div class="art" role="img" aria-label="A book drawn in brush strokes. On the left page is a paragraph of the manuscript, on the right a handwritten note on graph paper, and a red line joins one sentence to the formula in the note"><picture class="l book"><source media="(max-width: 760px)" srcset="img/art-book-s-light.webp" width="960" height="721"><img src="img/art-book-light.webp" width="1480" height="1112" alt="" loading="lazy"></picture><picture class="k book"><source media="(max-width: 760px)" srcset="img/art-book-s-dark.webp" width="960" height="721"><img src="img/art-book-dark.webp" width="1480" height="1112" alt="" loading="lazy"></picture><div class="ms"><picture class="l"><img src="img/en-art-ms-light.webp" width="1000" height="831" alt="" loading="lazy"></picture><picture class="k"><img src="img/en-art-ms-dark.webp" width="1000" height="831" alt="" loading="lazy"></picture></div><div class="note"><img src="img/en-art-note.webp" width="760" height="946" alt="" loading="lazy"></div><img class="tie wide" src="img/en-art-line-wide.webp" width="522" height="127" alt="" loading="lazy" style="left:36.65%;top:62.051%;width:26.1%"><img class="tie tall" src="img/en-art-line-tall.webp" width="209" height="974" alt="" loading="lazy" style="left:77.25%;top:37.552%;width:17.417%"></div>
+  <div class="hero-vis" role="img" aria-label="On the left, a quiet dot-grid canvas holds a figure, a dashed idea card, a note, and a source connected by solid logic arrows and dashed loose arrows. A vermilion brush stroke weaves the idea card into a linear manuscript page on the right"><picture class="l"><img src="img/en-hero-canvas-light.webp" width="1200" height="900" alt="" fetchpriority="high"></picture><picture class="k"><img src="img/en-hero-canvas-dark.webp" width="1200" height="900" alt="" fetchpriority="high"></picture></div>
 </header>
 
 <main>
@@ -367,7 +372,10 @@ small a + i { display: inline-block; width: 1.4em }
 </div></section>
 
 <section class="ask band"><div class="wrap">
-  <div class="head"><h2><span>Six months from now,</span> <span>the sentence answers</span> <span>your questions</span></h2><p>The logic you wired on the canvas, your margin notes, the sources behind each claim, and your earlier wordings all stay attached to the sentence. Six months later, every sentence still remembers why you wrote it.</p></div>
+  <div class="ask-intro">
+    <div><h2><span>Even as a single line,</span> <span>every sentence remembers why</span></h2><p>Weaving branching thoughts into linear prose shouldn’t erase how you got there. The notes, handwritten pages, PDF sources, logical premises, and earlier wordings stay attached to the sentence—so six months from now, the sentence still answers your questions.</p></div>
+    <div class="art" role="img" aria-label="A book drawn in brush strokes. On the left page is a paragraph of the manuscript, on the right a handwritten note on graph paper, and a red line joins one sentence to the formula in the note"><picture class="l book"><source media="(max-width: 760px)" srcset="img/art-book-s-light.webp" width="960" height="721"><img src="img/art-book-light.webp" width="1480" height="1112" alt="" loading="lazy"></picture><picture class="k book"><source media="(max-width: 760px)" srcset="img/art-book-s-dark.webp" width="960" height="721"><img src="img/art-book-dark.webp" width="1480" height="1112" alt="" loading="lazy"></picture><div class="ms"><picture class="l"><img src="img/en-art-ms-light.webp" width="1000" height="831" alt="" loading="lazy"></picture><picture class="k"><img src="img/en-art-ms-dark.webp" width="1000" height="831" alt="" loading="lazy"></picture></div><div class="note"><img src="img/en-art-note.webp" width="760" height="946" alt="" loading="lazy"></div><img class="tie wide" src="img/en-art-line-wide.webp" width="522" height="127" alt="" loading="lazy" style="left:36.65%;top:62.051%;width:26.1%"><img class="tie tall" src="img/en-art-line-tall.webp" width="209" height="974" alt="" loading="lazy" style="left:77.25%;top:37.552%;width:17.417%"></div>
+  </div>
   <div class="rows">
     <blockquote class="quote"><p>Computers therefore set their clocks by asking a time server, using NTP (the Network Time Protocol). By the time the server’s answer arrives, it is out of date by the network delay. NTP can measure only the round trip, so it <mark class="a">assumes that the outbound and return delays are equal</mark> and corrects for half of the total. When the assumption fails, <mark class="b">half the difference between the two delays remains as error</mark>.</p><footer><small>A paragraph from the sample book, <i>Time and Consensus</i></small></footer></blockquote>
     <div class="answers">
@@ -428,7 +436,7 @@ small a + i { display: inline-block; width: 1.4em }
 
 <section class="own band"><div class="wrap two">
   <div><h2>Your manuscript stays an ordinary file</h2>
-    <ul><li><b>Only standard Quarto markup goes into the file</b><span>Notes and evidence are kept in separate files, and history is kept in Git.</span></li><li><b>A paragraph you don’t touch doesn’t change</b><span>Opening and saving a file never rewraps your lines or rewrites your markup.</span></li><li><b>AI suggestions go in only when you press Apply</b><span>Choose the AI you use: the Claude Code, Codex, or Antigravity command, or the Anthropic, OpenAI, or Google API.</span></li><li><b>Stop using fude, and keep writing</b><span>The same files open as they are in any text editor, and in Quarto.</span></li></ul>
+    <ul><li><b>Only standard Quarto markup goes into the file</b><span>Canvas layouts, notes, and evidence live in separate files, and history is kept in Git.</span></li><li><b>A paragraph you don’t touch doesn’t change</b><span>Opening and saving a file never rewraps your lines or rewrites your markup.</span></li><li><b>AI suggestions go in only when you press Apply</b><span>Choose the AI you use: the Claude Code, Codex, or Antigravity command, or the Anthropic, OpenAI, or Google API.</span></li><li><b>Stop using fude, and keep writing</b><span>The same files open as they are in any text editor, and in Quarto.</span></li></ul>
   </div>
   <div>
     <div class="pair pane"><pre><i>::: {#def-hb}</i>
@@ -481,10 +489,10 @@ For events <i>$e$</i> and <i>$e'$</i>, we say that <i>$e$</i> <i>**</i>happened 
   <a class="lang" href="#en" lang="en">English</a>
   <div class="say">
     <h1><span>広がるアイデアを、</span><span>一本の文に編む</span></h1>
-    <p class="lead"><span>浮かんだ考えを自由に並べてつなぎ、まとまったところから原稿の段落へ。</span><span>編んだあとも、すべてのつながりと履歴が文に寄り添います。</span></p>
+    <p class="lead"><span>浮かんだ考えを並べてつなぎ、原稿の段落へ。</span><span>編んだあとも、つながりと履歴が文に寄り添う。</span></p>
     <div class="do"><a class="btn dl" href="https://github.com/kekeho/fude/releases/tag/latest" data-os="{os} 版をダウンロード">ダウンロード</a><a class="btn go sub" href="demo/index.html">試してみる</a><small><span>macOS、Windows、Linux、</span><span>Android、iOS（開発版）</span><br><a href="https://github.com/kekeho/fude/releases/tag/latest">ほかの OS 版</a><i></i><a href="manual/index.html">マニュアル</a></small></div>
   </div>
-  <div class="art" role="img" aria-label="筆で描いた本の左のページに原稿の段落、右のページに方眼紙の手書きメモがあり、原稿の一文とメモの式が朱色の線で結ばれている"><picture class="l book"><source media="(max-width: 760px)" srcset="img/art-book-s-light.webp" width="960" height="721"><img src="img/art-book-light.webp" width="1480" height="1112" alt="" loading="lazy"></picture><picture class="k book"><source media="(max-width: 760px)" srcset="img/art-book-s-dark.webp" width="960" height="721"><img src="img/art-book-dark.webp" width="1480" height="1112" alt="" loading="lazy"></picture><div class="ms"><picture class="l"><img src="img/art-ms-light.webp" width="1000" height="749" alt="" loading="lazy"></picture><picture class="k"><img src="img/art-ms-dark.webp" width="1000" height="749" alt="" loading="lazy"></picture></div><div class="note"><img src="img/art-note.webp" width="760" height="946" alt="" loading="lazy"></div><img class="tie wide" src="img/art-line-wide.webp" width="511" height="173" alt="" loading="lazy" style="left:37.2%;top:57.989%;width:25.55%"><img class="tie tall" src="img/art-line-tall.webp" width="215" height="1063" alt="" loading="lazy" style="left:77.25%;top:32.917%;width:17.917%"></div>
+  <div class="hero-vis" role="img" aria-label="左の思考のキャンバスに時空図、アイデアのカード、メモ、資料が論理の矢印とゆるい矢印で結ばれ、朱色の筆の線がアイデアを右の原稿ページの一本の段落へ編み込んでいる"><picture class="l"><img src="img/hero-canvas-light.webp" width="1200" height="900" alt="" fetchpriority="high"></picture><picture class="k"><img src="img/hero-canvas-dark.webp" width="1200" height="900" alt="" fetchpriority="high"></picture></div>
 </header>
 
 <main>
@@ -499,7 +507,10 @@ For events <i>$e$</i> and <i>$e'$</i>, we say that <i>$e$</i> <i>**</i>happened 
 </div></section>
 
 <section class="ask band"><div class="wrap">
-  <div class="head"><h2><span>半年後の</span><span>自分の疑問に、</span><br><span>その文が答える</span></h2><p>キャンバスでつないだ論理も、余白のメモも、根拠にした資料も、書き換える前の文も、すべて原稿の文に結び付いたまま残ります。半年後に読み返しても、なぜこう書いたかを文が覚えています。</p></div>
+  <div class="ask-intro">
+    <div><h2><span>一本の文に編んだあとも、</span><span>その文が答える</span></h2><p>広がる思考を一本の文に編んだあとも、根拠にした資料や手書きノート、余白のメモ、前提となる段落、書き換える前の表現はすべて文に結び付いたまま残ります。半年後に読み返しても、なぜこう書いたかを文が覚えています。</p></div>
+    <div class="art" role="img" aria-label="筆で描いた本の左のページに原稿の段落、右のページに方眼紙の手書きメモがあり、原稿の一文とメモの式が朱色の線で結ばれている"><picture class="l book"><source media="(max-width: 760px)" srcset="img/art-book-s-light.webp" width="960" height="721"><img src="img/art-book-light.webp" width="1480" height="1112" alt="" loading="lazy"></picture><picture class="k book"><source media="(max-width: 760px)" srcset="img/art-book-s-dark.webp" width="960" height="721"><img src="img/art-book-dark.webp" width="1480" height="1112" alt="" loading="lazy"></picture><div class="ms"><picture class="l"><img src="img/art-ms-light.webp" width="1000" height="749" alt="" loading="lazy"></picture><picture class="k"><img src="img/art-ms-dark.webp" width="1000" height="749" alt="" loading="lazy"></picture></div><div class="note"><img src="img/art-note.webp" width="760" height="946" alt="" loading="lazy"></div><img class="tie wide" src="img/art-line-wide.webp" width="511" height="173" alt="" loading="lazy" style="left:37.2%;top:57.989%;width:25.55%"><img class="tie tall" src="img/art-line-tall.webp" width="215" height="1063" alt="" loading="lazy" style="left:77.25%;top:32.917%;width:17.917%"></div>
+  </div>
   <div class="rows">
     <blockquote class="quote"><p>そこで，計算機はNTP（Network Time Protocol）を使い，時刻サーバーに問い合わせて時計を合わせる．サーバーの時刻は，届くまでの遅延の分だけ古い．NTPが測れるのは往復の遅延だけなので，<mark class="a">行きと帰りの遅延が等しいと仮定して</mark>，その半分を補う．仮定が外れると，<mark class="b">行きと帰りの遅延の差の半分が誤差として残る</mark>．</p><footer><small>サンプルの本『時間と合意』の一段落</small></footer></blockquote>
     <div class="answers">
@@ -560,7 +571,7 @@ For events <i>$e$</i> and <i>$e'$</i>, we say that <i>$e$</i> <i>**</i>happened 
 
 <section class="own band"><div class="wrap two">
   <div><h2><span>原稿は、</span><span>普通のファイルのまま</span></h2>
-    <ul><li><b>ファイルに残るのは、Quarto の標準的な記法だけ</b><span>メモや根拠は別のファイルに、履歴は Git に保存されます。</span></li><li><b>触っていない段落は、1文字も変えない</b><span>開いて保存しただけで、改行や記号の書き方が変わることはありません。</span></li><li><b>AI の提案は、「反映」を押したものだけが入る</b><span>使う AI は、Claude Code、Codex、Antigravity のコマンドか、Anthropic、OpenAI、Google の API から選べます。</span></li><li><b>いつ fude をやめても、続きを書ける</b><span>同じファイルを、ほかのテキストエディタや Quarto でそのまま開けます。</span></li></ul>
+    <ul><li><b>ファイルに残るのは、Quarto の標準的な記法だけ</b><span>キャンバスやメモ、根拠は別のファイルに、履歴は Git に保存されます。</span></li><li><b>触っていない段落は、1文字も変えない</b><span>開いて保存しただけで、改行や記号の書き方が変わることはありません。</span></li><li><b>AI の提案は、「反映」を押したものだけが入る</b><span>使う AI は、Claude Code、Codex、Antigravity のコマンドか、Anthropic、OpenAI、Google の API から選べます。</span></li><li><b>いつ fude をやめても、続きを書ける</b><span>同じファイルを、ほかのテキストエディタや Quarto でそのまま開けます。</span></li></ul>
   </div>
   <div>
     <div class="pair pane"><pre><i>::: {#def-hb}</i>

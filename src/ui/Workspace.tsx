@@ -4,7 +4,7 @@ import { TextSelection } from '@tiptap/pm/state'
 import { createPortal } from 'react-dom'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { cancelPlacingIdea, getCanvasInteraction, requestFocusCard, setActiveSurface } from '../canvas/drag'
-import { addCard, DEFAULT_CARD_W, findCardByRef, type NoteCard, type ParagraphCard, type SourceCard } from '../canvas/model'
+import { addCard, DEFAULT_CARD_W, placeParagraphCard, type NoteCard, type SourceCard } from '../canvas/model'
 import { newId } from '../editor/ids'
 import { locate } from '../editor/annotations'
 import { findBlock } from '../editor/flatten'
@@ -451,25 +451,11 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     else desk[which]()
   }
   const placeOnCanvas = (ref: Ref) => {
-    const existing = findCardByRef(project.canvas, ref)
-    if (existing) {
-      requestFocusCard(existing.id)
-    } else {
-      const node = project.block(ref)
-      const offset = (project.canvas.cards.length % 5) * 24
-      const id = newId()
-      const card: ParagraphCard = {
-        id,
-        kind: 'paragraph',
-        x: 80 + offset,
-        y: 80 + offset,
-        w: DEFAULT_CARD_W,
-        ref,
-        snapshot: node ? plain(node.toJSON() as Json) : project.lastText(ref),
-      }
-      project.canvasStore.commit(addCard(project.canvas, card))
-      requestFocusCard(id)
-    }
+    const node = project.block(ref)
+    const snapshot = node ? plain(node.toJSON() as Json) : project.lastText(ref)
+    const res = placeParagraphCard(project.canvas, ref, snapshot, newId())
+    if (res.added) project.canvasStore.commit(res.canvas)
+    requestFocusCard(res.cardId)
     setPane('canvas')
   }
   const placeSourceOnCanvas = (source: string) => {
@@ -885,6 +871,8 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
                       setOpened({ source, show: show ?? null })
                       setPane('sources')
                     }}
+                    addReference={addReference}
+                    openReferences={openReferences}
                   />
                 </section>
               )}

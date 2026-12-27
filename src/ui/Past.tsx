@@ -62,10 +62,11 @@ export function Past({ git, keeper, pinned, pin }: { git: GitView; keeper: Keepe
     return () => void (live = false)
   }, [now?.src, now?.type, ready])
 
+  const origins = useMemo(() => (pinned ? project.originWordings(pinned) : []), [pinned, project, project.version])
+
   if (!pinned) return <p className="empty">{t('段落にカーソルを置くと、その段落の過去の表現が表示されます。')}</p>
   const current = found.list[0]?.src === now?.src ? found.list[0] : null
   const gitPast = current ? found.list.slice(1) : found.list
-  const origins = useMemo(() => (pinned ? project.originWordings(pinned) : []), [pinned, project, project.version])
   const seenGit = new Set(gitPast.map((w) => w.src))
   const past = [...gitPast, ...origins.filter((o) => !seenGit.has(o.src))]
   const elsewhere = here && here.block !== pinned.block

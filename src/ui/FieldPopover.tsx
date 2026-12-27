@@ -202,8 +202,7 @@ export function FieldPopover({
   const pickCardFigure = async () => {
     const [file] = await choose('image/*')
     if (!file) return
-    const data = new Uint8Array(await file.arrayBuffer())
-    const path = await desk.project.backend.addFile('figures', file.name, data)
+    const path = await desk.keepFigure(file)
     setFieldValue(view, path)
     closeField(view)
   }

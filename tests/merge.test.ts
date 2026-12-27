@@ -181,4 +181,59 @@ describe('思考のキャンバスのマージ', () => {
     expect(parsed.edges[0].label).toBe('理由1\n理由2')
     expect(parsed.groups[0].title).toBe('導入（改）')
   })
+
+  it('資料・メモ・図カードも同一対象なら1つに統合し、ゆるい矢印の端点を付け替える', () => {
+    const mac = canvas({
+      cards: [
+        { id: 's-a', kind: 'source', x: 0, y: 0, source: 'sources/paper.pdf', evidenceId: 'ev1' },
+        { id: 'n-a', kind: 'note', x: 100, y: 0, file: 'ch1.qmd', noteId: 'note1' },
+        { id: 'f-a', kind: 'figure', x: 200, y: 0, ref: { file: 'ch1.qmd', block: 'fig1' }, src: 'figures/a.png', caption: '図A' },
+        idea('i1', 'A'),
+      ],
+      edges: [{ id: 'le1', from: 's-a', to: 'i1', label: 'Mac' }],
+    })
+    const pad = canvas({
+      cards: [
+        { id: 's-b', kind: 'source', x: 20, y: 20, h: 180, source: 'sources/paper.pdf', evidenceId: 'ev1' },
+        { id: 'n-b', kind: 'note', x: 120, y: 20, file: 'ch1.qmd', noteId: 'note1' },
+        { id: 'f-b', kind: 'figure', x: 220, y: 20, ref: { file: 'ch1.qmd', block: 'fig1' }, src: 'figures/a.png', caption: '図A' },
+        idea('i2', 'B'),
+      ],
+      edges: [
+        { id: 'le2', from: 's-b', to: 'i2', label: 'PadS' },
+        { id: 'le3', from: 'n-b', to: 'i2', label: 'PadN' },
+        { id: 'le4', from: 'f-b', to: 'i2', label: 'PadF' },
+      ],
+    })
+
+    const merged = mergeCanvas(mac, pad)
+    expect(merged.cards.filter((c) => c.kind === 'source')).toHaveLength(1)
+    expect(merged.cards.filter((c) => c.kind === 'note')).toHaveLength(1)
+    expect(merged.cards.filter((c) => c.kind === 'figure')).toHaveLength(1)
+    expect(merged.cards.find((c) => c.id === 's-a')?.h).toBe(180)
+    expect(merged.edges.find((e) => e.id === 'le2')?.from).toBe('s-a')
+    expect(merged.edges.find((e) => e.id === 'le3')?.from).toBe('n-a')
+    expect(merged.edges.find((e) => e.id === 'le4')?.from).toBe('f-a')
+  })
+
+  it('idea の履歴と h は、包含関係マージや origin なしの段落変換マージでも失われない', () => {
+    const base = canvas({ cards: [idea('a', '初稿')] })
+    const mac = canvas({
+      cards: [{ ...idea('a', '初稿をさらに詳しく書き足した'), h: 240, history: [{ text: '初稿', at: '2026-12-26T00:01:00Z' }] }],
+    })
+    const pad = canvas({
+      cards: [{ ...idea('a', '初稿'), history: [{ text: '別の前稿', at: '2026-12-26T00:02:00Z' }] }],
+    })
+    const mergedIdeas = mergeCanvas(mac, pad, base)
+    const card = mergedIdeas.cards[0] as IdeaCard
+    expect(card.h).toBe(240)
+    expect(card.history?.map((h) => h.text)).toEqual(['初稿', '別の前稿'])
+
+    const noOriginPara: ParagraphCard = { id: 'a', kind: 'paragraph', x: 0, y: 0, ref: { file: 'ch1.qmd', block: 'b1' } }
+    const mergedConv = mergeCanvas(canvas({ cards: [noOriginPara] }), mac, base)
+    const p = mergedConv.cards[0] as ParagraphCard
+    expect(p.h).toBe(240)
+    expect(p.origin?.text).toBe('初稿をさらに詳しく書き足した')
+    expect(p.origin?.history?.map((h) => h.text)).toEqual(['初稿'])
+  })
 })

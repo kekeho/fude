@@ -172,6 +172,7 @@ export function TableField({ table, pos, cell, source, view: customView }: { tab
               else return
               e.preventDefault()
               e.stopPropagation()
+              if (e.key === 'Escape') e.nativeEvent.stopPropagation()
             }}
           />
         </>
