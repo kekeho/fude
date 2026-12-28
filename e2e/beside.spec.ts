@@ -134,6 +134,66 @@ test('縦書きで立てた数字と記号は、漢字と同じ中心に並ぶ',
   }
 })
 
+test('縦書きで横に倒した欧文と数字は、漢字と同じ中心に並ぶ', async ({ app, page }) => {
+  await app.caretAfter('この章では，時刻のかわりに因果で順序を考える．')
+  await page.keyboard.type('国ABC国2026国hello国')
+  await page.keyboard.press('Alt+Meta+Digit5')
+  const pane = page.locator('.chapter-pane')
+  await expect(pane.locator('.is-vertical')).toContainText('国ABC国2026国hello国')
+  await page.addStyleTag({ content: '.chapter-pane .reading { font-size: 60px !important; color: #000 !important } .chapter-pane, .chapter-pane * { background: #fff !important }' })
+  await page.evaluate(() => document.fonts.ready)
+  const target = pane.locator('.is-vertical .reading', { hasText: '国ABC国2026国hello国' }).first()
+  await target.scrollIntoViewIfNeeded()
+  await target.evaluate(async (el) => {
+    for (let same = 0, last = ''; same < 20; ) {
+      await new Promise((r) => requestAnimationFrame(r))
+      const { x, y } = el.getBoundingClientRect()
+      same = `${x} ${y}` === last ? same + 1 : 0
+      last = `${x} ${y}`
+    }
+  })
+  const spots = await target.evaluate((el) => {
+    const out: { said: string; x: number; y: number; width: number; height: number }[] = []
+    const put = (said: string, r: DOMRect) => out.push({ said, x: r.x + r.width / 2 - 50, y: r.y, width: 100, height: r.height })
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    while (walk.nextNode()) {
+      const n = walk.currentNode as Text
+      for (const m of n.data.matchAll(/国|ABC|2026|hello/g)) {
+        const range = document.createRange()
+        range.setStart(n, m.index)
+        range.setEnd(n, m.index + m[0].length)
+        put(m[0], range.getBoundingClientRect())
+      }
+    }
+    return out
+  })
+  const middle = async ({ x, y, width, height }: (typeof spots)[number]) => {
+    const png = (await page.screenshot({ clip: { x, y, width, height } })).toString('base64')
+    const at = await page.evaluate(async (png) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${png}`
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      ;[canvas.width, canvas.height] = [image.width, image.height]
+      const c = canvas.getContext('2d')!
+      c.drawImage(image, 0, 0)
+      const { data } = c.getImageData(0, 0, image.width, image.height)
+      const inked = [...Array(image.width).keys()].filter((i) => [...Array(image.height).keys()].some((j) => data[(j * image.width + i) * 4] < 128))
+      return (inked[0] + inked.at(-1)! + 1) / 2
+    }, png)
+    return x + at
+  }
+  const seen = spots.filter((s) => s.x >= 0 && s.y >= 0 && s.y + s.height <= 900 && s.height > 1)
+  const kanji: number[] = []
+  for (const s of seen) if (s.said === '国') kanji.push(await middle(s))
+  const sideways = seen.filter((s) => s.said !== '国')
+  expect(sideways.map((s) => s.said)).toEqual(expect.arrayContaining(['ABC', '2026', 'hello']))
+  for (const s of sideways) {
+    const at = await middle(s)
+    expect(Math.min(...kanji.map((k) => Math.abs(k - at))), s.said).toBeLessThan(3)
+  }
+})
+
 test('縦書きで長い段落を書いても、画面は行き来せず、書いている所が見えている', async ({ app, page }) => {
   await app.caretAfter('この章では，時刻のかわりに因果で順序を考える．')
   await page.evaluate(() => {
