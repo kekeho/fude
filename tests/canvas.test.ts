@@ -26,9 +26,10 @@ import {
   type SourceCard,
 } from '../src/canvas/model'
 import { mergeCanvas } from '../src/sidecar/merge'
-import { consequences, premises, refKey, refuse, topological, type Edge, type Ref } from '../src/logic/graph'
-import { Project } from '../src/project'
-import { readSidecar } from '../src/sidecar/types'
+import { validateCanvasLogicCommit } from '../src/history/commitGuard'
+import { consequences, LOGIC_FILE, premises, readLogic, refKey, refuse, topological, writeLogic, type Edge, type Logic, type Ref } from '../src/logic/graph'
+import { Project, sidecarPath } from '../src/project'
+import { emptySidecar, readSidecar, type Sidecar } from '../src/sidecar/types'
 import { memory, open } from './helpers'
 
 const idea = (id: string, text: string, x = 0, y = 0): IdeaCard => ({
@@ -471,5 +472,169 @@ describe('思考のキャンバス: プロジェクト連携（アンカー・�
     const finalCanvas = readCanvas(m.files.get(CANVAS_FILE) ?? null)
     expect(finalCanvas.cards.map((c) => c.id).sort()).toEqual(['base', 'during-retry', 'local', 'remote'])
     expect(p.dirty).toBe(false)
+
+    // Undo してもリモートで追加された remote カードは消えず、during-retry だけが取り消される
+    expect(p.canvasStore.undo()).toBe(true)
+    expect(p.canvas.cards.map((c) => c.id).sort()).toEqual(['base', 'local', 'remote'])
+    await p.saveAll()
+    expect(readCanvas(m.files.get(CANVAS_FILE) ?? null).cards.map((c) => c.id).sort()).toEqual(['base', 'local', 'remote'])
+
+    // さらに Undo しても remote は残ったまま local だけが取り消される
+    expect(p.canvasStore.undo()).toBe(true)
+    expect(p.canvas.cards.map((c) => c.id).sort()).toEqual(['base', 'remote'])
+    await p.saveAll()
+    expect(readCanvas(m.files.get(CANVAS_FILE) ?? null).cards.map((c) => c.id).sort()).toEqual(['base', 'remote'])
+  })
+
+  it('章の上書き保存（force=true）でも外部編集された .fude/logic.json を潰さず 3-way マージして保存できる', async () => {
+    const initialCanvas = addCard(addCard(emptyCanvas(), idea('i1', 'A', 0, 0)), idea('i2', 'B', 200, 0))
+    const initialLogic: Logic = { version: 1, edges: [] }
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n本文です。\n',
+      [CANVAS_FILE]: writeCanvas(initialCanvas),
+      [LOGIC_FILE]: writeLogic(initialLogic),
+    })
+    const p = await Project.open(m.backend, m.info)
+    const b1 = p.chapter('ch1.qmd').doc.child(1).attrs.bid as string
+
+    // 外部で ch1.qmd と logic.json（別端末の矢印）が更新される
+    m.files.set('ch1.qmd', '# 第1章\n\n外部で変わった本文です。\n')
+    const remoteLogic: Logic = {
+      version: 1,
+      edges: [{ id: 'e-remote', from: canvasRef('i1'), to: canvasRef('i2'), note: '外部の矢印' }],
+    }
+    m.files.set(LOGIC_FILE, writeLogic(remoteLogic))
+
+    // ローカルでも章と logic を編集し、force=true で章を上書き保存する
+    p.chapter('ch1.qmd').doc = open('# 第1章\n\nローカルで書き換えた本文です。\n').doc
+    p.chapter('ch1.qmd').dirty = true
+    p.canvasStore.commit(p.canvas, {
+      version: 1,
+      edges: [{ id: 'e-local', from: canvasRef('i1'), to: { file: 'ch1.qmd', block: b1 }, note: 'ローカルの矢印' }],
+    })
+    const saved = await p.save('ch1.qmd', true)
+    expect(saved).toBe('saved')
+
+    const mergedLogic = readLogic(m.files.get(LOGIC_FILE) ?? null)
+    expect(mergedLogic.edges.map((e) => e.id).sort()).toEqual(['e-local', 'e-remote'])
+  })
+})
+
+describe('思考のキャンバス: コミット整合性ガード', () => {
+  const emptyLogic: Logic = { version: 1, edges: [] }
+  const runGuard = (
+    overrides: Partial<Parameters<typeof validateCanvasLogicCommit>[0]> & {
+      headSidecars?: Record<string, Sidecar>
+    },
+  ) => {
+    const { headSidecars = {}, ...rest } = overrides
+    return validateCanvasLogicCommit({
+      includeCanvas: true,
+      includeLogic: false,
+      includedMeta: new Set(),
+      excludedChapters: new Set(),
+      headCanvas: emptyCanvas(),
+      nextCanvas: emptyCanvas(),
+      headLogic: emptyLogic,
+      nextLogic: emptyLogic,
+      sidecarPath,
+      readHeadSidecar: async (ch) => headSidecars[ch] ?? emptySidecar(),
+      titleOf: (ch) => ch,
+      ...rest,
+    })
+  }
+
+  it('HEAD の時点ですでに孤立していたメモ・根拠カードがあっても、他のカード移動のコミットを許す', async () => {
+    const orphanNote: NoteCard = { id: 'n1', kind: 'note', x: 0, y: 0, file: 'ch1.qmd', noteId: 'deleted-note', snapshot: '消えたメモ' }
+    const orphanSrc: SourceCard = { id: 's1', kind: 'source', x: 100, y: 0, source: 'sources/a.pdf', file: 'ch1.qmd', evidenceId: 'deleted-ev', snapshot: '消えた根拠' }
+    const headCanvas = addCard(addCard(emptyCanvas(), orphanNote), orphanSrc)
+    const nextCanvas = moveCards(headCanvas, new Set(['n1']), 50, 50)
+    const err = await runGuard({ headCanvas, nextCanvas })
+    expect(err).toBeNull()
+  })
+
+  it('新しく追加したメモ・根拠カードや段落カードでサイドカーが外れている場合は拒否する', async () => {
+    const newNote: NoteCard = { id: 'n1', kind: 'note', x: 0, y: 0, file: 'ch1.qmd', noteId: 'note-new', snapshot: '新規メモ' }
+    const errUncheckedMeta = await runGuard({ nextCanvas: addCard(emptyCanvas(), newNote) })
+    expect(errUncheckedMeta).toContain('メモ・論理関係')
+
+    const errExcludedCh = await runGuard({
+      nextCanvas: addCard(emptyCanvas(), newNote),
+      excludedChapters: new Set(['ch1.qmd']),
+    })
+    expect(errExcludedCh).toContain('ch1.qmd')
+  })
+
+  it('変換後にカードを外して archivedOrigins だけ残っている場合も、参照先サイドカーが無ければ拒否する', async () => {
+    const nextCanvas = {
+      ...emptyCanvas(),
+      archivedOrigins: {
+        'ch1.qmd#b-new': { text: '元の着想', history: [], convertedAt: '2026-12-28T00:00:00Z' },
+      },
+    }
+    const err = await runGuard({ nextCanvas, excludedChapters: new Set(['ch1.qmd']) })
+    expect(err).toContain('ch1.qmd')
+  })
+
+  it('削除した着想カードを結ぶ論理関係が HEAD に残るのにメモ・論理関係を外した場合は拒否する', async () => {
+    const headCanvas = addCard(emptyCanvas(), idea('i1', '着想'))
+    const headLogic: Logic = {
+      version: 1,
+      edges: [{ id: 'e1', from: canvasRef('i1'), to: { file: 'ch1.qmd', block: 'b1' }, note: '' }],
+    }
+    const err = await runGuard({
+      includeCanvas: true,
+      includeLogic: false,
+      headCanvas,
+      nextCanvas: emptyCanvas(),
+      headLogic,
+      nextLogic: headLogic,
+    })
+    expect(err).toContain('メモ・論理関係')
+  })
+
+  it('HEAD に既存の着想カードを結ぶ論理関係だけを編集してキャンバスを外した場合は許可する', async () => {
+    const headCanvas = addCard(emptyCanvas(), idea('i1', '着想'))
+    const headLogic: Logic = {
+      version: 1,
+      edges: [{ id: 'e1', from: canvasRef('i1'), to: { file: 'ch1.qmd', block: 'b1' }, note: '前' }],
+    }
+    const nextLogic: Logic = {
+      version: 1,
+      edges: [{ id: 'e1', from: canvasRef('i1'), to: { file: 'ch1.qmd', block: 'b1' }, note: '後' }],
+    }
+    const err = await runGuard({
+      includeCanvas: false,
+      includeLogic: true,
+      includedMeta: new Set([LOGIC_FILE]),
+      headCanvas,
+      nextCanvas: headCanvas,
+      headLogic,
+      nextLogic,
+    })
+    expect(err).toBeNull()
+  })
+
+  it('キャンバス未選択の論理関係コミットは、未選択のキャンバス変更に引きずられず許可される', async () => {
+    const headSidecar = emptySidecar()
+    headSidecar.anchors['b1'] = { type: 'paragraph', text: '段落1', label: '', at: 0 }
+    headSidecar.anchors['b2'] = { type: 'paragraph', text: '段落2', label: '', at: 1 }
+    const nextLogic: Logic = {
+      version: 1,
+      edges: [{ id: 'e1', from: { file: 'ch1.qmd', block: 'b1' }, to: { file: 'ch1.qmd', block: 'b2' }, note: '' }],
+    }
+    const err = await runGuard({
+      includeCanvas: false,
+      includeLogic: true,
+      includedMeta: new Set([LOGIC_FILE]),
+      excludedChapters: new Set(['ch2.qmd']),
+      headCanvas: emptyCanvas(),
+      nextCanvas: emptyCanvas(),
+      headLogic: emptyLogic,
+      nextLogic,
+      headSidecars: { 'ch1.qmd': headSidecar },
+    })
+    expect(err).toBeNull()
   })
 })

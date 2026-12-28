@@ -3,7 +3,9 @@ import { compareChapter } from '../history/compare'
 import { clock, day } from '../history/when'
 import { NEEDS_TOKEN, type Backend, type Choice, type Clash, type Rival } from '../platform/backend'
 import { TOUCH } from '../platform/screen'
-import { mergeMeta } from '../sidecar/merge'
+import { readCanvas } from '../canvas/model'
+import { CANVAS_FILE, LOGIC_FILE, readLogic, writeLogic } from '../logic/graph'
+import { mergeMeta, reconcileLogicWithCanvas } from '../sidecar/merge'
 import { ChangeCard } from './Diff'
 import { composing, useDesk } from './hooks'
 import { Icon } from './icons'
@@ -78,6 +80,18 @@ export function useSync(git: GitView): SyncView {
           if (text !== undefined) known[c.path] = { text }
           return text === undefined
         })
+        const logicChoice = known[LOGIC_FILE]
+        const canvasChoice = known[CANVAS_FILE]
+        if (typeof logicChoice === 'object' && 'text' in logicChoice && typeof canvasChoice === 'object' && 'text' in canvasChoice) {
+          try {
+            const mergedLogic = readLogic(logicChoice.text)
+            const mergedCanvas = readCanvas(canvasChoice.text)
+            const reconciled = reconcileLogicWithCanvas(mergedLogic, mergedCanvas)
+            if (reconciled !== mergedLogic) known[LOGIC_FILE] = { text: writeLogic(reconciled) }
+          } catch {
+            // どちらかが壊れていればそのまま返す
+          }
+        }
         if (left.length) setClash({ left, choices: known, secret })
         else if (Object.keys(known).length > Object.keys(choices).length) return await go(secret, known)
         else throw new Error(t('同期できませんでした'))

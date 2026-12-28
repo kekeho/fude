@@ -1,10 +1,11 @@
 import { cmdKey } from '../platform/keys'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { validateCanvasLogicCommit } from '../history/commitGuard'
 import { compareChapter, compareMeta, describe, weigh, type Change } from '../history/compare'
 import type { Keeper } from '../history/keeper'
 import { span, when } from '../history/when'
 import { readCanvas } from '../canvas/model'
-import { CANVAS_FILE, isCanvasRef, LOGIC_FILE, readLogic, type Ref } from '../logic/graph'
+import { CANVAS_FILE, LOGIC_FILE, readLogic, type Ref } from '../logic/graph'
 import type { Commit, FileChange } from '../platform/backend'
 import { sidecarPath } from '../project'
 import { readSidecar } from '../sidecar/types'
@@ -333,72 +334,30 @@ function Changes({ git, keeper, writing, wrote }: { git: GitView; keeper: Keeper
       const part = withParts ? latest.changes.filter((c) => !isManuscript(c.path) && project.isPart(c.path)).map((c) => c.path) : []
       const rest = latest.changes.filter((c) => extra.has(c.path)).map((c) => c.path)
       if (canvas.length > 0 || meta.includes(LOGIC_FILE)) {
-        const readAt = async (file: string, selected: boolean) => {
-          if (selected) return project.backend.readText(file).catch(() => null)
-          return latest.head ? project.backend.git.show(latest.head, file, false).catch(() => null) : null
-        }
-        const [nextCanvasRaw, nextLogicRaw] = await Promise.all([
-          readAt(CANVAS_FILE, canvas.length > 0),
-          readAt(LOGIC_FILE, meta.includes(LOGIC_FILE)),
+        const readHead = (file: string) =>
+          latest.head ? project.backend.git.show(latest.head, file, false).catch(() => null) : Promise.resolve(null)
+        const [headCanvasRaw, headLogicRaw, diskCanvasRaw, diskLogicRaw] = await Promise.all([
+          readHead(CANVAS_FILE),
+          readHead(LOGIC_FILE),
+          canvas.length > 0 ? project.backend.readText(CANVAS_FILE).catch(() => null) : Promise.resolve(null),
+          meta.includes(LOGIC_FILE) ? project.backend.readText(LOGIC_FILE).catch(() => null) : Promise.resolve(null),
         ])
-        const nextCanvas = readCanvas(nextCanvasRaw)
-        const nextLogic = readLogic(nextLogicRaw)
-        const committedIdeaIds = new Set(nextCanvas.cards.filter((c) => c.kind === 'idea').map((c) => c.id))
-        const missingIdeaEdge = nextLogic.edges.some(
-          (e) => (isCanvasRef(e.from) && !committedIdeaIds.has(e.from.block)) || (isCanvasRef(e.to) && !committedIdeaIds.has(e.to.block)),
-        )
-        if (missingIdeaEdge) {
-          if (canvas.length > 0 && !meta.includes(LOGIC_FILE)) {
-            throw new Error(t('削除したキャンバスカードを結ぶ論理関係が残るため、「メモ・論理関係」も一緒にコミットしてください。'))
-          }
-          throw new Error(t('キャンバスのカードを結ぶ論理関係があるため、キャンバスを除いてコミットできません。'))
-        }
-
-        // コミット対象のキャンバス・論理関係が参照する章のサイドカー（アンカー・メモ・根拠）が HEAD に揃っているか確認する。
-        const neededBlocks = new Map<string, Set<string>>()
-        const neededNotes = new Map<string, Set<string>>()
-        const neededEvidence = new Map<string, Set<string>>()
-        const addNeed = (map: Map<string, Set<string>>, file: string, id: string) => {
-          let s = map.get(file)
-          if (!s) map.set(file, (s = new Set()))
-          s.add(id)
-        }
-        if (canvas.length > 0) {
-          for (const card of nextCanvas.cards) {
-            if (card.kind === 'paragraph') addNeed(neededBlocks, card.ref.file, card.ref.block)
-            else if (card.kind === 'note') addNeed(neededNotes, card.file, card.noteId)
-            else if (card.kind === 'source' && card.file && card.evidenceId) addNeed(neededEvidence, card.file, card.evidenceId)
-          }
-        }
-        if (meta.includes(LOGIC_FILE)) {
-          for (const e of nextLogic.edges) {
-            if (!isCanvasRef(e.from)) addNeed(neededBlocks, e.from.file, e.from.block)
-            if (!isCanvasRef(e.to)) addNeed(neededBlocks, e.to.file, e.to.block)
-          }
-        }
-        const chaptersToCheck = new Set([...neededBlocks.keys(), ...neededNotes.keys(), ...neededEvidence.keys()])
-        for (const chPath of chaptersToCheck) {
-          if (meta.includes(sidecarPath(chPath))) continue
-          const headSidecarRaw = latest.head ? await project.backend.git.show(latest.head, sidecarPath(chPath), false).catch(() => null) : null
-          const headSidecar = readSidecar(headSidecarRaw)
-          const headAnchors = new Set(Object.keys(headSidecar.anchors))
-          const headNotes = new Set(headSidecar.notes.map((n) => n.id))
-          const headEvidence = new Set(headSidecar.evidence.map((ev) => ev.id))
-          const missing =
-            [...(neededBlocks.get(chPath) ?? [])].some((id) => !headAnchors.has(id)) ||
-            [...(neededNotes.get(chPath) ?? [])].some((id) => !headNotes.has(id)) ||
-            [...(neededEvidence.get(chPath) ?? [])].some((id) => !headEvidence.has(id))
-          if (missing) {
-            if (excludedChapters.includes(chPath)) {
-              throw new Error(
-                t('キャンバスや論理関係が参照する新しい段落を含むため、「{chapter}」も一緒にコミットしてください。', {
-                  chapter: project.chapter(chPath) ? project.title(chPath) : chPath,
-                }),
-              )
-            }
-            throw new Error(t('キャンバスや論理関係が参照する新しい段落・メモ・根拠を含むため、「メモ・論理関係」も一緒にコミットしてください。'))
-          }
-        }
+        const headCanvas = readCanvas(headCanvasRaw)
+        const headLogic = readLogic(headLogicRaw)
+        const guardError = await validateCanvasLogicCommit({
+          includeCanvas: canvas.length > 0,
+          includeLogic: meta.includes(LOGIC_FILE),
+          includedMeta: new Set(meta),
+          excludedChapters: new Set(excludedChapters),
+          headCanvas,
+          nextCanvas: canvas.length > 0 ? readCanvas(diskCanvasRaw) : headCanvas,
+          headLogic,
+          nextLogic: meta.includes(LOGIC_FILE) ? readLogic(diskLogicRaw) : headLogic,
+          sidecarPath,
+          readHeadSidecar: async (chPath) => readSidecar(await readHead(sidecarPath(chPath))),
+          titleOf: (chPath) => (project.chapter(chPath) ? project.title(chPath) : chPath),
+        })
+        if (guardError) throw new Error(guardError)
       }
       if (!qmd.length && !meta.length && !canvas.length && !cover.length && !part.length && !rest.length) desk.say(t('前回のコミットから変更はありません'))
       else {

@@ -611,7 +611,8 @@ export class Project {
         } catch {
           base = null
         }
-        this.canvas = mergeCanvas(this.canvas, disk, base)
+        const applyRemote = (c: CanvasData) => mergeCanvas(c, disk, base)
+        this.canvas = applyRemote(this.canvas)
         this.canvasDisk = text
         this.canvasLoadError = null
         const reconciled = reconcileLogicWithCanvas(this.logic, this.canvas)
@@ -619,7 +620,7 @@ export class Project {
           this.logic = reconciled
           this.logicDirty = true
         }
-        this.canvasStore.reset()
+        this.canvasStore.rebase(applyRemote, reconcileLogicWithCanvas)
         this.changed()
         return
       }
@@ -1455,7 +1456,7 @@ export class Project {
       for (const id of landed) if (this.landing.get(id) === path) this.landing.delete(id)
       if (meta !== null) c.sidecarDisk = await put(sidecarPath(path), meta, c.sidecarDisk)
       chapterDone = true
-      if (touched.logic && logic !== null) this.logicDisk = await put(LOGIC_FILE, logic, this.logicDisk)
+      if (touched.logic && logic !== null) await this.putLogic(logicSnap, logic, canvasSnap, path)
       if (touched.canvas) {
         if (this.canvasLoadError !== null) {
           throw new Error(t('{path} の読み込みに失敗したため、保存できません（{why}）', { path: CANVAS_FILE, why: this.canvasLoadError }))
@@ -1498,10 +1499,11 @@ export class Project {
       } catch {
         throw new Error(t('{path} が別のアプリで変更されています', { path: CANVAS_FILE }))
       }
-      const mergedSnap = mergeCanvas(snap, remote, base)
+      const applyRemote = (c: CanvasData) => mergeCanvas(c, remote, base)
+      const mergedSnap = applyRemote(snap)
       const hadNewerLiveEdits = this.canvas !== snap
-      if (this.hasPendingRefs(mergedSnap, this.logic, savingPath, blocked)) {
-        this.canvas = hadNewerLiveEdits ? mergeCanvas(this.canvas, remote, base) : mergedSnap
+      if (this.hasPendingRefs(mergedSnap, { version: 1, edges: [] }, savingPath, blocked)) {
+        this.canvas = hadNewerLiveEdits ? applyRemote(this.canvas) : mergedSnap
         this.canvasDisk = latest
         this.canvasDirty = true
         const reconciled = reconcileLogicWithCanvas(this.logic, this.canvas)
@@ -1509,26 +1511,71 @@ export class Project {
           this.logic = reconciled
           this.logicDirty = true
         }
-        if (!hadNewerLiveEdits) this.canvasStore.reset()
+        this.canvasStore.rebase(applyRemote, reconcileLogicWithCanvas)
         return
       }
       const merged = writeCanvas(mergedSnap)
       if (await this.backend.writeText(CANVAS_FILE, merged, latest)) {
         this.canvasDisk = merged
-        // リトライの await 中に新たなキャンバス編集が入った場合も最新の live 状態を基準にマージし、Undo 履歴を消さない。
+        // リトライの await 中に新たなキャンバス編集が入った場合も最新の live 状態を基準にマージし、Undo 履歴もリベースする。
         const liveChanged = this.canvas !== snap
-        this.canvas = liveChanged ? mergeCanvas(this.canvas, remote, base) : mergedSnap
+        this.canvas = liveChanged ? applyRemote(this.canvas) : mergedSnap
         if (liveChanged) this.canvasDirty = true
         const reconciled = reconcileLogicWithCanvas(this.logic, this.canvas)
         if (reconciled !== this.logic) {
           this.logic = reconciled
           this.logicDirty = true
         }
-        if (!liveChanged) this.canvasStore.reset()
+        this.canvasStore.rebase(applyRemote, reconcileLogicWithCanvas)
         return
       }
     }
     throw new Error(t('{path} が別のアプリで変更されています', { path: CANVAS_FILE }))
+  }
+
+  /** `.fude/logic.json` を書き込む。ディスク側が変わっていれば検証済みスナップショットを自動マージして再試行する。 */
+  private async putLogic(snap: Logic, text: string, canvasSnap: CanvasData, savingPath?: string, blocked?: ReadonlySet<string>) {
+    if (text === this.logicDisk) return
+    if (await this.backend.writeText(LOGIC_FILE, text, this.logicDisk)) {
+      this.logicDisk = text
+      return
+    }
+    const latest = await this.backend.readText(LOGIC_FILE)
+    if (latest !== null) {
+      let base: Logic | null = null
+      try {
+        base = this.logicDisk ? readLogic(this.logicDisk) : null
+      } catch {
+        base = null
+      }
+      let remote: Logic
+      try {
+        remote = readLogic(latest)
+      } catch {
+        throw new Error(t('{path} が別のアプリで変更されています', { path: LOGIC_FILE }))
+      }
+      const applyRemoteLogic = (l: Logic) => reconcileLogicWithCanvas(mergeLogic(l, remote, base), this.canvas)
+      const mergedSnap = reconcileLogicWithCanvas(mergeLogic(snap, remote, base), canvasSnap)
+      if (this.hasPendingRefs(emptyCanvas(), mergedSnap, savingPath, blocked)) {
+        const liveChanged = this.logic !== snap
+        this.logic = liveChanged ? applyRemoteLogic(this.logic) : reconcileLogicWithCanvas(mergedSnap, this.canvas)
+        this.logicDisk = latest
+        this.logicDirty = true
+        this.canvasStore.rebaseLogic(applyRemoteLogic)
+        return
+      }
+      const merged = writeLogic(mergedSnap)
+      if (await this.backend.writeText(LOGIC_FILE, merged, latest)) {
+        this.logicDisk = merged
+        const liveChanged = this.logic !== snap
+        const nextLive = liveChanged ? applyRemoteLogic(this.logic) : reconcileLogicWithCanvas(mergedSnap, this.canvas)
+        this.logic = nextLive
+        if (liveChanged || nextLive !== mergedSnap) this.logicDirty = true
+        this.canvasStore.rebaseLogic(applyRemoteLogic)
+        return
+      }
+    }
+    throw new Error(t('{path} が別のアプリで変更されています', { path: LOGIC_FILE }))
   }
 
   /** 章がすべて競合中でも `.fude/logic.json` と `.fude/canvas.json` だけは保存できるようにする。 */
@@ -1545,12 +1592,7 @@ export class Project {
       this.logicDirty = false
       this.canvasDirty = false
       try {
-        if (logicText !== null) {
-          if (logicText !== this.logicDisk && !(await this.backend.writeText(LOGIC_FILE, logicText, this.logicDisk))) {
-            throw new Error(t('{path} が別のアプリで変更されています', { path: LOGIC_FILE }))
-          }
-          this.logicDisk = logicText
-        }
+        if (logicText !== null) await this.putLogic(logicSnap, logicText, canvasSnap, undefined, blocked)
         if (touched.canvas) {
           if (this.canvasLoadError !== null) {
             throw new Error(t('{path} の読み込みに失敗したため、保存できません（{why}）', { path: CANVAS_FILE, why: this.canvasLoadError }))

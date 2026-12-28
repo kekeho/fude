@@ -110,6 +110,29 @@ export class CanvasStore {
     this.commit(removeGroup(this.host.canvas, id))
   }
 
+  /**
+   * 外部編集のマージを取り込んだとき、Undo/Redo 履歴の各スナップショットにも同じマージを適用する。
+   * リトライ中などのローカル編集を Undo しても外部の変更が消えないようにする。
+   */
+  rebase(transform: (canvas: CanvasData) => CanvasData, reconcile?: (logic: Logic, canvas: CanvasData) => Logic) {
+    const mapSnap = (s: CanvasSnapshot): CanvasSnapshot => {
+      const canvas = transform(s.canvas)
+      const logic = s.logic !== null && reconcile ? reconcile(s.logic, canvas) : s.logic
+      return { canvas, logic }
+    }
+    this.past = this.past.map(mapSnap)
+    this.future = this.future.map(mapSnap)
+    this.pause()
+  }
+
+  /** 外部編集の論理関係マージを取り込んだとき、Undo/Redo 履歴内の論理スナップショットもリベースする。 */
+  rebaseLogic(transform: (logic: Logic) => Logic) {
+    const mapSnap = (s: CanvasSnapshot): CanvasSnapshot => (s.logic === null ? s : { canvas: s.canvas, logic: transform(s.logic) })
+    this.past = this.past.map(mapSnap)
+    this.future = this.future.map(mapSnap)
+    this.pause()
+  }
+
   /** 外部からの再読み込み・マージなどで履歴を破棄するときに呼ぶ。 */
   clear() {
     this.past = []
