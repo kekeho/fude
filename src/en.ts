@@ -1635,6 +1635,8 @@ export const EN: Record<string, Entry> = {
   キャンバスを編集: 'Edit canvas',
   'キャンバスのカードを結ぶ論理関係があるため、キャンバスを除いてコミットできません。': 'Cannot commit without the canvas while logic arrows connect to canvas cards.',
   'キャンバスや論理関係が参照する新しい段落を含むため、「{chapter}」も一緒にコミットしてください。': 'Please include “{chapter}” in the commit because the canvas or logic references a new paragraph in it.',
+  '削除したキャンバスカードを結ぶ論理関係が残るため、「メモ・論理関係」も一緒にコミットしてください。': 'Please include “Notes & logic” in the commit because a logic arrow still references a deleted canvas card.',
+  'キャンバスや論理関係が参照する新しい段落・メモ・根拠を含むため、「メモ・論理関係」も一緒にコミットしてください。': 'Please include “Notes & logic” in the commit because the canvas or logic references a new paragraph, note, or source link.',
   '数式の中の {cmds} は、EPUB や Word への書き出しで表示できないことがあります。': '{cmds} in this equation may not render in EPUB or Word export.',
   '化学式や単位を書き出せるように、本の設定（_quarto.yml）に1行追加しました': 'Added a line to _quarto.yml so chemical formulas and units export properly',
   '結合した表を書き出せるように、本の設定（_quarto.yml）に1行追加しました': 'Added a line to _quarto.yml so merged tables export properly',

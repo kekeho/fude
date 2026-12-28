@@ -1437,7 +1437,6 @@ export class Project {
       if (force) {
         c.disk = (await this.backend.readText(path)) ?? c.disk
         c.sidecarDisk = await this.backend.readText(sidecarPath(path))
-        this.logicDisk = await this.backend.readText(LOGIC_FILE)
       }
       if (metaFirst && meta !== null) c.sidecarDisk = await put(sidecarPath(path), meta, c.sidecarDisk)
       if (text !== c.disk) {
@@ -1501,9 +1500,8 @@ export class Project {
       }
       const mergedSnap = mergeCanvas(snap, remote, base)
       const hadNewerLiveEdits = this.canvas !== snap
-      const nextLive = hadNewerLiveEdits ? mergeCanvas(this.canvas, remote, base) : mergedSnap
       if (this.hasPendingRefs(mergedSnap, this.logic, savingPath, blocked)) {
-        this.canvas = nextLive
+        this.canvas = hadNewerLiveEdits ? mergeCanvas(this.canvas, remote, base) : mergedSnap
         this.canvasDisk = latest
         this.canvasDirty = true
         const reconciled = reconcileLogicWithCanvas(this.logic, this.canvas)
@@ -1511,20 +1509,22 @@ export class Project {
           this.logic = reconciled
           this.logicDirty = true
         }
-        this.canvasStore.reset()
+        if (!hadNewerLiveEdits) this.canvasStore.reset()
         return
       }
       const merged = writeCanvas(mergedSnap)
       if (await this.backend.writeText(CANVAS_FILE, merged, latest)) {
         this.canvasDisk = merged
-        this.canvas = nextLive
-        if (hadNewerLiveEdits) this.canvasDirty = true
+        // リトライの await 中に新たなキャンバス編集が入った場合も最新の live 状態を基準にマージし、Undo 履歴を消さない。
+        const liveChanged = this.canvas !== snap
+        this.canvas = liveChanged ? mergeCanvas(this.canvas, remote, base) : mergedSnap
+        if (liveChanged) this.canvasDirty = true
         const reconciled = reconcileLogicWithCanvas(this.logic, this.canvas)
         if (reconciled !== this.logic) {
           this.logic = reconciled
           this.logicDirty = true
         }
-        this.canvasStore.reset()
+        if (!liveChanged) this.canvasStore.reset()
         return
       }
     }

@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { compareChapter, compareMeta, describe, weigh, type Change } from '../history/compare'
 import type { Keeper } from '../history/keeper'
 import { span, when } from '../history/when'
-import { CANVAS_FILE, isCanvasRef, LOGIC_FILE, type Ref } from '../logic/graph'
+import { readCanvas } from '../canvas/model'
+import { CANVAS_FILE, isCanvasRef, LOGIC_FILE, readLogic, type Ref } from '../logic/graph'
 import type { Commit, FileChange } from '../platform/backend'
 import { sidecarPath } from '../project'
 import { readSidecar } from '../sidecar/types'
@@ -331,21 +332,71 @@ function Changes({ git, keeper, writing, wrote }: { git: GitView; keeper: Keeper
       const cover = withCover ? latest.changes.filter((c) => isCover(c.path)).map((c) => c.path) : []
       const part = withParts ? latest.changes.filter((c) => !isManuscript(c.path) && project.isPart(c.path)).map((c) => c.path) : []
       const rest = latest.changes.filter((c) => extra.has(c.path)).map((c) => c.path)
-      if (!withCanvas && meta.includes(LOGIC_FILE) && project.logic.edges.some((e) => isCanvasRef(e.from) || isCanvasRef(e.to))) {
-        throw new Error(t('キャンバスのカードを結ぶ論理関係があるため、キャンバスを除いてコミットできません。'))
-      }
-      if ((canvas.length > 0 || meta.includes(LOGIC_FILE)) && excludedChapters.length > 0) {
-        for (const chPath of excludedChapters) {
-          const refs = project.referencedBlocksIn(chPath)
-          if (!refs.size) continue
+      if (canvas.length > 0 || meta.includes(LOGIC_FILE)) {
+        const readAt = async (file: string, selected: boolean) => {
+          if (selected) return project.backend.readText(file).catch(() => null)
+          return latest.head ? project.backend.git.show(latest.head, file, false).catch(() => null) : null
+        }
+        const [nextCanvasRaw, nextLogicRaw] = await Promise.all([
+          readAt(CANVAS_FILE, canvas.length > 0),
+          readAt(LOGIC_FILE, meta.includes(LOGIC_FILE)),
+        ])
+        const nextCanvas = readCanvas(nextCanvasRaw)
+        const nextLogic = readLogic(nextLogicRaw)
+        const committedIdeaIds = new Set(nextCanvas.cards.filter((c) => c.kind === 'idea').map((c) => c.id))
+        const missingIdeaEdge = nextLogic.edges.some(
+          (e) => (isCanvasRef(e.from) && !committedIdeaIds.has(e.from.block)) || (isCanvasRef(e.to) && !committedIdeaIds.has(e.to.block)),
+        )
+        if (missingIdeaEdge) {
+          if (canvas.length > 0 && !meta.includes(LOGIC_FILE)) {
+            throw new Error(t('削除したキャンバスカードを結ぶ論理関係が残るため、「メモ・論理関係」も一緒にコミットしてください。'))
+          }
+          throw new Error(t('キャンバスのカードを結ぶ論理関係があるため、キャンバスを除いてコミットできません。'))
+        }
+
+        // コミット対象のキャンバス・論理関係が参照する章のサイドカー（アンカー・メモ・根拠）が HEAD に揃っているか確認する。
+        const neededBlocks = new Map<string, Set<string>>()
+        const neededNotes = new Map<string, Set<string>>()
+        const neededEvidence = new Map<string, Set<string>>()
+        const addNeed = (map: Map<string, Set<string>>, file: string, id: string) => {
+          let s = map.get(file)
+          if (!s) map.set(file, (s = new Set()))
+          s.add(id)
+        }
+        if (canvas.length > 0) {
+          for (const card of nextCanvas.cards) {
+            if (card.kind === 'paragraph') addNeed(neededBlocks, card.ref.file, card.ref.block)
+            else if (card.kind === 'note') addNeed(neededNotes, card.file, card.noteId)
+            else if (card.kind === 'source' && card.file && card.evidenceId) addNeed(neededEvidence, card.file, card.evidenceId)
+          }
+        }
+        if (meta.includes(LOGIC_FILE)) {
+          for (const e of nextLogic.edges) {
+            if (!isCanvasRef(e.from)) addNeed(neededBlocks, e.from.file, e.from.block)
+            if (!isCanvasRef(e.to)) addNeed(neededBlocks, e.to.file, e.to.block)
+          }
+        }
+        const chaptersToCheck = new Set([...neededBlocks.keys(), ...neededNotes.keys(), ...neededEvidence.keys()])
+        for (const chPath of chaptersToCheck) {
+          if (meta.includes(sidecarPath(chPath))) continue
           const headSidecarRaw = latest.head ? await project.backend.git.show(latest.head, sidecarPath(chPath), false).catch(() => null) : null
-          const headAnchors = new Set(Object.keys(readSidecar(headSidecarRaw).anchors))
-          if ([...refs].some((bid) => !headAnchors.has(bid))) {
-            throw new Error(
-              t('キャンバスや論理関係が参照する新しい段落を含むため、「{chapter}」も一緒にコミットしてください。', {
-                chapter: project.chapter(chPath) ? project.title(chPath) : chPath,
-              }),
-            )
+          const headSidecar = readSidecar(headSidecarRaw)
+          const headAnchors = new Set(Object.keys(headSidecar.anchors))
+          const headNotes = new Set(headSidecar.notes.map((n) => n.id))
+          const headEvidence = new Set(headSidecar.evidence.map((ev) => ev.id))
+          const missing =
+            [...(neededBlocks.get(chPath) ?? [])].some((id) => !headAnchors.has(id)) ||
+            [...(neededNotes.get(chPath) ?? [])].some((id) => !headNotes.has(id)) ||
+            [...(neededEvidence.get(chPath) ?? [])].some((id) => !headEvidence.has(id))
+          if (missing) {
+            if (excludedChapters.includes(chPath)) {
+              throw new Error(
+                t('キャンバスや論理関係が参照する新しい段落を含むため、「{chapter}」も一緒にコミットしてください。', {
+                  chapter: project.chapter(chPath) ? project.title(chPath) : chPath,
+                }),
+              )
+            }
+            throw new Error(t('キャンバスや論理関係が参照する新しい段落・メモ・根拠を含むため、「メモ・論理関係」も一緒にコミットしてください。'))
           }
         }
       }

@@ -29,7 +29,7 @@ import { mergeCanvas } from '../src/sidecar/merge'
 import { consequences, premises, refKey, refuse, topological, type Edge, type Ref } from '../src/logic/graph'
 import { Project } from '../src/project'
 import { readSidecar } from '../src/sidecar/types'
-import { memory } from './helpers'
+import { memory, open } from './helpers'
 
 const idea = (id: string, text: string, x = 0, y = 0): IdeaCard => ({
   id,
@@ -324,11 +324,13 @@ describe('思考のキャンバス: プロジェクト連携（アンカー・�
     expect(p.canvas).toEqual(emptyCanvas())
     expect(p.canvasLoadError).toContain('EACCES')
 
-    // 原稿とキャンバスの両方を編集して saveAll しても、原稿は保存され canvas.json は上書き拒否される
+    // 原稿を実際に書き換え、キャンバスも編集して saveAll しても、原稿は永続化され canvas.json は上書き拒否される
+    p.chapter('ch1.qmd').doc = open('# 第1章\n\n書き換えた本文です。\n').doc
     p.chapter('ch1.qmd').dirty = true
     p.canvasStore.commit(addCard(p.canvas, idea('new1', '新しいカード')))
     await expect(p.saveAll()).rejects.toThrow(CANVAS_FILE)
     expect(p.chapter('ch1.qmd').dirty).toBe(false)
+    expect(m.files.get('ch1.qmd')).toContain('書き換えた本文です。')
     expect(m.files.get(CANVAS_FILE)).toBe(before)
   })
 
@@ -423,5 +425,51 @@ describe('思考のキャンバス: プロジェクト連携（アンカー・�
     // 後から追加された ch2 の参照は dirty のまま残る
     expect(p.chapter('ch2.qmd').dirty).toBe(true)
     expect(p.dirty).toBe(true)
+  })
+
+  it('canvas.json のリトライ書き込み待機中に追加されたカードも失われず、次の保存で永続化される', async () => {
+    const initial = addCard(emptyCanvas(), idea('base', '元のカード', 0, 0))
+    let canvasWriteCount = 0
+    const m = memory(
+      {
+        '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+        'ch1.qmd': '# 第1章\n\n本文です。\n',
+        [CANVAS_FILE]: writeCanvas(initial),
+      },
+      {
+        writeText: async (path, text, expected) => {
+          if (path === CANVAS_FILE) {
+            canvasWriteCount += 1
+            if (canvasWriteCount === 1) {
+              // 1回目の書き込みは外部更新で競合させる
+              const remoteCanvas = addCard(initial, idea('remote', '外部カード', 400, 0))
+              m.files.set(CANVAS_FILE, writeCanvas(remoteCanvas))
+              return false
+            }
+            if (canvasWriteCount === 2) {
+              // 2回目（リトライ）の書き込み待機中にユーザーが別カードを追加する
+              p.canvasStore.commit(addCard(p.canvas, idea('during-retry', 'リトライ中のカード', 200, 200)))
+            }
+          }
+          if ((m.files.get(path) ?? null) !== expected) return false
+          m.files.set(path, text)
+          return true
+        },
+      },
+    )
+    const p = await Project.open(m.backend, m.info)
+    p.canvasStore.commit(addCard(p.canvas, idea('local', 'ローカルカード', 100, 0)))
+
+    await p.saveAll()
+    // リトライ中のカードはメモリ上に残り、dirty かつ Undo 可能のまま
+    expect(p.canvas.cards.map((c) => c.id).sort()).toEqual(['base', 'during-retry', 'local', 'remote'])
+    expect(p.dirty).toBe(true)
+    expect(p.canvasStore.canUndo).toBe(true)
+
+    // 次の保存で during-retry もディスクへ書き込まれる
+    await p.saveAll()
+    const finalCanvas = readCanvas(m.files.get(CANVAS_FILE) ?? null)
+    expect(finalCanvas.cards.map((c) => c.id).sort()).toEqual(['base', 'during-retry', 'local', 'remote'])
+    expect(p.dirty).toBe(false)
   })
 })
