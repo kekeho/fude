@@ -55,17 +55,38 @@ test('縦書きでは、和文に接した短い数字や1字の記号を、横�
     expect(box.height, said).toBeLessThan(box.width * 1.4)
   }
   // 倒したままの式も、前の字とのあいだが空かない
-  const gap = await pane.locator('.katex-html', { hasText: '2ρτ' }).first().evaluate((el) => {
-    const range = document.createRange()
-    range.selectNodeContents(el)
-    const before = document.createRange()
-    const text = el.closest('.katex')!.previousSibling as Text
-    before.setStart(text, text.length - 1)
-    before.setEnd(text, text.length)
-    const glyph = [...el.querySelectorAll('*')].find((e) => !e.childElementCount && e.textContent === '2')!
-    return glyph.getBoundingClientRect().top - before.getBoundingClientRect().bottom
+  const gapOf = (text: string, first: string) =>
+    pane.locator('.katex-html', { hasText: text }).first().evaluate((el, first) => {
+      const before = document.createRange()
+      const prev = el.closest('.katex')!.previousSibling as Text
+      before.setStart(prev, prev.length - 1)
+      before.setEnd(prev, prev.length)
+      const glyph = [...el.querySelectorAll('*')].find((e) => !e.childElementCount && e.textContent === first)!
+      return glyph.getBoundingClientRect().top - before.getBoundingClientRect().bottom
+    }, first)
+  expect(await gapOf('2ρτ', '2')).toBeLessThan(6)
+  // 添え字やプライムの付いた式も、前の字とのあいだが空かない
+  await app.caretAfter('この章では，時刻のかわりに因果で順序を考える．')
+  await page.evaluate(() => {
+    const d = window.__desk!
+    const { schema } = d.state
+    const at = d.state.selection.from
+    d.view.dispatch(
+      d.state.tr.insert(at, [
+        schema.text('値は'),
+        schema.nodeFromJSON({ type: 'mathInline', attrs: { tex: 'x_1' } }),
+        schema.text('と'),
+        schema.nodeFromJSON({ type: 'mathInline', attrs: { tex: "e'" } }),
+        schema.text('と'),
+        schema.nodeFromJSON({ type: 'mathInline', attrs: { tex: 'x_1 + y_2' } }),
+        schema.text('．'),
+      ]),
+    )
   })
-  expect(gap).toBeLessThan(6)
+  await expect(pane.locator('.katex-html', { hasText: 'x1' }).first()).toBeVisible()
+  expect(await gapOf('x1', 'x')).toBeLessThan(6)
+  expect(await gapOf('e′', 'e')).toBeLessThan(6)
+  expect(await gapOf('x1+y2', 'x')).toBeLessThan(6)
   // 横書きに戻せば、ふつうの字に戻る
   await pane.getByRole('button', { name: '縦書き' }).click()
   await expect(pane.locator('.tcy')).toHaveCount(0)
