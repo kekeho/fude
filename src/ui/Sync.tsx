@@ -86,7 +86,7 @@ export function useSync(git: GitView): SyncView {
           try {
             const mergedLogic = readLogic(logicChoice.text)
             const mergedCanvas = readCanvas(canvasChoice.text)
-            const reconciled = reconcileLogicWithCanvas(mergedLogic, mergedCanvas)
+            const reconciled = reconcileLogicWithCanvas(mergedLogic, mergedCanvas, { pruneMissing: true })
             if (reconciled !== mergedLogic) known[LOGIC_FILE] = { text: writeLogic(reconciled) }
           } catch {
             // どちらかが壊れていればそのまま返す

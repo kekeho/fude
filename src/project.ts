@@ -1610,7 +1610,25 @@ export class Project {
       } catch {
         throw new Error(t('{path} が別のアプリで変更されています', { path: LOGIC_FILE }))
       }
-      const reconcile = (l: Logic, c: CanvasData) => (this.canvasLoadError === null ? reconcileLogicWithCanvas(l, c) : l)
+      // ベース版（canvasDisk）には存在したが現在のキャンバスには無い着想 ID だけを「確定したローカル削除」として扱う。
+      // これにより、別端末が新規追加した未読込カード D への矢印 D→B を誤って消さず、ローカルで削除した A への矢印だけを除去できる。
+      let baseCanvas: CanvasData | null = null
+      try {
+        baseCanvas = this.canvasDisk ? readCanvas(this.canvasDisk) : null
+      } catch {
+        baseCanvas = null
+      }
+      const deletedFrom = (c: CanvasData): ReadonlySet<string> | undefined => {
+        if (!baseCanvas) return undefined
+        const present = new Set(c.cards.map((card) => card.id))
+        const deleted = new Set<string>()
+        for (const card of baseCanvas.cards) {
+          if (card.kind === 'idea' && !present.has(card.id)) deleted.add(card.id)
+        }
+        return deleted.size ? deleted : undefined
+      }
+      const reconcile = (l: Logic, c: CanvasData) =>
+        this.canvasLoadError === null ? reconcileLogicWithCanvas(l, c, { deletedIdeas: deletedFrom(c) }) : l
       const applyRemoteLogic = (l: Logic, c: CanvasData) => reconcile(mergeLogic(l, remote, base), c)
       const mergedSnap = applyRemoteLogic(snap, canvasSnap)
       if (this.hasPendingRefs(emptyCanvas(), mergedSnap, savingPath, blocked)) {

@@ -555,6 +555,71 @@ describe('思考のキャンバス: プロジェクト連携（アンカー・�
     expect(savedLogic.edges).toEqual([])
   })
 
+  it('別端末が新規カード D と矢印 D→B を追加している最中にローカルが別カード A を削除して保存しても、D と D→B は失われない', async () => {
+    const initialCanvas = addCard(addCard(addCard(emptyCanvas(), idea('A', 'A')), idea('B', 'B')), idea('C', 'C'))
+    const initialLogic: Logic = {
+      version: 1,
+      edges: [{ id: 'e-ac', from: canvasRef('A'), to: canvasRef('C'), note: '' }],
+    }
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n本文です。\n',
+      [CANVAS_FILE]: writeCanvas(initialCanvas),
+      [LOGIC_FILE]: writeLogic(initialLogic),
+    })
+    const p = await Project.open(m.backend, m.info)
+
+    // ローカルで A を削除（A→C も消える）
+    p.canvasStore.removeCardIds(new Set(['A']))
+    // 外部端末が新規カード D と矢印 D→B（さらに A→B）を保存済み
+    m.files.set(CANVAS_FILE, writeCanvas(addCard(initialCanvas, idea('D', 'D'))))
+    m.files.set(
+      LOGIC_FILE,
+      writeLogic({
+        version: 1,
+        edges: [
+          ...initialLogic.edges,
+          { id: 'e-ab', from: canvasRef('A'), to: canvasRef('B'), note: '' },
+          { id: 'e-db', from: canvasRef('D'), to: canvasRef('B'), note: '新規' },
+        ],
+      }),
+    )
+
+    await p.saveAll()
+    const savedCanvas = readCanvas(m.files.get(CANVAS_FILE) ?? null)
+    const savedLogic = readLogic(m.files.get(LOGIC_FILE) ?? null)
+    expect(savedCanvas.cards.map((c) => c.id).sort()).toEqual(['B', 'C', 'D'])
+    // ローカル削除が確定した A→B は除去され、新規カード D→B は保持される
+    expect(savedLogic.edges.map((e) => e.id)).toEqual(['e-db'])
+  })
+
+  it('refreshSharedMeta で新規カード D より先に logic.json（D→B）が読まれても矢印を消さず、後続の canvas.json 到着後に両方揃う', async () => {
+    const initialCanvas = addCard(emptyCanvas(), idea('B', 'B'))
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n本文です。\n',
+      [CANVAS_FILE]: writeCanvas(initialCanvas),
+      [LOGIC_FILE]: writeLogic({ version: 1, edges: [] }),
+    })
+    const p = await Project.open(m.backend, m.info)
+
+    // 先に logic.json だけ更新される（まだ canvas.json に D は無い）
+    m.files.set(
+      LOGIC_FILE,
+      writeLogic({ version: 1, edges: [{ id: 'e-db', from: canvasRef('D'), to: canvasRef('B'), note: '' }] }),
+    )
+    await p.refreshSharedMeta()
+    expect(p.logic.edges.map((e) => e.id)).toEqual(['e-db'])
+    expect(p.dirty).toBe(false)
+
+    // 続けて canvas.json に D が届く
+    m.files.set(CANVAS_FILE, writeCanvas(addCard(initialCanvas, idea('D', 'D'))))
+    await p.refreshSharedMeta()
+    expect(p.canvas.cards.map((c) => c.id).sort()).toEqual(['B', 'D'])
+    expect(p.logic.edges.map((e) => e.id)).toEqual(['e-db'])
+    expect(p.dirty).toBe(false)
+  })
+
   it('putLogic のリベースは各 Undo スナップショット自身のキャンバスで整合し、変換前の着想エンドポイントを保ったままリモート注釈を反映する', async () => {
     const initialCanvas = addCard(emptyCanvas(), idea('i1', '元の着想'))
     const m = memory({
@@ -676,6 +741,17 @@ describe('思考のキャンバス: コミット整合性ガード', () => {
       excludedChapters: new Set(['ch1.qmd']),
     })
     expect(errExcludedCh).toContain('ch1.qmd')
+
+    const linkedFig: FigureCard = {
+      id: 'fig1',
+      kind: 'figure',
+      x: 0,
+      y: 0,
+      src: 'figures/a.svg',
+      ref: { file: 'ch1.qmd', block: 'b-fig' },
+    }
+    const errFig = await runGuard({ nextCanvas: addCard(emptyCanvas(), linkedFig) })
+    expect(errFig).toContain('メモ・論理関係')
   })
 
   it('変換後にカードを外して archivedOrigins だけ残っている場合も、参照先サイドカーが無ければ拒否する', async () => {

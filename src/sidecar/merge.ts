@@ -303,13 +303,28 @@ export function mergeCanvas(mine: CanvasData, theirs: CanvasData, base: CanvasDa
  * 論理関係（logic.json）とキャンバス（canvas.json）の整合を取る。
  * 片方の端末で着想カードが段落に変換され、もう片方でその着想カードに論理の矢印が追加された場合、
  * `canvasRef(card.id)` を変換先の `card.ref` へ付け替えて矢印をつなぎ直す。
+ *
+ * 注意: `canvas` が古い世代である可能性がある経路では、カード不在を削除とみなしてはならない。
+ * 削除が確定している着想 ID 集合（`deletedIdeas`）または同一世代のマージ済みペア（`pruneMissing: true`）が
+ * 明示されたときだけ、存在しない `canvasRef` 矢印を取り除く。
  */
-export function reconcileLogicWithCanvas(logic: Logic, canvas: CanvasData): Logic {
+export function reconcileLogicWithCanvas(
+  logic: Logic,
+  canvas: CanvasData,
+  options?: { deletedIdeas?: ReadonlySet<string>; pruneMissing?: boolean },
+): Logic {
   const converted = new Map<string, Ref>()
   const liveIdeas = new Set<string>()
   for (const c of canvas.cards) {
     if (c.kind === 'paragraph') converted.set(refKey(canvasRef(c.id)), c.ref)
     else if (c.kind === 'idea') liveIdeas.add(c.id)
+  }
+  const deletedIdeas = options?.deletedIdeas
+  const pruneMissing = options?.pruneMissing ?? false
+  const shouldPrune = (ref: Ref): boolean => {
+    if (!isCanvasRef(ref)) return false
+    if (pruneMissing) return !liveIdeas.has(ref.block)
+    return !!deletedIdeas?.has(ref.block) && !liveIdeas.has(ref.block)
   }
   let changed = false
   const byPair = new Map<string, Logic['edges'][number]>()
@@ -317,8 +332,7 @@ export function reconcileLogicWithCanvas(logic: Logic, canvas: CanvasData): Logi
   for (const e of logic.edges) {
     const mappedFrom = converted.get(refKey(e.from)) ?? e.from
     const mappedTo = converted.get(refKey(e.to)) ?? e.to
-    // 削除された着想カードを指す孤立した canvasRef 矢印は取り除く
-    if ((isCanvasRef(mappedFrom) && !liveIdeas.has(mappedFrom.block)) || (isCanvasRef(mappedTo) && !liveIdeas.has(mappedTo.block))) {
+    if (shouldPrune(mappedFrom) || shouldPrune(mappedTo)) {
       changed = true
       continue
     }

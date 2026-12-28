@@ -36,6 +36,7 @@ function collectSidecarDeps(canvas: CanvasData | null, logic: Logic | null): Sid
   if (canvas) {
     for (const card of canvas.cards) {
       if (card.kind === 'paragraph') addDep(blocks, card.ref.file, card.ref.block)
+      else if (card.kind === 'figure' && card.ref) addDep(blocks, card.ref.file, card.ref.block)
       else if (card.kind === 'note') addDep(notes, card.file, card.noteId)
       else if (card.kind === 'source' && card.file && card.evidenceId) addDep(evidence, card.file, card.evidenceId)
     }
