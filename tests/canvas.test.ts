@@ -519,6 +519,118 @@ describe('思考のキャンバス: プロジェクト連携（アンカー・�
     const mergedLogic = readLogic(m.files.get(LOGIC_FILE) ?? null)
     expect(mergedLogic.edges.map((e) => e.id).sort()).toEqual(['e-local', 'e-remote'])
   })
+
+  it('ローカルで削除した着想カードへ別端末が矢印を追加しても、保存後の logic.json に孤立した canvasRef 矢印を残さない', async () => {
+    const initialCanvas = addCard(addCard(addCard(emptyCanvas(), idea('A', 'A')), idea('B', 'B')), idea('C', 'C'))
+    const initialLogic: Logic = {
+      version: 1,
+      edges: [{ id: 'e-ac', from: canvasRef('A'), to: canvasRef('C'), note: '' }],
+    }
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n本文です。\n',
+      [CANVAS_FILE]: writeCanvas(initialCanvas),
+      [LOGIC_FILE]: writeLogic(initialLogic),
+    })
+    const p = await Project.open(m.backend, m.info)
+
+    // ローカルで A を削除（A→C も消える）
+    p.canvasStore.removeCardIds(new Set(['A']))
+    // 同時に外部で A→B が追加される
+    m.files.set(
+      LOGIC_FILE,
+      writeLogic({
+        version: 1,
+        edges: [
+          ...initialLogic.edges,
+          { id: 'e-ab', from: canvasRef('A'), to: canvasRef('B'), note: '外部追加' },
+        ],
+      }),
+    )
+
+    await p.saveAll()
+    const savedCanvas = readCanvas(m.files.get(CANVAS_FILE) ?? null)
+    const savedLogic = readLogic(m.files.get(LOGIC_FILE) ?? null)
+    expect(savedCanvas.cards.map((c) => c.id).sort()).toEqual(['B', 'C'])
+    expect(savedLogic.edges).toEqual([])
+  })
+
+  it('putLogic のリベースは各 Undo スナップショット自身のキャンバスで整合し、変換前の着想エンドポイントを保ったままリモート注釈を反映する', async () => {
+    const initialCanvas = addCard(emptyCanvas(), idea('i1', '元の着想'))
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n一段落目。\n\n二段落目。\n',
+      [CANVAS_FILE]: writeCanvas(initialCanvas),
+    })
+    const p = await Project.open(m.backend, m.info)
+    const b1 = p.chapter('ch1.qmd').doc.child(1).attrs.bid as string
+    const b2 = p.chapter('ch1.qmd').doc.child(2).attrs.bid as string
+
+    // 初期状態として i1 → b2 の論理矢印を保存しておく
+    const initialLogic: Logic = {
+      version: 1,
+      edges: [{ id: 'e1', from: canvasRef('i1'), to: { file: 'ch1.qmd', block: b2 }, note: '元の注釈' }],
+    }
+    p.canvasStore.commit(p.canvas, initialLogic)
+    await p.saveAll()
+    p.canvasStore.reset()
+
+    // ローカルで i1 を b1 へ変換し、論理矢印も b1 → b2 に付け替える
+    const convertedCanvas = convertIdeaCard(p.canvas, 'i1', { file: 'ch1.qmd', block: b1 }, '2026-12-28T00:00:00Z')
+    const convertedLogic: Logic = {
+      version: 1,
+      edges: [{ id: 'e1', from: { file: 'ch1.qmd', block: b1 }, to: { file: 'ch1.qmd', block: b2 }, note: '元の注釈' }],
+    }
+    p.canvasStore.commit(convertedCanvas, convertedLogic)
+
+    // 同時に外部で e1 の注釈が更新される
+    m.files.set(
+      LOGIC_FILE,
+      writeLogic({
+        version: 1,
+        edges: [{ id: 'e1', from: canvasRef('i1'), to: { file: 'ch1.qmd', block: b2 }, note: '外部の注釈' }],
+      }),
+    )
+
+    await p.saveAll()
+    // Undo すると変換前の着想カード i1 とともに、矢印の始点も canvasRef('i1') に戻りつつ外部注釈を保持する
+    expect(p.canvasStore.undo()).toBe(true)
+    expect(p.canvas.cards.find((c) => c.id === 'i1')?.kind).toBe('idea')
+    expect(p.logic.edges).toHaveLength(1)
+    expect(p.logic.edges[0].from).toEqual(canvasRef('i1'))
+    expect(p.logic.edges[0].note).toContain('外部の注釈')
+  })
+
+  it('refreshSharedMeta は canvas.json と logic.json を同時世代で読み込み、変換取り消し後の矢印を古いキャンバスで誤書き換えしない', async () => {
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n一段落目。\n\n二段落目。\n',
+    })
+    const p = await Project.open(m.backend, m.info)
+    const b1 = p.chapter('ch1.qmd').doc.child(1).attrs.bid as string
+    const b2 = p.chapter('ch1.qmd').doc.child(2).attrs.bid as string
+
+    // 受信側は変換済み段落カード i1 → b1 と矢印 b1 → b2 を持っている
+    const convertedCanvas = convertIdeaCard(addCard(emptyCanvas(), idea('i1', '着想')), 'i1', { file: 'ch1.qmd', block: b1 }, '2026-12-28T00:00:00Z')
+    const convertedLogic: Logic = {
+      version: 1,
+      edges: [{ id: 'e1', from: { file: 'ch1.qmd', block: b1 }, to: { file: 'ch1.qmd', block: b2 }, note: '' }],
+    }
+    p.canvasStore.commit(convertedCanvas, convertedLogic)
+    await p.saveAll()
+
+    // ディスク側で変換が取り消され、着想カード i1 と矢印 canvasRef('i1') → b2 に戻った
+    m.files.set(CANVAS_FILE, writeCanvas(addCard(emptyCanvas(), idea('i1', '着想'))))
+    m.files.set(
+      LOGIC_FILE,
+      writeLogic({ version: 1, edges: [{ id: 'e1', from: canvasRef('i1'), to: { file: 'ch1.qmd', block: b2 }, note: '' }] }),
+    )
+
+    await p.refreshSharedMeta()
+    expect(p.canvas.cards.find((c) => c.id === 'i1')?.kind).toBe('idea')
+    expect(p.logic.edges[0].from).toEqual(canvasRef('i1'))
+    expect(p.dirty).toBe(false)
+  })
 })
 
 describe('思考のキャンバス: コミット整合性ガード', () => {

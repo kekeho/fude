@@ -2113,8 +2113,7 @@ export class Desk {
   /** ほかの道具が原稿を直していたら読み直す。こちらにも編集があれば、知らせて待つ。 */
   async checkDisk() {
     if (this.status.kind === 'conflict') return
-    await this.project.refreshLogic().catch(() => {})
-    await this.project.refreshCanvas().catch(() => {})
+    await this.project.refreshSharedMeta().catch(() => {})
     await this.project.readTerms().catch(() => {})
     await this.project.refreshBib().catch(() => {})
     for (const [path, was] of this.watchedFigures) {

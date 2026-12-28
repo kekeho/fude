@@ -125,9 +125,9 @@ export class CanvasStore {
     this.pause()
   }
 
-  /** 外部編集の論理関係マージを取り込んだとき、Undo/Redo 履歴内の論理スナップショットもリベースする。 */
-  rebaseLogic(transform: (logic: Logic) => Logic) {
-    const mapSnap = (s: CanvasSnapshot): CanvasSnapshot => (s.logic === null ? s : { canvas: s.canvas, logic: transform(s.logic) })
+  /** 外部編集の論理関係マージを取り込んだとき、Undo/Redo 履歴内の論理スナップショットも対になるキャンバス基準でリベースする。 */
+  rebaseLogic(transform: (logic: Logic, canvas: CanvasData) => Logic) {
+    const mapSnap = (s: CanvasSnapshot): CanvasSnapshot => (s.logic === null ? s : { canvas: s.canvas, logic: transform(s.logic, s.canvas) })
     this.past = this.past.map(mapSnap)
     this.future = this.future.map(mapSnap)
     this.pause()

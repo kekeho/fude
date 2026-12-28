@@ -1,5 +1,5 @@
 import { mergeOrigin, readCanvas, writeCanvas, type CanvasCard, type CanvasData, type CanvasGroup, type CardOrigin, type IdeaCard, type LooseEdge, type ParagraphCard } from '../canvas/model'
-import { CANVAS_FILE, canvasRef, LOGIC_FILE, readLogic, refKey, refuse, writeLogic, type Edge, type Logic, type Ref } from '../logic/graph'
+import { CANVAS_FILE, canvasRef, isCanvasRef, LOGIC_FILE, readLogic, refKey, refuse, writeLogic, type Edge, type Logic, type Ref } from '../logic/graph'
 import { readSidecar, writeSidecar, type Anchor, type Sidecar } from './types'
 
 const joinLabels = (a: string, b: string): string => {
@@ -306,16 +306,22 @@ export function mergeCanvas(mine: CanvasData, theirs: CanvasData, base: CanvasDa
  */
 export function reconcileLogicWithCanvas(logic: Logic, canvas: CanvasData): Logic {
   const converted = new Map<string, Ref>()
+  const liveIdeas = new Set<string>()
   for (const c of canvas.cards) {
     if (c.kind === 'paragraph') converted.set(refKey(canvasRef(c.id)), c.ref)
+    else if (c.kind === 'idea') liveIdeas.add(c.id)
   }
-  if (!converted.size) return logic
   let changed = false
   const byPair = new Map<string, Logic['edges'][number]>()
   const edges: Logic['edges'] = []
   for (const e of logic.edges) {
     const mappedFrom = converted.get(refKey(e.from)) ?? e.from
     const mappedTo = converted.get(refKey(e.to)) ?? e.to
+    // 削除された着想カードを指す孤立した canvasRef 矢印は取り除く
+    if ((isCanvasRef(mappedFrom) && !liveIdeas.has(mappedFrom.block)) || (isCanvasRef(mappedTo) && !liveIdeas.has(mappedTo.block))) {
+      changed = true
+      continue
+    }
     if (mappedFrom !== e.from || mappedTo !== e.to) changed = true
     if (refKey(mappedFrom) === refKey(mappedTo)) {
       changed = true

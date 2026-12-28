@@ -190,10 +190,12 @@ export class Project {
         p.canvasLoadError = e instanceof Error ? e.message : String(e)
       }
     }
-    const reconciled = reconcileLogicWithCanvas(p.logic, p.canvas)
-    if (reconciled !== p.logic) {
-      p.logic = reconciled
-      p.logicDirty = true
+    if (p.canvasLoadError === null) {
+      const reconciled = reconcileLogicWithCanvas(p.logic, p.canvas)
+      if (reconciled !== p.logic) {
+        p.logic = reconciled
+        p.logicDirty = true
+      }
     }
     p.symbolsDisk = symbolsDisk
     p.symbols = readSymbols(p.symbolsDisk)
@@ -575,6 +577,60 @@ export class Project {
       if (!chapter) return false
       const [text, meta] = await Promise.all([this.backend.readText(path), this.backend.readText(sidecarPath(path))])
       return (text !== null && text !== chapter.disk) || (meta !== null && meta !== chapter.sidecarDisk)
+    })
+  }
+
+  /** キャンバスと論理関係のファイルを同時世代で読み直し、両方を取り込んでから整合を取る。 */
+  async refreshSharedMeta() {
+    await this.enqueue(async () => {
+      const [canvasText, logicText] = await Promise.all([
+        this.backend.readText(CANVAS_FILE).catch(() => null),
+        this.backend.readText(LOGIC_FILE).catch(() => null),
+      ])
+      let anyChanged = false
+      if (canvasText !== null && canvasText !== this.canvasDisk) {
+        try {
+          const disk = readCanvas(canvasText)
+          if (this.canvasDirty) {
+            let base: CanvasData | null = null
+            try {
+              base = this.canvasDisk ? readCanvas(this.canvasDisk) : null
+            } catch {
+              base = null
+            }
+            const applyRemote = (c: CanvasData) => mergeCanvas(c, disk, base)
+            this.canvas = applyRemote(this.canvas)
+            this.canvasDisk = canvasText
+            this.canvasLoadError = null
+            this.canvasStore.rebase(applyRemote, reconcileLogicWithCanvas)
+          } else {
+            this.canvas = disk
+            this.canvasDisk = canvasText
+            this.canvasLoadError = null
+            this.canvasStore.reset()
+          }
+          anyChanged = true
+        } catch {
+          // 壊れた canvas.json は無視し、既存状態を保つ
+        }
+      }
+      if (logicText !== null && logicText !== this.logicDisk && !this.logicDirty) {
+        try {
+          this.logic = readLogic(logicText)
+          this.logicDisk = logicText
+          anyChanged = true
+        } catch {
+          // 壊れた logic.json は無視し、既存状態を保つ
+        }
+      }
+      if (anyChanged && this.canvasLoadError === null) {
+        const reconciled = reconcileLogicWithCanvas(this.logic, this.canvas)
+        if (reconciled !== this.logic) {
+          this.logic = reconciled
+          this.logicDirty = true
+        }
+      }
+      if (anyChanged) this.changed()
     })
   }
 
@@ -1554,11 +1610,12 @@ export class Project {
       } catch {
         throw new Error(t('{path} が別のアプリで変更されています', { path: LOGIC_FILE }))
       }
-      const applyRemoteLogic = (l: Logic) => reconcileLogicWithCanvas(mergeLogic(l, remote, base), this.canvas)
-      const mergedSnap = reconcileLogicWithCanvas(mergeLogic(snap, remote, base), canvasSnap)
+      const reconcile = (l: Logic, c: CanvasData) => (this.canvasLoadError === null ? reconcileLogicWithCanvas(l, c) : l)
+      const applyRemoteLogic = (l: Logic, c: CanvasData) => reconcile(mergeLogic(l, remote, base), c)
+      const mergedSnap = applyRemoteLogic(snap, canvasSnap)
       if (this.hasPendingRefs(emptyCanvas(), mergedSnap, savingPath, blocked)) {
         const liveChanged = this.logic !== snap
-        this.logic = liveChanged ? applyRemoteLogic(this.logic) : reconcileLogicWithCanvas(mergedSnap, this.canvas)
+        this.logic = liveChanged ? applyRemoteLogic(this.logic, this.canvas) : reconcile(mergedSnap, this.canvas)
         this.logicDisk = latest
         this.logicDirty = true
         this.canvasStore.rebaseLogic(applyRemoteLogic)
@@ -1568,7 +1625,7 @@ export class Project {
       if (await this.backend.writeText(LOGIC_FILE, merged, latest)) {
         this.logicDisk = merged
         const liveChanged = this.logic !== snap
-        const nextLive = liveChanged ? applyRemoteLogic(this.logic) : reconcileLogicWithCanvas(mergedSnap, this.canvas)
+        const nextLive = liveChanged ? applyRemoteLogic(this.logic, this.canvas) : reconcile(mergedSnap, this.canvas)
         this.logic = nextLive
         if (liveChanged || nextLive !== mergedSnap) this.logicDirty = true
         this.canvasStore.rebaseLogic(applyRemoteLogic)
