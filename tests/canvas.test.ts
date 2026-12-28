@@ -303,4 +303,125 @@ describe('思考のキャンバス: プロジェクト連携（アンカー・�
     // ユーザーがキャンバスを編集しない限り壊れたファイルは上書きされない
     expect(m.files.get(CANVAS_FILE)).toBe('{ broken json')
   })
+
+  it('canvas.json の readText が I/O エラーで reject しても Project.open は原稿を開け、編集後の保存でも上書きを拒否する', async () => {
+    const m = memory(
+      {
+        '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+        'ch1.qmd': '# 第1章\n\n本文です。\n',
+        [CANVAS_FILE]: writeCanvas(addCard(emptyCanvas(), idea('existing', '元のカード'))),
+      },
+      {
+        readText: async (path) => {
+          if (path === CANVAS_FILE) throw new Error('EACCES: permission denied')
+          return m.files.get(path) ?? null
+        },
+      },
+    )
+    const before = m.files.get(CANVAS_FILE)
+    const p = await Project.open(m.backend, m.info)
+    expect(p.chapter('ch1.qmd').doc.textContent).toContain('本文です。')
+    expect(p.canvas).toEqual(emptyCanvas())
+    expect(p.canvasLoadError).toContain('EACCES')
+
+    // 原稿とキャンバスの両方を編集して saveAll しても、原稿は保存され canvas.json は上書き拒否される
+    p.chapter('ch1.qmd').dirty = true
+    p.canvasStore.commit(addCard(p.canvas, idea('new1', '新しいカード')))
+    await expect(p.saveAll()).rejects.toThrow(CANVAS_FILE)
+    expect(p.chapter('ch1.qmd').dirty).toBe(false)
+    expect(m.files.get(CANVAS_FILE)).toBe(before)
+  })
+
+  it('別章の未保存アンカーを参照している間は project.save(ch1) が共有メタを書き出さず、参照先の章を保存してから書き出す', async () => {
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd, ch2.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n一章の段落です。\n',
+      'ch2.qmd': '# 第2章\n\n二章の段落です。\n',
+    })
+    const p = await Project.open(m.backend, m.info)
+    const b1 = p.chapter('ch1.qmd').doc.child(1).attrs.bid as string
+    const b2 = p.chapter('ch2.qmd').doc.child(1).attrs.bid as string
+
+    p.canvasStore.commit(
+      addCard(addCard(p.canvas, para('cp1', 'ch1.qmd', b1, 0, 0)), para('cp2', 'ch2.qmd', b2, 240, 0)),
+      { version: 1, edges: [{ id: 'e1', from: { file: 'ch1.qmd', block: b1 }, to: { file: 'ch2.qmd', block: b2 }, note: '' }] },
+    )
+    expect(p.chapter('ch1.qmd').dirty).toBe(true)
+    expect(p.chapter('ch2.qmd').dirty).toBe(true)
+
+    // ch1 だけ保存しても ch2 が未保存なので canvas.json / logic.json は書き出されない
+    await p.save('ch1.qmd')
+    expect(p.chapter('ch1.qmd').dirty).toBe(false)
+    expect(m.files.has(CANVAS_FILE)).toBe(false)
+    expect(m.files.has('.fude/logic.json')).toBe(false)
+
+    // ch2 を保存すると両方が書き出される
+    await p.save('ch2.qmd')
+    expect(p.chapter('ch2.qmd').dirty).toBe(false)
+    expect(m.files.has(CANVAS_FILE)).toBe(true)
+    expect(m.files.has('.fude/logic.json')).toBe(true)
+  })
+
+  it('章の上書き保存（force=true）でも外部編集された .fude/canvas.json を潰さず 3-way マージする', async () => {
+    const initial = addCard(emptyCanvas(), idea('base', '共通カード', 0, 0))
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n本文です。\n',
+      [CANVAS_FILE]: writeCanvas(initial),
+    })
+    const p = await Project.open(m.backend, m.info)
+
+    // 外部で ch1.qmd と canvas.json の両方が更新された状態を作る
+    m.files.set('ch1.qmd', '# 第1章\n\n外部で変わった本文です。\n')
+    const remoteCanvas = addCard(initial, idea('remote', '別端末のカード', 300, 0))
+    m.files.set(CANVAS_FILE, writeCanvas(remoteCanvas))
+
+    // ローカルでも章とキャンバスを編集し、章を force=true で上書き保存する
+    p.chapter('ch1.qmd').dirty = true
+    p.canvasStore.commit(addCard(p.canvas, idea('local', 'ローカルのカード', 100, 100)))
+    const saved = await p.save('ch1.qmd', true)
+    expect(saved).toBe('saved')
+
+    const merged = readCanvas(m.files.get(CANVAS_FILE) ?? null)
+    expect(merged.cards.map((c) => c.id).sort()).toEqual(['base', 'local', 'remote'])
+  })
+
+  it('canvas.json の競合リトライは検証済みスナップショットを使い、競合中に追加された未保存章への参照を書き込まない', async () => {
+    const initial = addCard(emptyCanvas(), idea('base', '元のカード', 0, 0))
+    let firstCanvasWrite = true
+    const m = memory(
+      {
+        '_quarto.yml': 'book:\n  chapters: [ch1.qmd, ch2.qmd]\n',
+        'ch1.qmd': '# 第1章\n\n一章です。\n',
+        'ch2.qmd': '# 第2章\n\n二章です。\n',
+        [CANVAS_FILE]: writeCanvas(initial),
+      },
+      {
+        writeText: async (path, text, expected) => {
+          if (path === CANVAS_FILE && firstCanvasWrite) {
+            firstCanvasWrite = false
+            // 条件付き書き込みが失敗する瞬間に、外部編集とローカルの新しい未保存章参照が同時に起きる
+            const remoteCanvas = addCard(initial, idea('remote', '外部カード', 400, 0))
+            m.files.set(CANVAS_FILE, writeCanvas(remoteCanvas))
+            const b2 = p.chapter('ch2.qmd').doc.child(1).attrs.bid as string
+            p.canvasStore.commit(addCard(p.canvas, para('late-p2', 'ch2.qmd', b2, 200, 200)))
+            return false
+          }
+          if ((m.files.get(path) ?? null) !== expected) return false
+          m.files.set(path, text)
+          return true
+        },
+      },
+    )
+    const p = await Project.open(m.backend, m.info)
+    p.canvasStore.commit(addCard(p.canvas, idea('local', 'ローカルカード', 100, 0)))
+
+    await p.saveAll()
+    // 書き込まれた canvas.json には検証済みスナップショット + remote のみが含まれ、未保存の ch2 参照 (late-p2) は含まれない
+    const written = readCanvas(m.files.get(CANVAS_FILE) ?? null)
+    expect(written.cards.map((c) => c.id).sort()).toEqual(['base', 'local', 'remote'])
+    // 後から追加された ch2 の参照は dirty のまま残る
+    expect(p.chapter('ch2.qmd').dirty).toBe(true)
+    expect(p.dirty).toBe(true)
+  })
 })
