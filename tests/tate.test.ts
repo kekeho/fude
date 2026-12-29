@@ -32,4 +32,17 @@ describe('縦書きの表示で、立てるものと倒すもの（ja-story.lua 
     expect(empty.length).toBeGreaterThan(0)
     for (const e of empty) expect(e.getAttribute('style')).not.toMatch(/(^|;)\s*height:/)
   })
+  it('添え字やプライムの付いた式でも、前の余白を詰め、位置合わせの要素は残す', () => {
+    const box = document.createElement('div')
+    box.innerHTML = upright(qmdHtml('値は$x_1$と$e\'$と$x_1 + y_2$です'))
+    const struts = [...box.querySelectorAll('.katex-html .katex-strut')]
+    expect(struts.length).toBeGreaterThanOrEqual(4)
+    for (const e of struts) {
+      expect(e.getAttribute('style')).not.toMatch(/(^|;)\s*height:/)
+      expect(e.getAttribute('style')).toMatch(/(^|;)\s*block-size:/)
+    }
+    const pstruts = [...box.querySelectorAll('.katex-html .vlist-t .pstrut')]
+    expect(pstruts.length).toBeGreaterThan(0)
+    for (const e of pstruts) expect(e.getAttribute('style')).toMatch(/(^|;)\s*height:/)
+  })
 })

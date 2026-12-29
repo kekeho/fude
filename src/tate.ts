@@ -49,9 +49,9 @@ function formula(el: Element) {
     shown.replaceChildren(leaf)
     return
   }
-  // KaTeX は行の高さを、height を持つ空の要素で作る。縦書きでは、これが字送りの向きの余白になる。
-  if (shown.querySelector('[style*="top:"]')) return
-  for (const e of leaves) {
+  // KaTeX は行の高さを、height を持つ空の要素（.katex-strut）で作る。縦書きでは、これが字送りの向きの余白になる。
+  // 添え字や分数などの位置を合わせる .vlist-t の中の要素（.pstrut など）には触らない。
+  for (const e of shown.querySelectorAll('.katex-strut')) {
     const style = e.textContent ? null : e.getAttribute('style')
     if (style) e.setAttribute('style', style.replace(/(^|;)\s*height:/g, '$1block-size:'))
   }
