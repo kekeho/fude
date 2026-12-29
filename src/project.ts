@@ -670,7 +670,6 @@ export class Project {
           this.logicDirty = true
         }
       }
-      if (!this.logicDirty && !this.canvasDirty) this.confirmedDeletedIdeas.clear()
       if (anyChanged) this.changed()
     })
   }
@@ -682,7 +681,10 @@ export class Project {
       const text = await this.backend.readText(LOGIC_FILE)
       if (text === null || text === this.logicDisk || this.logicDirty) return
       const parsed = readLogic(text)
-      const reconciled = reconcileLogicWithCanvas(parsed, this.canvas)
+      const reconciled =
+        this.canvasLoadError === null
+          ? reconcileLogicWithCanvas(parsed, this.canvas, { deletedIdeas: this.deletedIdeasFor(this.canvas, null) })
+          : parsed
       this.logic = reconciled
       this.logicDisk = text
       if (reconciled !== parsed) this.logicDirty = true
@@ -724,7 +726,6 @@ export class Project {
         this.canvasStore.rebase(applyRemote, (l, c) =>
           reconcileLogicWithCanvas(l, c, { deletedIdeas: this.deletedIdeasFor(c, base) }),
         )
-        if (!this.logicDirty && !this.canvasDirty) this.confirmedDeletedIdeas.clear()
         this.changed()
         return
       }
@@ -740,7 +741,6 @@ export class Project {
         this.logicDirty = true
       }
       this.canvasStore.reset()
-      if (!this.logicDirty && !this.canvasDirty) this.confirmedDeletedIdeas.clear()
       this.changed()
     })
   }
@@ -1590,7 +1590,9 @@ export class Project {
     }
     if (text === this.canvasDisk) return
     if (await this.backend.writeText(CANVAS_FILE, text, this.canvasDisk)) {
+      const prevCanvasDisk = this.canvasDisk
       this.canvasDisk = text
+      this.recordDeletedIdeas(prevCanvasDisk, snap)
       return
     }
     const latest = await this.backend.readText(CANVAS_FILE)
@@ -1610,16 +1612,20 @@ export class Project {
       const applyRemote = (c: CanvasData) => mergeCanvas(c, remote, base)
       const mergedSnap = applyRemote(snap)
       const hadNewerLiveEdits = this.canvas !== snap
+      const reconcile = (l: Logic, c: CanvasData) =>
+        reconcileLogicWithCanvas(l, c, { deletedIdeas: this.deletedIdeasFor(c, base) })
       if (this.hasPendingRefs(mergedSnap, { version: 1, edges: [] }, savingPath, blocked)) {
+        const prevCanvasDisk = this.canvasDisk
         this.canvas = hadNewerLiveEdits ? applyRemote(this.canvas) : mergedSnap
         this.canvasDisk = latest
         this.canvasDirty = true
-        const reconciled = reconcileLogicWithCanvas(this.logic, this.canvas)
+        this.recordDeletedIdeas(prevCanvasDisk, this.canvas)
+        const reconciled = reconcile(this.logic, this.canvas)
         if (reconciled !== this.logic) {
           this.logic = reconciled
           this.logicDirty = true
         }
-        this.canvasStore.rebase(applyRemote, reconcileLogicWithCanvas)
+        this.canvasStore.rebase(applyRemote, reconcile)
         return
       }
       const merged = writeCanvas(mergedSnap)
@@ -1631,13 +1637,12 @@ export class Project {
         this.canvas = liveChanged ? applyRemote(this.canvas) : mergedSnap
         if (liveChanged) this.canvasDirty = true
         this.recordDeletedIdeas(prevCanvasDisk, this.canvas)
-        const reconciled = reconcileLogicWithCanvas(this.logic, this.canvas)
+        const reconciled = reconcile(this.logic, this.canvas)
         if (reconciled !== this.logic) {
           this.logic = reconciled
           this.logicDirty = true
         }
-        this.canvasStore.rebase(applyRemote, reconcileLogicWithCanvas)
-        if (!this.logicDirty && !this.canvasDirty) this.confirmedDeletedIdeas.clear()
+        this.canvasStore.rebase(applyRemote, reconcile)
         return
       }
     }
@@ -1649,7 +1654,6 @@ export class Project {
     if (text === this.logicDisk) return
     if (await this.backend.writeText(LOGIC_FILE, text, this.logicDisk)) {
       this.logicDisk = text
-      if (!this.logicDirty && !this.canvasDirty) this.confirmedDeletedIdeas.clear()
       return
     }
     const [latest, latestCanvasText] = await Promise.all([
@@ -1712,7 +1716,6 @@ export class Project {
         this.logic = nextLive
         if (liveChanged || nextLive !== mergedSnap) this.logicDirty = true
         this.canvasStore.rebaseLogic(applyRemoteLogic)
-        if (!this.logicDirty && !this.canvasDirty) this.confirmedDeletedIdeas.clear()
         return
       }
     }

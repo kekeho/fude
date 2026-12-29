@@ -694,6 +694,67 @@ describe('思考のキャンバス: プロジェクト連携（アンカー・�
     expect(p.dirty).toBe(false)
   })
 
+  it('ローカルがカード C を移動し別端末がカード A を削除した状態で putCanvas が競合マージしても、A に繋がる孤立矢印を除去する', async () => {
+    const baseCanvas = addCard(addCard(addCard(emptyCanvas(), idea('A', 'A')), idea('B', 'B')), idea('C', 'C'))
+    const baseLogic: Logic = {
+      version: 1,
+      edges: [{ id: 'e-ab', from: canvasRef('A'), to: canvasRef('B'), note: '' }],
+    }
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n本文です。\n',
+      [CANVAS_FILE]: writeCanvas(baseCanvas),
+      [LOGIC_FILE]: writeLogic(baseLogic),
+    })
+    const p = await Project.open(m.backend, m.info)
+
+    // ローカルは C を移動するだけ（canvasDirty = true, logicDirty = false）
+    p.canvasStore.commit(moveCards(p.canvas, new Set(['C']), 40, 20))
+    // 別端末が A を削除した canvas.json を先に書き込んでいる
+    m.files.set(CANVAS_FILE, writeCanvas(removeCards(baseCanvas, new Set(['A']))))
+
+    await p.saveAll()
+    expect(p.canvas.cards.map((c) => c.id).sort()).toEqual(['B', 'C'])
+    // putCanvas の競合マージ時に A の確定削除が logic に反映され、孤立矢印 A→B が除去される
+    expect(p.logic.edges).toEqual([])
+    expect(p.dirty).toBe(true)
+
+    await p.saveAll()
+    expect(readLogic(m.files.get(LOGIC_FILE) ?? null).edges).toEqual([])
+    expect(p.dirty).toBe(false)
+  })
+
+  it('ローカルでカード A を削除して canvas.json を保存した後に別端末の logic.json（A→B と未到着 D→B）を refreshLogic しても、A→B だけ除去され D→B は残る', async () => {
+    const baseCanvas = addCard(addCard(emptyCanvas(), idea('A', 'A')), idea('B', 'B'))
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n本文です。\n',
+      [CANVAS_FILE]: writeCanvas(baseCanvas),
+      [LOGIC_FILE]: writeLogic({ version: 1, edges: [] }),
+    })
+    const p = await Project.open(m.backend, m.info)
+
+    // ローカルで A を削除（矢印が無いので canvasDirty のみ）してそのまま保存
+    p.canvasStore.removeCardIds(new Set(['A']))
+    await p.saveAll()
+    expect(p.dirty).toBe(false)
+
+    // 遅れて別端末の logic.json に A→B（削除済み）と D→B（未到着の新規カード）が届く
+    m.files.set(
+      LOGIC_FILE,
+      writeLogic({
+        version: 1,
+        edges: [
+          { id: 'e-ab', from: canvasRef('A'), to: canvasRef('B'), note: '' },
+          { id: 'e-db', from: canvasRef('D'), to: canvasRef('B'), note: '新規' },
+        ],
+      }),
+    )
+    await p.refreshLogic()
+    expect(p.logic.edges.map((e) => e.id)).toEqual(['e-db'])
+    expect(p.dirty).toBe(true)
+  })
+
   it('putLogic のリベースは各 Undo スナップショット自身のキャンバスで整合し、変換前の着想エンドポイントを保ったままリモート注釈を反映する', async () => {
     const initialCanvas = addCard(emptyCanvas(), idea('i1', '元の着想'))
     const m = memory({
