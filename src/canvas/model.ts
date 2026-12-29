@@ -148,15 +148,36 @@ function assertCanvasData(data: unknown): asserts data is Partial<CanvasData> & 
       if (!isRecord(c) || typeof c.id !== 'string' || typeof c.kind !== 'string' || !CARD_KINDS.has(c.kind) || !isFiniteNum(c.x) || !isFiniteNum(c.y)) {
         throw new Error('Invalid canvas card entry')
       }
+      if (c.kind === 'idea' && typeof c.text !== 'string') {
+        throw new Error('Invalid idea card text')
+      }
       if (c.kind === 'paragraph' && (!isRecord(c.ref) || typeof c.ref.file !== 'string' || typeof c.ref.block !== 'string')) {
         throw new Error('Invalid paragraph card ref')
+      }
+      if (
+        c.kind === 'figure' &&
+        (typeof c.src !== 'string' ||
+          (c.ref !== undefined && (!isRecord(c.ref) || typeof c.ref.file !== 'string' || typeof c.ref.block !== 'string')))
+      ) {
+        throw new Error('Invalid figure card entry')
+      }
+      if (c.kind === 'note' && (typeof c.file !== 'string' || typeof c.noteId !== 'string')) {
+        throw new Error('Invalid note card entry')
+      }
+      if (
+        c.kind === 'source' &&
+        (typeof c.source !== 'string' ||
+          (c.file !== undefined && typeof c.file !== 'string') ||
+          (c.evidenceId !== undefined && typeof c.evidenceId !== 'string'))
+      ) {
+        throw new Error('Invalid source card entry')
       }
     }
   }
   if (data.edges !== undefined) {
     if (!Array.isArray(data.edges)) throw new Error('Invalid canvas edges')
     for (const e of data.edges) {
-      if (!isRecord(e) || typeof e.id !== 'string' || typeof e.from !== 'string' || typeof e.to !== 'string') {
+      if (!isRecord(e) || typeof e.id !== 'string' || typeof e.from !== 'string' || typeof e.to !== 'string' || typeof e.label !== 'string') {
         throw new Error('Invalid canvas edge entry')
       }
     }
@@ -164,7 +185,7 @@ function assertCanvasData(data: unknown): asserts data is Partial<CanvasData> & 
   if (data.groups !== undefined) {
     if (!Array.isArray(data.groups)) throw new Error('Invalid canvas groups')
     for (const g of data.groups) {
-      if (!isRecord(g) || typeof g.id !== 'string' || !isFiniteNum(g.x) || !isFiniteNum(g.y) || !isFiniteNum(g.w) || !isFiniteNum(g.h)) {
+      if (!isRecord(g) || typeof g.id !== 'string' || typeof g.title !== 'string' || !isFiniteNum(g.x) || !isFiniteNum(g.y) || !isFiniteNum(g.w) || !isFiniteNum(g.h)) {
         throw new Error('Invalid canvas group entry')
       }
     }

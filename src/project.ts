@@ -962,10 +962,12 @@ export class Project {
   }
   private hasPendingRefs(canvasSnap: CanvasData, logicSnap: Logic, savingPath?: string, blocked?: ReadonlySet<string>): boolean {
     const refPending = (f: string) => !!blocked?.has(f) || (f !== savingPath && !!this.chapters.get(f)?.dirty)
-    return (
-      [...this.canvasRefsByFile(canvasSnap).keys()].some(refPending) ||
-      [...this.logicRefsByFile(logicSnap).keys()].some(refPending)
-    )
+    const canvasFiles = new Set<string>(this.canvasRefsByFile(canvasSnap).keys())
+    for (const c of canvasSnap.cards) {
+      if (c.kind === 'note') canvasFiles.add(c.file)
+      else if (c.kind === 'source' && c.file && c.evidenceId) canvasFiles.add(c.file)
+    }
+    return [...canvasFiles].some(refPending) || [...this.logicRefsByFile(logicSnap).keys()].some(refPending)
   }
   private diffRefFiles(before: Map<string, Set<string>>, after: Map<string, Set<string>>): string[] {
     const changed: string[] = []
@@ -1063,7 +1065,11 @@ export class Project {
   absorb(file: string, text: string): boolean {
     try {
       if (file === LOGIC_FILE) {
-        this.logic = reconcileLogicWithCanvas(mergeLogic(this.logic, readLogic(text)), this.canvas)
+        const merged = mergeLogic(this.logic, readLogic(text))
+        this.logic =
+          this.canvasLoadError === null
+            ? reconcileLogicWithCanvas(merged, this.canvas, { deletedIdeas: this.deletedIdeasFor(this.canvas, null) })
+            : merged
         this.logicTouched()
         return true
       }
@@ -1071,7 +1077,10 @@ export class Project {
         const merged = mergeCanvas(this.canvas, readCanvas(text))
         this.setCanvas(merged)
         this.canvasLoadError = null
-        const reconciled = reconcileLogicWithCanvas(this.logic, merged)
+        this.recordDeletedIdeas(null, merged)
+        const reconciled = reconcileLogicWithCanvas(this.logic, merged, {
+          deletedIdeas: this.deletedIdeasFor(merged, null),
+        })
         if (reconciled !== this.logic) {
           this.logic = reconciled
           this.logicTouched()
@@ -1541,8 +1550,6 @@ export class Project {
       const text = serialize(doc, c.opened.source)
       c.sidecar.anchors = this.anchorsFor(c)
       const meta = c.sidecarDisk !== null || !isEmpty(c.sidecar) ? writeSidecar(this.tidy(c)) : null
-      const logic = touched.logic ? writeLogic(logicSnap) : null
-      const canvas = touched.canvas && (this.canvasDisk !== null || !isCanvasEmpty(canvasSnap)) ? writeCanvas(canvasSnap) : null
       if (force) {
         c.disk = (await this.backend.readText(path)) ?? c.disk
         c.sidecarDisk = await this.backend.readText(sidecarPath(path))
@@ -1564,13 +1571,7 @@ export class Project {
       for (const id of landed) if (this.landing.get(id) === path) this.landing.delete(id)
       if (meta !== null) c.sidecarDisk = await put(sidecarPath(path), meta, c.sidecarDisk)
       chapterDone = true
-      if (touched.logic && logic !== null) await this.putLogic(logicSnap, logic, canvasSnap, path)
-      if (touched.canvas) {
-        if (this.canvasLoadError !== null) {
-          throw new Error(t('{path} の読み込みに失敗したため、保存できません（{why}）', { path: CANVAS_FILE, why: this.canvasLoadError }))
-        }
-        if (canvas !== null) await this.putCanvas(canvasSnap, canvas, path)
-      }
+      if (touched.canvas || touched.logic) await this.writeSharedMeta(touched, canvasSnap, logicSnap, path)
     } catch (e) {
       if (!chapterDone) c.dirty = true
       this.logicDirty ||= touched.logic
@@ -1583,17 +1584,70 @@ export class Project {
     return 'saved'
   }
 
+  /**
+   * `.fude/canvas.json` と `.fude/logic.json` を参照整合の順（canvas → logic）で書き込む。
+   * canvas の競合マージで logic が再整合された場合も、同じ保存呼び出し内で logic.json まで反映する。
+   */
+  private async writeSharedMeta(
+    touched: { canvas: boolean; logic: boolean },
+    canvasSnap: CanvasData,
+    logicSnap: Logic,
+    savingPath?: string,
+    blocked?: ReadonlySet<string>,
+  ) {
+    let effectiveCanvasSnap = canvasSnap
+    let effectiveLogicSnap = logicSnap
+    let shouldWriteLogic = touched.logic
+
+    if (touched.canvas) {
+      if (this.canvasLoadError !== null) {
+        throw new Error(t('{path} の読み込みに失敗したため、保存できません（{why}）', { path: CANVAS_FILE, why: this.canvasLoadError }))
+      }
+      const canvasText = this.canvasDisk !== null || !isCanvasEmpty(canvasSnap) ? writeCanvas(canvasSnap) : null
+      if (canvasText !== null) {
+        const res = await this.putCanvas(canvasSnap, canvasText, savingPath, blocked)
+        if (res.deferred) {
+          if (touched.logic) this.logicDirty = true
+          return
+        }
+        effectiveCanvasSnap = this.canvas
+        if (res.reconciledLogic) {
+          if (!this.hasPendingRefs(emptyCanvas(), this.logic, savingPath, blocked)) {
+            effectiveLogicSnap = this.logic
+            this.logicDirty = false
+            shouldWriteLogic = true
+          } else if (touched.logic) {
+            // 競合中に未保存章への参照が logic へ追加されていた場合は、検証済みスナップショットだけ整合して書き出す。
+            effectiveLogicSnap = reconcileLogicWithCanvas(logicSnap, effectiveCanvasSnap, {
+              deletedIdeas: this.deletedIdeasFor(effectiveCanvasSnap, null),
+            })
+          }
+        }
+      }
+    }
+
+    if (shouldWriteLogic) {
+      const logicText = writeLogic(effectiveLogicSnap)
+      await this.putLogic(effectiveLogicSnap, logicText, effectiveCanvasSnap, savingPath, blocked)
+    }
+  }
+
   /** `.fude/canvas.json` を書き込む。ディスク側が変わっていれば検証済みスナップショットを自動マージして再試行する。 */
-  private async putCanvas(snap: CanvasData, text: string, savingPath?: string, blocked?: ReadonlySet<string>) {
+  private async putCanvas(
+    snap: CanvasData,
+    text: string,
+    savingPath?: string,
+    blocked?: ReadonlySet<string>,
+  ): Promise<{ deferred: boolean; reconciledLogic: boolean }> {
     if (this.canvasLoadError !== null) {
       throw new Error(t('{path} の読み込みに失敗したため、保存できません（{why}）', { path: CANVAS_FILE, why: this.canvasLoadError }))
     }
-    if (text === this.canvasDisk) return
+    if (text === this.canvasDisk) return { deferred: false, reconciledLogic: false }
     if (await this.backend.writeText(CANVAS_FILE, text, this.canvasDisk)) {
       const prevCanvasDisk = this.canvasDisk
       this.canvasDisk = text
       this.recordDeletedIdeas(prevCanvasDisk, snap)
-      return
+      return { deferred: false, reconciledLogic: false }
     }
     const latest = await this.backend.readText(CANVAS_FILE)
     if (latest !== null) {
@@ -1621,12 +1675,13 @@ export class Project {
         this.canvasDirty = true
         this.recordDeletedIdeas(prevCanvasDisk, this.canvas)
         const reconciled = reconcile(this.logic, this.canvas)
-        if (reconciled !== this.logic) {
+        const reconciledLogic = reconciled !== this.logic
+        if (reconciledLogic) {
           this.logic = reconciled
           this.logicDirty = true
         }
         this.canvasStore.rebase(applyRemote, reconcile)
-        return
+        return { deferred: true, reconciledLogic }
       }
       const merged = writeCanvas(mergedSnap)
       if (await this.backend.writeText(CANVAS_FILE, merged, latest)) {
@@ -1638,12 +1693,13 @@ export class Project {
         if (liveChanged) this.canvasDirty = true
         this.recordDeletedIdeas(prevCanvasDisk, this.canvas)
         const reconciled = reconcile(this.logic, this.canvas)
-        if (reconciled !== this.logic) {
+        const reconciledLogic = reconciled !== this.logic
+        if (reconciledLogic) {
           this.logic = reconciled
           this.logicDirty = true
         }
         this.canvasStore.rebase(applyRemote, reconcile)
-        return
+        return { deferred: false, reconciledLogic }
       }
     }
     throw new Error(t('{path} が別のアプリで変更されています', { path: CANVAS_FILE }))
@@ -1731,18 +1787,10 @@ export class Project {
       const logicSnap = this.logic
       const canvasSnap = this.canvas
       if (this.hasPendingRefs(canvasSnap, logicSnap, undefined, blocked)) return
-      const logicText = touched.logic ? writeLogic(logicSnap) : null
-      const canvasText = touched.canvas && (this.canvasDisk !== null || !isCanvasEmpty(canvasSnap)) ? writeCanvas(canvasSnap) : null
       this.logicDirty = false
       this.canvasDirty = false
       try {
-        if (logicText !== null) await this.putLogic(logicSnap, logicText, canvasSnap, undefined, blocked)
-        if (touched.canvas) {
-          if (this.canvasLoadError !== null) {
-            throw new Error(t('{path} の読み込みに失敗したため、保存できません（{why}）', { path: CANVAS_FILE, why: this.canvasLoadError }))
-          }
-          if (canvasText !== null) await this.putCanvas(canvasSnap, canvasText, undefined, blocked)
-        }
+        await this.writeSharedMeta(touched, canvasSnap, logicSnap, undefined, blocked)
       } catch (e) {
         this.logicDirty ||= touched.logic
         this.canvasDirty ||= touched.canvas

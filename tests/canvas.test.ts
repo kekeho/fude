@@ -715,13 +715,44 @@ describe('思考のキャンバス: プロジェクト連携（アンカー・�
 
     await p.saveAll()
     expect(p.canvas.cards.map((c) => c.id).sort()).toEqual(['B', 'C'])
-    // putCanvas の競合マージ時に A の確定削除が logic に反映され、孤立矢印 A→B が除去される
+    // writeSharedMeta が canvas → logic 順で整合し、同じ saveAll 呼び出し内で logic.json の孤立矢印 A→B まで除去する
     expect(p.logic.edges).toEqual([])
-    expect(p.dirty).toBe(true)
-
-    await p.saveAll()
     expect(readLogic(m.files.get(LOGIC_FILE) ?? null).edges).toEqual([])
     expect(p.dirty).toBe(false)
+  })
+
+  it('別章の未保存メモカードを参照している間は project.save(ch1) が canvas.json を書き出さず、参照先の章を保存してから書き出す', async () => {
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd, ch2.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n本文1。\n',
+      'ch2.qmd': '# 第2章\n\n本文2。\n',
+    })
+    const p = await Project.open(m.backend, m.info)
+    const ch2 = p.chapter('ch2.qmd')
+    const b2 = ch2.doc.firstChild!.attrs.bid as string
+    // ch2 に未保存のメモを追加してキャンバスに置く（ch2 は未保存）
+    const noteId = 'note-unsaved'
+    ch2.sidecar.notes.push({ id: noteId, block: b2, quote: null, body: '未保存メモ', created: '2026-12-30T00:00:00Z' })
+    p.touch('ch2.qmd')
+    p.canvasStore.commit(addCard(p.canvas, { id: 'n1', kind: 'note', x: 0, y: 0, file: 'ch2.qmd', noteId }))
+
+    // ch1 を変更して ch1 だけ保存しても、ch2 の未保存メモを参照する canvas.json はまだ書き出さない
+    p.touch('ch1.qmd')
+    await p.save('ch1.qmd')
+    expect(m.files.has(CANVAS_FILE)).toBe(false)
+
+    // ch2 を保存すれば canvas.json も書き出される
+    await p.save('ch2.qmd')
+    expect(readCanvas(m.files.get(CANVAS_FILE) ?? null).cards.map((c) => c.id)).toEqual(['n1'])
+    expect(p.dirty).toBe(false)
+  })
+
+  it('readCanvas は不正なカード・グループ・辺の必須フィールド欠損を拒否する', () => {
+    expect(() => readCanvas(JSON.stringify({ version: 1, cards: [{ id: 'i1', kind: 'idea', x: 0, y: 0 }], edges: [], groups: [] }))).toThrow()
+    expect(() => readCanvas(JSON.stringify({ version: 1, cards: [{ id: 'n1', kind: 'note', x: 0, y: 0, file: 'ch1.qmd' }], edges: [], groups: [] }))).toThrow()
+    expect(() => readCanvas(JSON.stringify({ version: 1, cards: [{ id: 'f1', kind: 'figure', x: 0, y: 0, src: 'a.png', ref: { file: 'ch1.qmd' } }], edges: [], groups: [] }))).toThrow()
+    expect(() => readCanvas(JSON.stringify({ version: 1, cards: [], edges: [{ id: 'e1', from: 'a', to: 'b' }], groups: [] }))).toThrow()
+    expect(() => readCanvas(JSON.stringify({ version: 1, cards: [], edges: [], groups: [{ id: 'g1', x: 0, y: 0, w: 100, h: 100 }] }))).toThrow()
   })
 
   it('ローカルでカード A を削除して canvas.json を保存した後に別端末の logic.json（A→B と未到着 D→B）を refreshLogic しても、A→B だけ除去され D→B は残る', async () => {
