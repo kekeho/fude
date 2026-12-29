@@ -728,8 +728,7 @@ export function CanvasPane({
             return
           }
           const id = newId()
-          const seenText = fromCard.kind === 'idea' ? fromCard.text : project.block(fromRef) ? plain(project.block(fromRef)!.toJSON() as Json) : undefined
-          const edge: Edge = { id, from: fromRef, to: toRef, note: '', ...(seenText !== undefined && { seen: seenText }) }
+          const edge: Edge = { id, from: fromRef, to: toRef, note: '', ...project.sightOf(fromRef) }
           canvasStore.commit(project.canvas, { ...project.logic, edges: [...project.logic.edges, edge] })
           setSelectedEdge({ kind: 'logic', id })
         } else {
@@ -784,7 +783,7 @@ export function CanvasPane({
       if (e.key === 'Enter' && selectedCards.size === 1) {
         const [only] = [...selectedCards]
         const c = cardById.get(only)
-        if (c && (c.kind === 'idea' || c.kind === 'paragraph')) {
+        if (c && (c.kind === 'idea' || (c.kind === 'paragraph' && project.block(c.ref)?.isTextblock))) {
           e.preventDefault()
           setEditingCard(c.id)
         }
@@ -799,6 +798,14 @@ export function CanvasPane({
           e.preventDefault()
           canvasStore.removeGroupById(selectedGroup)
           setSelectedGroup(null)
+        } else if (selectedEdge) {
+          e.preventDefault()
+          if (selectedEdge.kind === 'logic') {
+            canvasStore.commit(canvas, { ...logic, edges: logic.edges.filter((x) => x.id !== selectedEdge.id) })
+          } else {
+            canvasStore.commit(removeLooseEdge(canvas, selectedEdge.id))
+          }
+          setSelectedEdge(null)
         }
         return
       }

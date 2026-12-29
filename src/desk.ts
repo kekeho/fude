@@ -1568,7 +1568,7 @@ export class Desk {
       let changed = false
       const out: NonNullable<typeof archived> = {}
       for (const [k, v] of Object.entries(archived)) {
-        const sep = k.indexOf('#')
+        const sep = k.lastIndexOf('#')
         const file = sep > 0 ? k.slice(0, sep) : ''
         const bid = sep > 0 ? k.slice(sep + 1) : ''
         if (file === src && ids.has(bid)) {
@@ -1710,14 +1710,16 @@ export class Desk {
     }
     const parsed = (parse(card.text).doc.content ?? []).filter((n) => n.type !== 'frontmatter').map((n) => rebaseFigures(schema.nodeFromJSON(n)))
     const { paragraph } = schema.nodes
-    const nodes = parsed.length
+    const rawNodes = parsed.length
       ? parsed
       : [paragraph.create(null, card.text.trim() ? schema.text(card.text.trim()) : undefined)]
     const bid = newId()
-    nodes[0] = nodes[0].type.create({ ...nodes[0].attrs, bid }, nodes[0].content, nodes[0].marks)
+    const nodes = rawNodes.map((n, i) => n.type.create({ ...n.attrs, bid: i === 0 ? bid : newId() }, n.content, n.marks))
 
     const prevCanvas = project.canvas
     const prevLogic = project.logic
+    const oldRef = canvasRef(card.id)
+    const oldSight = project.sightOf(oldRef).seen
     const done = this.amend([targetFile], (state) => {
       const pos = Math.max(0, Math.min(insertPos, state.doc.content.size))
       const tr = state.tr.insert(pos, nodes)
@@ -1726,11 +1728,23 @@ export class Desk {
     if (!done.length) return null
 
     const newRef: Ref = { file: targetFile, block: bid }
-    const oldKey = refKey(canvasRef(card.id))
+    const oldKey = refKey(oldRef)
+    const newSight = project.sightOf(newRef).seen
+    const bareText = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '')
     const swap = (r: Ref): Ref => (refKey(r) === oldKey ? newRef : r)
     const nextLogic = {
       ...prevLogic,
-      edges: prevLogic.edges.map((e) => ({ ...e, from: swap(e.from), to: swap(e.to) })),
+      edges: prevLogic.edges.map((e) => {
+        const fromSwapped = refKey(e.from) === oldKey
+        const keepFreshSight =
+          fromSwapped && e.seen !== undefined && oldSight !== undefined && newSight !== undefined && bareText(e.seen) === bareText(oldSight)
+        return {
+          ...e,
+          from: swap(e.from),
+          to: swap(e.to),
+          ...(keepFreshSight ? { seen: newSight } : {}),
+        }
+      }),
     }
     const nextCanvas = convertIdeaCard(prevCanvas, card.id, newRef)
     project.canvasStore.commit(nextCanvas, nextLogic)
@@ -1769,11 +1783,11 @@ export class Desk {
       if (!hit) return null
       oldLabel = parseAttrs(String(hit.node.attrs.attrs ?? '')).id ?? ''
       const blocks = (parse(markdown).doc.content ?? []).filter((n) => n.type !== 'frontmatter')
-      const nodes = blocks.length
+      const rawNodes = blocks.length
         ? blocks.map((b) => schema.nodeFromJSON(b))
         : [schema.nodes.paragraph.create()]
-      // 先頭ブロックに元の bid を引き継ぎ、アンカー・メモ・論理関係を保つ。
-      nodes[0] = nodes[0].type.create({ ...nodes[0].attrs, bid: ref.block }, nodes[0].content, nodes[0].marks)
+      // 先頭ブロックに元の bid を引き継ぎ、アンカー・メモ・論理関係を保つ。2ブロック目以降には一意な bid を割り当てる。
+      const nodes = rawNodes.map((n, i) => n.type.create({ ...n.attrs, bid: i === 0 ? ref.block : newId() }, n.content, n.marks))
       newLabel = parseAttrs(String(nodes[0].attrs.attrs ?? '')).id ?? ''
       return state.tr.replaceWith(hit.pos, hit.pos + hit.node.nodeSize, Fragment.fromArray(nodes))
     })

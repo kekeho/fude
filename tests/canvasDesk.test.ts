@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { addCard, emptyCanvas, moveCards, type IdeaCard } from '../src/canvas/model'
 import { Desk } from '../src/desk'
+import { canvasRef } from '../src/logic/graph'
 import { memory } from './helpers'
 
 globalThis.ResizeObserver ??= class {
@@ -80,6 +81,38 @@ describe('Desk のキャンバス連携（editParagraphText / convertIdeaToParag
       expect(project.canvas.cards.find((c) => c.id === 'i2')?.x).toBe(350)
       // 原稿からの挿入自体は取り消される
       expect(project.chapter('ch1.qmd').doc.textContent).not.toContain('挿入する着想')
+    } finally {
+      desk.destroy()
+    }
+  })
+
+  it('Markdown 記法・複数段落を含む着想カードを前提にして原稿へ変換しても、誤った前提変更警告（stale）が出ず全ブロックに一意な bid が付く', async () => {
+    const { desk, project } = await makeDesk()
+    try {
+      const ch = project.chapter('ch1.qmd')
+      const targetBid = ch.doc.child(1).attrs.bid as string
+      // リンクや強調・複数段落を含む着想カードを作り、原稿段落への前提矢印を張る
+      project.canvasStore.commit(addCard(emptyCanvas(), idea('i-md', '**重要な前提** [参考](https://example.com)\n\n二段落目の補足。')))
+      const fromRef = canvasRef('i-md')
+      project.canvasStore.commit(project.canvas, {
+        version: 1,
+        edges: [{ id: 'e1', from: fromRef, to: { file: 'ch1.qmd', block: targetBid }, note: '根拠', ...project.sightOf(fromRef) }],
+      })
+      expect(project.stale).toEqual([])
+
+      // 一字も変えずに原稿へ変換しても stale にならない
+      const insertPos = project.chapter('ch1.qmd').doc.content.size
+      const newRef = desk.convertIdeaToParagraph('i-md', insertPos, 'ch1.qmd')
+      expect(newRef).not.toBeNull()
+      expect(project.stale).toEqual([])
+
+      // 挿入された複数ブロックを含め、章内の全最上位ブロックが一意な非空 bid を持つ
+      const bids: string[] = []
+      project.chapter('ch1.qmd').doc.forEach((child) => {
+        if (child.type.name !== 'frontmatter') bids.push(String(child.attrs.bid ?? ''))
+      })
+      expect(bids.every((b) => b.length > 0)).toBe(true)
+      expect(new Set(bids).size).toBe(bids.length)
     } finally {
       desk.destroy()
     }

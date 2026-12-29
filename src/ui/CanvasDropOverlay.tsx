@@ -26,6 +26,9 @@ function measurePage(desk: ReturnType<typeof useDesk>): PageGeometry | null {
     if (dom instanceof HTMLElement) {
       const r = dom.getBoundingClientRect()
       blockRects.push({ top: r.top - pageRect.top, bottom: r.bottom - pageRect.top, bid: (child.attrs.bid as string | null) ?? null })
+    } else {
+      const fallback = blockRects.at(-1)?.bottom ?? hostRect.top - pageRect.top
+      blockRects.push({ top: fallback, bottom: fallback + 24, bid: (child.attrs.bid as string | null) ?? null })
     }
   })
   return {
