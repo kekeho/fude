@@ -143,7 +143,6 @@ test('縦書きで横に倒した欧文と数字は、漢字と同じ中心に�
   await page.addStyleTag({ content: '.chapter-pane .reading { font-size: 60px !important; color: #000 !important } .chapter-pane, .chapter-pane * { background: #fff !important }' })
   await page.evaluate(() => document.fonts.ready)
   const target = pane.locator('.is-vertical .reading', { hasText: '国ABC国2026国hello国' }).first()
-  await target.scrollIntoViewIfNeeded()
   await target.evaluate(async (el) => {
     for (let same = 0, last = ''; same < 20; ) {
       await new Promise((r) => requestAnimationFrame(r))
@@ -151,8 +150,23 @@ test('縦書きで横に倒した欧文と数字は、漢字と同じ中心に�
       same = `${x} ${y}` === last ? same + 1 : 0
       last = `${x} ${y}`
     }
+    const view = el.closest('.is-vertical')!
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    while (walk.nextNode()) {
+      const n = walk.currentNode as Text
+      const i = n.data.indexOf('国ABC国2026国hello国')
+      if (i < 0) continue
+      const range = document.createRange()
+      range.setStart(n, i)
+      range.setEnd(n, i + '国ABC国2026国hello国'.length)
+      const [r, v] = [range.getBoundingClientRect(), view.getBoundingClientRect()]
+      view.scrollLeft += (r.left + r.right) / 2 - (v.left + v.right) / 2
+      break
+    }
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
   })
-  const spots = await target.evaluate((el) => {
+  const { view, spots } = await target.evaluate((el) => {
+    const v = el.closest('.is-vertical')!.getBoundingClientRect()
     const out: { said: string; x: number; y: number; width: number; height: number }[] = []
     const put = (said: string, r: DOMRect) => out.push({ said, x: r.x + r.width / 2 - 50, y: r.y, width: 100, height: r.height })
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
@@ -165,7 +179,7 @@ test('縦書きで横に倒した欧文と数字は、漢字と同じ中心に�
         put(m[0], range.getBoundingClientRect())
       }
     }
-    return out
+    return { view: { left: v.left, right: v.right, top: v.top, bottom: v.bottom }, spots: out }
   })
   const middle = async ({ x, y, width, height }: (typeof spots)[number]) => {
     const png = (await page.screenshot({ clip: { x, y, width, height } })).toString('base64')
@@ -183,9 +197,10 @@ test('縦書きで横に倒した欧文と数字は、漢字と同じ中心に�
     }, png)
     return x + at
   }
-  const seen = spots.filter((s) => s.x >= 0 && s.y >= 0 && s.y + s.height <= 900 && s.height > 1)
+  const seen = spots.filter((s) => s.x >= view.left && s.x + s.width <= view.right && s.y >= view.top && s.y + s.height <= view.bottom && s.height > 1)
   const kanji: number[] = []
   for (const s of seen) if (s.said === '国') kanji.push(await middle(s))
+  expect(kanji.length).toBeGreaterThan(0)
   const sideways = seen.filter((s) => s.said !== '国')
   expect(sideways.map((s) => s.said)).toEqual(expect.arrayContaining(['ABC', '2026', 'hello']))
   for (const s of sideways) {
