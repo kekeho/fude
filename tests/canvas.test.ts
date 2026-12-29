@@ -620,6 +620,80 @@ describe('思考のキャンバス: プロジェクト連携（アンカー・�
     expect(p.dirty).toBe(false)
   })
 
+  it('ローカルで矢印の注釈を編集中に別端末がカード A と矢印 A→B を削除し refreshSharedMeta 後に保存しても、孤立矢印が残らない', async () => {
+    const initialCanvas = addCard(addCard(emptyCanvas(), idea('A', 'A')), idea('B', 'B'))
+    const initialLogic: Logic = {
+      version: 1,
+      edges: [{ id: 'e-ab', from: canvasRef('A'), to: canvasRef('B'), note: '元の注釈' }],
+    }
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n本文です。\n',
+      [CANVAS_FILE]: writeCanvas(initialCanvas),
+      [LOGIC_FILE]: writeLogic(initialLogic),
+    })
+    const p = await Project.open(m.backend, m.info)
+
+    // ローカルで矢印 A→B の注釈だけ編集（logicDirty = true, canvasDirty = false）
+    p.setEdge('e-ab', '手元の注釈')
+    // 別端末がカード A と矢印 A→B を削除
+    m.files.set(CANVAS_FILE, writeCanvas(addCard(emptyCanvas(), idea('B', 'B'))))
+    m.files.set(LOGIC_FILE, writeLogic({ version: 1, edges: [] }))
+
+    // refreshSharedMeta で canvasDisk が更新されたあとに saveAll しても、A→B は除去される
+    await p.refreshSharedMeta()
+    await p.saveAll()
+    const savedCanvas = readCanvas(m.files.get(CANVAS_FILE) ?? null)
+    const savedLogic = readLogic(m.files.get(LOGIC_FILE) ?? null)
+    expect(savedCanvas.cards.map((c) => c.id)).toEqual(['B'])
+    expect(savedLogic.edges).toEqual([])
+    expect(p.logic.edges).toEqual([])
+    expect(p.dirty).toBe(false)
+  })
+
+  it('ローカルがカード A を削除し、別端末が A を編集しつつ矢印 A→B を追加した場合、saveAll で A と矢印 A→B の両方が残る', async () => {
+    // ベースには A, B と無関係な別カード C（A→C）を置き、ローカル削除で canvas・logic 両方を dirty にする
+    const baseCanvas = addCard(addCard(addCard(emptyCanvas(), idea('A', '元のA')), idea('B', 'B')), idea('C', 'C'))
+    const baseLogic: Logic = {
+      version: 1,
+      edges: [{ id: 'e-ac', from: canvasRef('A'), to: canvasRef('C'), note: '' }],
+    }
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n本文です。\n',
+      [CANVAS_FILE]: writeCanvas(baseCanvas),
+      [LOGIC_FILE]: writeLogic(baseLogic),
+    })
+    const p = await Project.open(m.backend, m.info)
+
+    // ローカルで A を削除（canvasDirty = true, logicDirty = true）
+    p.canvasStore.removeCardIds(new Set(['A']))
+    // 別端末が A の本文を編集し、さらに矢印 A→B を追加
+    const remoteCanvas = {
+      ...baseCanvas,
+      cards: baseCanvas.cards.map((c) => (c.id === 'A' && c.kind === 'idea' ? { ...c, text: '別端末で更新したA' } : c)),
+    }
+    m.files.set(CANVAS_FILE, writeCanvas(remoteCanvas))
+    m.files.set(
+      LOGIC_FILE,
+      writeLogic({
+        version: 1,
+        edges: [
+          ...baseLogic.edges,
+          { id: 'e-ab', from: canvasRef('A'), to: canvasRef('B'), note: '別端末の矢印' },
+        ],
+      }),
+    )
+
+    await p.saveAll()
+    const savedCanvas = readCanvas(m.files.get(CANVAS_FILE) ?? null)
+    const savedLogic = readLogic(m.files.get(LOGIC_FILE) ?? null)
+    expect(savedCanvas.cards.find((c) => c.id === 'A')).toMatchObject({ kind: 'idea', text: '別端末で更新したA' })
+    expect(savedLogic.edges.map((e) => e.id)).toEqual(['e-ab'])
+    expect(p.logic.edges.map((e) => e.id)).toEqual(['e-ab'])
+    expect(p.dirty).toBe(false)
+  })
+
   it('putLogic のリベースは各 Undo スナップショット自身のキャンバスで整合し、変換前の着想エンドポイントを保ったままリモート注釈を反映する', async () => {
     const initialCanvas = addCard(emptyCanvas(), idea('i1', '元の着想'))
     const m = memory({
