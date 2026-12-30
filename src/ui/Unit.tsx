@@ -33,7 +33,7 @@ export function UnitCard({ block, focus, edge, fresh, onFocus }: { block: Ref; f
           {t('原稿で表示')}
         </button>
         {edge && (
-          <button type="button" className="btn is-small is-danger" onClick={() => desk.project.removeEdge(edge.id)}>
+          <button type="button" className="btn is-small is-danger" onClick={() => desk.removeEdge(edge.id)}>
             {t('解除')}
           </button>
         )}

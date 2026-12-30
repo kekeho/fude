@@ -179,6 +179,8 @@ export class Desk {
   private images = new Map<string, Promise<string | null>>()
   private listeners = new Set<() => void>()
   version = 0
+  /** ⌘Z / ⇧⌘Z の行き先。論理関係を操作しているあいだは原稿を戻さない。 */
+  undoTarget: 'manuscript' | 'logic' = 'manuscript'
   /** 原稿の上でマウスを押している間。このときに周りを描き直すと、文字の選択の始まりがずれる。 */
   private pressing = false
   private readonly release = () => {
@@ -207,6 +209,7 @@ export class Desk {
       const col = this.columnOf(path)
       if (col) this.syncPins(col)
     }
+    project.onLogicEdit = () => this.focusLogic()
     this.unsubscribe = project.subscribe(() => {
       if (project.dirty) this.schedule()
       refs.update({ labels: project.labels, bib: project.bib, citeStyle: project.citeStyle, citeNumbers: project.citeNumbers() })
@@ -274,7 +277,9 @@ export class Desk {
     }
     editor.on('transaction', ({ transaction, appendedTransactions }) => {
       if (transaction.docChanged || appendedTransactions.some((t) => t.docChanged)) {
-        const history = [transaction, ...appendedTransactions].some(isHistoryTransaction)
+        const all = [transaction, ...appendedTransactions]
+        const history = all.some(isHistoryTransaction)
+        if (!history && all.some((t) => t.getMeta('addToHistory') !== false)) this.undoTarget = 'manuscript'
         // 目印の付け直しは、訳を入れた続き。
         if (!transaction.getMeta('appendedTransaction')) this.dropped = this.project.chapter(own.path).doc
         this.written(own.path, editor.state)
@@ -291,7 +296,11 @@ export class Desk {
       handleKeyDown: (_view, e) => (e.key === 'Enter' && cmdKey(e) && !e.isComposing && !!this.twin && !this.split && settle(this)) || e.key.toLowerCase() === 'z' && cmdKey(e) && !e.shiftKey && !e.altKey && !!this.crossing?.intact() && (this.undo(), true),
     })
     // 訳の枠のボタンを押しただけでは、書いている所を動かさない。動かすと、押したボタンが消える。
-    const enter = (e: Event) => void ((e.target as HTMLElement).closest('.twin-slot') || this.enter(own))
+    const enter = (e: Event) => {
+      if ((e.target as HTMLElement).closest('.twin-slot')) return
+      this.undoTarget = 'manuscript'
+      this.enter(own)
+    }
     // 押した瞬間に列が替わって枠が消えると行がずれるので、enter より先に pressing を立てる。
     host.addEventListener('mousedown', (e) => (this.pressing = !TOUCH && e.button === 0 && !(e.target as HTMLElement).closest('.twin-slot')), true)
     host.addEventListener('mousedown', enter, true)
@@ -389,6 +398,17 @@ export class Desk {
     else undo(this.state, this.view.dispatch)
   }
   redo = () => void redo(this.state, this.view.dispatch)
+  /** 論理関係を操作しているあいだの ⌘Z を、原稿ではなく論理関係に向ける。 */
+  focusLogic() {
+    this.undoTarget = 'logic'
+    for (const c of this.columns) if (c.editor.view.hasFocus()) (c.editor.view.dom as HTMLElement).blur()
+  }
+  /** 論理関係を解除し、元に戻すボタン付きの知らせを出す。 */
+  removeEdge(id: string) {
+    const removed = this.project.removeEdge(id)
+    if (!removed) return
+    this.say(t('論理関係を解除しました'), { name: t('取り消す'), run: () => void this.project.restoreRemovedEdge(removed) })
+  }
   hush() {
     this.toast = null
     this.changed()

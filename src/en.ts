@@ -93,6 +93,7 @@ export const EN: Record<string, Entry> = {
   メモを解決済みにしました: 'Note resolved',
   取り消す: 'Undo',
   根拠を解除しました: 'Evidence removed',
+  論理関係を解除しました: 'Link removed',
   本文に挿入しました: 'Inserted into the text',
   メモを解決済みにする: 'Resolve note',
   '保存すると記法が変わる段落があります。原稿の差分を確認してください': 'Saving will change the markup of some paragraphs. Please check the diff',

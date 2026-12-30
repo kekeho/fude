@@ -272,4 +272,95 @@ describe('前提の書き換え', () => {
     delete p.logic.edges[0].seen
     expect(p.stale).toEqual([])
   })
+  it('論理関係の追加・解除・説明の変更を取り消してやり直せる', async () => {
+    const { p } = await setup()
+    const a = { file: 'a.qmd', block: bid(p, 'a.qmd', 1) }
+    const b = { file: 'b.qmd', block: bid(p, 'b.qmd', 1) }
+    const c = { file: 'index.qmd', block: bid(p, 'index.qmd', 1) }
+    expect(p.addEdge(a, b, '最初の理由')).toBeNull()
+    const id = p.logic.edges[0].id
+    // 追加の取り消しとやり直し
+    expect(p.undoLogic()).toBe(true)
+    expect(p.logic.edges).toEqual([])
+    expect(p.undoLogic()).toBe(false)
+    expect(p.redoLogic()).toBe(true)
+    expect(p.logic.edges).toHaveLength(1)
+    expect(p.logic.edges[0].note).toBe('最初の理由')
+    // 説明の変更（連続入力をまとめ、元に戻したら履歴に残さない）
+    p.setEdge(id, '最初の理由あ')
+    p.setEdge(id, '最初の理由あい')
+    expect(p.undoLogic()).toBe(true)
+    expect(p.logic.edges[0].note).toBe('最初の理由')
+    expect(p.redoLogic()).toBe(true)
+    expect(p.logic.edges[0].note).toBe('最初の理由あい')
+    // やり直した直後の説明変更は、前の履歴とまとめない
+    p.setEdge(id, '最初の理由あいう')
+    expect(p.undoLogic()).toBe(true)
+    expect(p.logic.edges[0].note).toBe('最初の理由あい')
+    expect(p.undoLogic()).toBe(true)
+    expect(p.logic.edges[0].note).toBe('最初の理由')
+    expect(p.redoLogic()).toBe(true)
+    expect(p.logic.edges[0].note).toBe('最初の理由あい')
+    // 元の値に戻した場合は、余分な履歴を残さず redo を消す
+    p.setEdge(id, '更新後')
+    p.setEdge(id, '最初の理由あい')
+    expect(p.redoLogic()).toBe(false)
+    expect(p.undoLogic()).toBe(true)
+    expect(p.logic.edges[0].note).toBe('最初の理由')
+    expect(p.redoLogic()).toBe(true)
+    expect(p.logic.edges[0].note).toBe('最初の理由あい')
+    // 解除の取り消し（説明と並び順も戻る）とやり直し
+    expect(p.addEdge(b, c, '2つ目')).toBeNull()
+    const removed = p.removeEdge(id)
+    expect(removed?.note).toBe('最初の理由あい')
+    expect(p.logic.edges).toHaveLength(1)
+    expect(p.restoreRemovedEdge(removed!)).toBe(true)
+    expect(p.logic.edges.map((e) => e.id)).toEqual([id, p.logic.edges[1].id])
+    expect(p.logic.edges[0].note).toBe('最初の理由あい')
+    expect(p.redoLogic()).toBe(true)
+    expect(p.logic.edges).toHaveLength(1)
+    expect(p.undoLogic()).toBe(true)
+    expect(p.logic.edges).toHaveLength(2)
+    // もういちど同じ解除の復元を呼んでも二重にならない
+    expect(p.restoreRemovedEdge(removed!)).toBe(false)
+    expect(p.logic.edges).toHaveLength(2)
+    // 解除後に別の操作をしていても、復元は新しい追加として戻せ、Undo 対象を論理関係へ戻す
+    const edited: string[] = []
+    p.onLogicEdit = () => edited.push('logic')
+    const removed2 = p.removeEdge(id)
+    expect(p.addEdge(a, c, '割り込み')).toBeNull()
+    edited.length = 0
+    expect(p.restoreRemovedEdge(removed2!)).toBe(true)
+    expect(edited).toEqual(['logic'])
+    expect(p.logic.edges.some((e) => e.id === id)).toBe(true)
+    expect(p.undoLogic()).toBe(true)
+    expect(p.logic.edges.some((e) => e.id === id)).toBe(false)
+    // 直後の解除に対する restoreRemovedEdge でも onLogicEdit が呼ばれる
+    const removed3 = p.removeEdge(p.logic.edges[0].id)
+    edited.length = 0
+    expect(p.restoreRemovedEdge(removed3!)).toBe(true)
+    expect(edited).toEqual(['logic'])
+  })
+  it('relink と refreshLogic と absorb で論理関係の履歴を消す', async () => {
+    const { p, files } = await setup()
+    const a = { file: 'a.qmd', block: bid(p, 'a.qmd', 1) }
+    const b = { file: 'b.qmd', block: bid(p, 'b.qmd', 1) }
+    const c = { file: 'index.qmd', block: bid(p, 'index.qmd', 1) }
+    expect(p.addEdge(a, b)).toBeNull()
+    p.relink((e) => ({ ...e, note: '付け替え' }))
+    expect(p.undoLogic()).toBe(false)
+    expect(p.redoLogic()).toBe(false)
+
+    expect(p.addEdge(b, c)).toBeNull()
+    expect(p.absorb('.fude/logic.json', JSON.stringify({ version: 1, edges: [] }))).toBe(true)
+    expect(p.undoLogic()).toBe(false)
+    expect(p.redoLogic()).toBe(false)
+
+    expect(p.addEdge(a, c, '更新前')).toBeNull()
+    await p.saveAll()
+    files.set('.fude/logic.json', JSON.stringify({ version: 1, edges: [{ id: 'ext', from: a, to: b, note: '外部' }] }))
+    await p.refreshLogic()
+    expect(p.undoLogic()).toBe(false)
+    expect(p.redoLogic()).toBe(false)
+  })
 })
