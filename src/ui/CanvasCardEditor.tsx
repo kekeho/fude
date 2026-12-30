@@ -47,6 +47,7 @@ export function CanvasCardEditor({
   const hostRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<Editor | null>(null)
   const committedRef = useRef(false)
+  const pickingRef = useRef(false)
   const onCommitRef = useRef(onCommit)
   onCommitRef.current = onCommit
   const [viewState, setViewState] = useState<EditorState | null>(null)
@@ -109,7 +110,7 @@ export function CanvasCardEditor({
 
     // カード外（かつポップオーバー外）をクリックしたら確定して編集を終える。
     const onPointerDown = (e: PointerEvent) => {
-      if (desk.drawing) return
+      if (desk.drawing || pickingRef.current) return
       const target = e.target as HTMLElement | null
       if (!target) return
       const card = host.closest('.canvas-card')
@@ -131,16 +132,28 @@ export function CanvasCardEditor({
 
   const baseFile = targetFile ?? desk.path
 
+  useEffect(() => {
+    const ed = editorRef.current
+    if (ed) desk.registerCardView(ed.view, baseFile)
+  }, [desk, baseFile])
+
   const pickFigure = async () => {
     const ed = editorRef.current
     if (!ed) return
-    const [file] = await choose('image/*')
-    if (!file) return
-    const path = await desk.keepFigure(file)
-    const rel = relativePath(baseFile, path)
-    const label = desk.figureLabel(path, ed.state.doc)
-    insertFigure(ed.view, rel, label, ed.state.selection.from)
-    ed.view.focus()
+    pickingRef.current = true
+    try {
+      const [file] = await choose('image/*')
+      if (!file || committedRef.current || !editorRef.current) return
+      const path = await desk.keepFigure(file, baseFile)
+      const cur = editorRef.current
+      if (!cur || committedRef.current) return
+      const rel = relativePath(baseFile, path)
+      const label = desk.figureLabel(path, cur.state.doc)
+      insertFigure(cur.view, rel, label, cur.state.selection.from)
+      cur.view.focus()
+    } finally {
+      pickingRef.current = false
+    }
   }
 
   const drawFigure = () => {

@@ -25,7 +25,8 @@ import { blockAt, findBlock, flatten, quoteIn } from './editor/flatten'
 import { refs } from './editor/render'
 import { schema } from './editor/schema'
 import { onTap } from './editor/tap'
-import { canvasRef, refKey, type Ref } from './logic/graph'
+import { CANVAS_FILE, canvasRef, refKey, type Ref } from './logic/graph'
+import { requestFocusCard, resetCanvasInteraction } from './canvas/drag'
 import { convertIdeaCard, type CanvasCard } from './canvas/model'
 import type { Backend, ProjectInfo } from './platform/backend'
 import { unitAt, wordingAt, Project, type Chapter, type Lifted } from './project'
@@ -1336,6 +1337,11 @@ export class Desk {
   /** 段落（と引用）を画面の中ほどに出し、少しの間だけ光らせる。`focus` でなければ、打鍵はいまの欄に残す。 */
   reveal(path: string, place: Place, focus = true) {
     this.closeCover()
+    if (path === CANVAS_FILE) {
+      requestFocusCard(place.block)
+      this.openCanvas()
+      return true
+    }
     this.shown++
     this.mark()
     const moved = path !== this.path
@@ -1921,6 +1927,7 @@ export class Desk {
   }
   /** 校正のパネルを開く。画面の側が決める。 */
   showReview = () => {}
+  openCanvas = () => {}
   openSettings = () => {}
   /** AI に頼めるか。頼めなければ、設定へ案内する。 */
   async aiReady(): Promise<boolean> {
@@ -2216,6 +2223,7 @@ export class Desk {
   }
 
   destroy() {
+    resetCanvasInteraction()
     this.arriving?.()
     this.unsubscribe()
     this.remember()

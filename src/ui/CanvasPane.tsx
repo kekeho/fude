@@ -28,6 +28,7 @@ import {
   type CanvasCard,
   type CanvasGroup,
   type CanvasViewport,
+  type FigureCard,
   type GroupTone,
   type IdeaCard,
   type NoteCard,
@@ -93,12 +94,17 @@ export function CanvasPane({
     return () => void (live = false)
   }, [project])
 
+  const sanitizeVp = (raw: CanvasViewport | null | undefined): CanvasViewport => ({
+    x: Number.isFinite(raw?.x) ? Math.round(raw!.x) : 40,
+    y: Number.isFinite(raw?.y) ? Math.round(raw!.y) : 40,
+    zoom: Number.isFinite(raw?.zoom) && raw!.zoom > 0 ? Math.round(clamp(raw!.zoom, MIN_ZOOM, MAX_ZOOM) * 1000) / 1000 : 1,
+  })
   const vpStore = useMemo(() => remember<CanvasViewport>(`canvas-view:${project.info.path}`, { x: 40, y: 40, zoom: 1 }), [project.info.path])
-  const [vp, setVp] = useState<CanvasViewport>(() => vpStore.get())
+  const [vp, setVp] = useState<CanvasViewport>(() => sanitizeVp(vpStore.get()))
   const vpRef = useRef(vp)
   vpRef.current = vp
   const updateVp = (next: CanvasViewport) => {
-    const clamped = { x: Math.round(next.x), y: Math.round(next.y), zoom: Math.round(clamp(next.zoom, MIN_ZOOM, MAX_ZOOM) * 1000) / 1000 }
+    const clamped = sanitizeVp(next)
     vpRef.current = clamped
     setVp(clamped)
     vpStore.set(clamped)
@@ -146,16 +152,28 @@ export function CanvasPane({
     [],
   )
 
-  // カードの実測高さを測って矢印の接続点を合わせる。
+  // カードの実測高さ（非同期の画像読み込み完了時も含む）を測って矢印の接続点を合わせる。
   useLayoutEffect(() => {
-    const next: Record<string, number> = {}
-    let changed = false
-    for (const c of canvas.cards) {
-      const h = cardEls.current.get(c.id)?.offsetHeight ?? DEFAULT_CARD_H
-      next[c.id] = h
-      if (heights[c.id] !== h) changed = true
+    const measure = () => {
+      setHeights((prev) => {
+        const next: Record<string, number> = {}
+        let changed = Object.keys(prev).length !== canvas.cards.length
+        for (const c of canvas.cards) {
+          const h = cardEls.current.get(c.id)?.offsetHeight ?? DEFAULT_CARD_H
+          next[c.id] = h
+          if (prev[c.id] !== h) changed = true
+        }
+        return changed ? next : prev
+      })
     }
-    if (changed) setHeights(next)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    for (const c of canvas.cards) {
+      const el = cardEls.current.get(c.id)
+      if (el) ro.observe(el)
+    }
+    return () => ro.disconnect()
   }, [canvas.cards, editingCard, project.version])
 
   // ほかの欄から「キャンバスで表示」が呼ばれたら、そのカードへ視点を移動する。
@@ -176,19 +194,28 @@ export function CanvasPane({
     requestFocusCard(null)
   }, [focusCardId])
 
-  // Space キーで一時パンモード
+  // Space キーで一時パンモード（フォーカス喪失時は確実に解除する）
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !e.repeat && !document.activeElement?.matches('input, textarea, [contenteditable="true"]')) setSpacePan(true)
+      if (
+        e.code === 'Space' &&
+        !e.repeat &&
+        !document.activeElement?.closest('input, textarea, [contenteditable="true"], .canvas-card-prosemirror')
+      ) {
+        setSpacePan(true)
+      }
     }
     const up = (e: KeyboardEvent) => {
       if (e.code === 'Space') setSpacePan(false)
     }
+    const clear = () => setSpacePan(false)
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
+    window.addEventListener('blur', clear)
     return () => {
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', clear)
     }
   }, [])
 
@@ -261,6 +288,7 @@ export function CanvasPane({
     const stage = stageRef.current
     if (!stage) return
     const rect = stage.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return
     const items = [
       ...canvas.cards.map(cardBox),
       ...canvas.groups.map((g) => ({ x: g.x, y: g.y, w: g.w, h: g.h })),
@@ -273,7 +301,9 @@ export function CanvasPane({
     const pad = 64
     const bw = Math.max(1, maxX - minX)
     const bh = Math.max(1, maxY - minY)
-    const zoom = clamp(Math.min((rect.width - pad * 2) / bw, (rect.height - pad * 2) / bh, 1), MIN_ZOOM, MAX_ZOOM)
+    const availW = Math.max(1, rect.width - pad * 2)
+    const availH = Math.max(1, rect.height - pad * 2)
+    const zoom = clamp(Math.min(availW / bw, availH / bh, 1), MIN_ZOOM, MAX_ZOOM)
     updateVp({
       x: rect.width / 2 - ((minX + maxX) / 2) * zoom,
       y: rect.height / 2 - ((minY + maxY) / 2) * zoom,
@@ -285,8 +315,11 @@ export function CanvasPane({
     const stage = stageRef.current
     if (!stage) return
     const rect = stage.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return
     const pad = 48
-    const zoom = clamp(Math.min((rect.width - pad * 2) / Math.max(1, g.w), (rect.height - pad * 2) / Math.max(1, g.h), 1), MIN_ZOOM, MAX_ZOOM)
+    const availW = Math.max(1, rect.width - pad * 2)
+    const availH = Math.max(1, rect.height - pad * 2)
+    const zoom = clamp(Math.min(availW / Math.max(1, g.w), availH / Math.max(1, g.h), 1), MIN_ZOOM, MAX_ZOOM)
     updateVp({
       x: rect.width / 2 - (g.x + g.w / 2) * zoom,
       y: rect.height / 2 - (g.y + g.h / 2) * zoom,
@@ -348,14 +381,25 @@ export function CanvasPane({
     const node = project.block(ref)
     const pos = stageCenterWorld()
     const id = newId()
-    const card: ParagraphCard = {
-      id,
-      kind: 'paragraph',
-      x: Math.round(pos.x - DEFAULT_CARD_W / 2),
-      y: Math.round(pos.y - DEFAULT_CARD_H / 2),
-      ref,
-      snapshot: node ? plain(node.toJSON() as Json) : project.lastText(ref),
-    }
+    const card: FigureCard | ParagraphCard =
+      node?.type.name === 'figure'
+        ? {
+            id,
+            kind: 'figure',
+            x: Math.round(pos.x - DEFAULT_CARD_W / 2),
+            y: Math.round(pos.y - DEFAULT_CARD_H / 2),
+            ref,
+            src: String(node.attrs.src ?? ''),
+            ...(node.textContent.trim() ? { caption: node.textContent.trim() } : {}),
+          }
+        : {
+            id,
+            kind: 'paragraph',
+            x: Math.round(pos.x - DEFAULT_CARD_W / 2),
+            y: Math.round(pos.y - DEFAULT_CARD_H / 2),
+            ref,
+            snapshot: node ? plain(node.toJSON() as Json) : project.lastText(ref),
+          }
     canvasStore.commit(addCard(canvas, card))
     setSelectedCards(new Set([id]))
     setSelectedGroup(null)

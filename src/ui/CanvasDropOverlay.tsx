@@ -41,9 +41,14 @@ function measurePage(desk: ReturnType<typeof useDesk>): PageGeometry | null {
 
 /** クリック配置モードの上部バナー（.sheet 内に配置）。 */
 export function CanvasPlaceBanner() {
+  const { project } = useDesk()
   const { placing } = useCanvasInteraction()
-  if (!placing) return null
-  const preview = placing.text.trim().replace(/\s+/g, ' ').slice(0, 32) || t('カード')
+  const liveCard = placing ? project.canvas.cards.find((c) => c.id === placing.cardId && c.kind === 'idea') : undefined
+  useEffect(() => {
+    if (placing && !liveCard) cancelPlacingIdea()
+  }, [placing, liveCard])
+  if (!placing || !liveCard || liveCard.kind !== 'idea') return null
+  const preview = liveCard.text.trim().replace(/\s+/g, ' ').slice(0, 32) || t('カード')
   return (
     <div className="banner" role="status">
       <p>{t('「{x}」を入れる位置をクリックしてください。ほかの章にも移動できます。', { x: preview })}</p>
@@ -59,20 +64,29 @@ export function CanvasDropOverlay() {
   const desk = useDesk()
   const { project } = desk
   const { dragging, placing } = useCanvasInteraction()
-  const active = dragging?.overManuscript ? { cardId: dragging.cardId, text: dragging.text } : placing
+  const livePlacingCard = placing ? project.canvas.cards.find((c) => c.id === placing.cardId && c.kind === 'idea') : undefined
+  const active = dragging?.overManuscript
+    ? { cardId: dragging.cardId, text: dragging.text }
+    : livePlacingCard && livePlacingCard.kind === 'idea'
+      ? { cardId: livePlacingCard.id, text: livePlacingCard.text }
+      : null
   const [hoverGap, setHoverGap] = useState<{ gapIndex: number; insertPos: number; lineY: number } | null>(null)
   const [geom, setGeom] = useState<PageGeometry | null>(null)
 
   const range = useMemo(() => {
     if (!active) return null
+    const edition = project.editionOf(desk.path)
+    const chapterList = edition.parts.flatMap((p) => p.chapters).includes(desk.path)
+      ? edition.parts.flatMap((p) => p.chapters)
+      : edition.shelf
     return computePlacementRange(
       canvasRef(active.cardId),
       project.logic.edges,
-      project.book,
+      chapterList,
       (p) => project.chapters.get(p)?.doc,
       desk.path,
     )
-  }, [active?.cardId, project.logic.edges, project.book, desk.path, project.version, desk.version])
+  }, [active?.cardId, project.logic.edges, project.editions, desk.path, project.version, desk.version])
 
   useLayoutEffect(() => {
     if (!active) {

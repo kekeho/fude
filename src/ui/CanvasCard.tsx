@@ -72,7 +72,7 @@ export function CanvasCardView({
 }) {
   const desk = useDesk()
   const { project } = desk
-  const { canvas, canvasStore } = project
+  const { canvasStore } = project
   const [imgUrl, setImgUrl] = useState<string | null>(null)
   const [lightbox, setLightbox] = useState<{ url: string; caption?: string } | null>(null)
   const richRef = useRef<HTMLDivElement>(null)
@@ -96,22 +96,31 @@ export function CanvasCardView({
     sourceMissing
 
   const imgSrc = card.kind === 'figure' ? card.src : isSourceImage ? card.source : ''
-  const imgBase = card.kind === 'figure' ? (card.ref?.file ?? desk.path) : 'index.qmd'
+  const imgBase = card.kind === 'figure' ? (card.ref?.file ?? 'index.qmd') : 'index.qmd'
   const imgResolved = imgSrc ? resolvePath(imgBase, imgSrc) : null
   const imgStamp = imgResolved ? desk.stampOf(imgResolved) : 0
 
   useEffect(() => {
-    if (!imgSrc) return
+    if (!imgSrc) {
+      setImgUrl(null)
+      return
+    }
     let live = true
-    void desk.image(imgSrc, imgBase).then((url) => live && setImgUrl(url))
+    setImgUrl(null)
+    void desk
+      .image(imgSrc, imgBase)
+      .then((url) => live && setImgUrl(url))
+      .catch(() => live && setImgUrl(null))
     return () => void (live = false)
   }, [imgSrc, imgBase, imgStamp, desk])
 
   const initialQmd = useMemo(() => {
     if (!editing) return ''
     if (card.kind === 'idea') return card.text
-    if (card.kind === 'paragraph' && paraNode) return toQmd(paraNode.type.schema.node('doc', null, [paraNode])).trim()
+    if (card.kind === 'paragraph' && paraNode) return toQmd(paraNode.type.schema.node('doc', null, [paraNode])).replace(/\n+$/, '')
     return ''
+    // editing 開始時点の最新テキストを初期値として渡す（編集中は CanvasCardEditor 側の内部 state が正となる）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, card.id])
 
   const commitEdit = (qmd: string) => {
@@ -310,9 +319,8 @@ export function CanvasCardView({
                         openSource?.(ev.source, ev.id)
                         return
                       }
-                      const existing = canvas.cards.find(
-                        (c) => c.kind === 'source' && (c.evidenceId === ev.id || (!c.evidenceId && c.source === ev.source)),
-                      )
+                      const curCanvas = project.canvas
+                      const existing = curCanvas.cards.find((c) => c.kind === 'source' && c.evidenceId === ev.id)
                       if (existing) {
                         requestFocusCard(existing.id)
                         return
@@ -328,7 +336,7 @@ export function CanvasCardView({
                         evidenceId: ev.id,
                         snapshot: ev.comment || (ev.target.kind === 'text' ? ev.target.quote.exact : '') || fileName(ev.source),
                       }
-                      canvasStore.commit(addCard(canvas, nextCard))
+                      canvasStore.commit(addCard(curCanvas, nextCard))
                     }}
                   >
                     <Icon name="doc" />
@@ -347,7 +355,8 @@ export function CanvasCardView({
                         desk.reveal(card.ref.file, { block: card.ref.block, quote: n.quote })
                         return
                       }
-                      const existing = canvas.cards.find((c) => c.kind === 'note' && c.file === card.ref.file && c.noteId === n.id)
+                      const curCanvas = project.canvas
+                      const existing = curCanvas.cards.find((c) => c.kind === 'note' && c.file === card.ref.file && c.noteId === n.id)
                       if (existing) {
                         requestFocusCard(existing.id)
                         return
@@ -362,7 +371,7 @@ export function CanvasCardView({
                         noteId: n.id,
                         snapshot: n.body,
                       }
-                      canvasStore.commit(addCard(canvas, nextCard))
+                      canvasStore.commit(addCard(curCanvas, nextCard))
                     }}
                   >
                     <Icon name={n.kind === 'todo' ? 'flag' : n.kind === 'plan' ? 'plan' : 'note'} />

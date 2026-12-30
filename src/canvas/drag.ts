@@ -76,6 +76,20 @@ export function markJustPlaced(cardId: string) {
 
 export const updateIdeaDrag = (dragging: DraggingIdea | null) => update({ dragging })
 
+/** 本を閉じるときや切り替えるときに、モジュール共有のドラッグ・配置状態を初期化する。 */
+export function resetCanvasInteraction() {
+  clearTimeout(flashTimer)
+  flashTimer = undefined
+  state = {
+    dragging: null,
+    placing: null,
+    justPlacedId: null,
+    focusCardId: null,
+    activeSurface: 'manuscript',
+  }
+  emit()
+}
+
 /**
  * 原稿の `.sheet` 内のポインタ座標から、最寄りのブロック間ギャップと `.page` 内 Y 座標を求める。
  */

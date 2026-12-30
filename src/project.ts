@@ -776,6 +776,7 @@ export class Project {
   chapter = (path: string) => this.chapters.get(path)!
 
   title(path: string): string {
+    if (path === CANVAS_FILE) return t('キャンバス')
     const chapter = this.chapters.get(path)
     const edition = this.editions.find((e) => e.shelf.includes(path))
     const hasChapters =

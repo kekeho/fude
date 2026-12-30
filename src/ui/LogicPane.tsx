@@ -32,16 +32,20 @@ export function LogicPane({
   const desk = useDesk()
   const [picked, setPicked] = useState<string[]>([])
   const center = focus ?? desk.unitHere()
+  const switchView = (v: LogicView) => {
+    setActiveSurface(v === 'table' ? 'manuscript' : 'canvas')
+    setView(v)
+  }
   return (
     <section className="pane logic-pane" aria-label={t('論理関係')} onPointerDown={() => setActiveSurface(view === 'table' ? 'manuscript' : 'canvas')}>
       <header>
-        <button type="button" className={`btn${view === 'graph' ? ' is-on' : ''}`} aria-pressed={view === 'graph'} onClick={() => setView('graph')}>
+        <button type="button" className={`btn${view === 'graph' ? ' is-on' : ''}`} aria-pressed={view === 'graph'} onClick={() => switchView('graph')}>
           {t('全体図')}
         </button>
-        <button type="button" className={`btn${view === 'side' ? ' is-on' : ''}`} aria-pressed={view === 'side'} onClick={() => (setPicked([]), setView('side'))}>
+        <button type="button" className={`btn${view === 'side' ? ' is-on' : ''}`} aria-pressed={view === 'side'} onClick={() => (setPicked([]), switchView('side'))}>
           {t('並べて表示')}
         </button>
-        <button type="button" className={`btn${view === 'table' ? ' is-on' : ''}`} aria-pressed={view === 'table'} title={`${t('段落ごとのトピックセンテンスと役割を、表で表示')} ${keys('⌥⌘P')}`} onClick={() => setView('table')}>
+        <button type="button" className={`btn${view === 'table' ? ' is-on' : ''}`} aria-pressed={view === 'table'} title={`${t('段落ごとのトピックセンテンスと役割を、表で表示')} ${keys('⌥⌘P')}`} onClick={() => switchView('table')}>
           {t('パラグラフ設計表')}
         </button>
         {view === 'table' && (

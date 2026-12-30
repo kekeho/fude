@@ -753,6 +753,21 @@ describe('思考のキャンバス: プロジェクト連携（アンカー・�
     expect(() => readCanvas(JSON.stringify({ version: 1, cards: [{ id: 'f1', kind: 'figure', x: 0, y: 0, src: 'a.png', ref: { file: 'ch1.qmd' } }], edges: [], groups: [] }))).toThrow()
     expect(() => readCanvas(JSON.stringify({ version: 1, cards: [], edges: [{ id: 'e1', from: 'a', to: 'b' }], groups: [] }))).toThrow()
     expect(() => readCanvas(JSON.stringify({ version: 1, cards: [], edges: [], groups: [{ id: 'g1', x: 0, y: 0, w: 100, h: 100 }] }))).toThrow()
+    // 0以下の幅・高さや不正な dir / tone / history も拒否する
+    expect(() => readCanvas(JSON.stringify({ version: 1, cards: [{ id: 'i1', kind: 'idea', x: 0, y: 0, w: -10, text: 'x' }], edges: [], groups: [] }))).toThrow()
+    expect(() => readCanvas(JSON.stringify({ version: 1, cards: [{ id: 'i1', kind: 'idea', x: 0, y: 0, text: 'x', history: 'bad' }], edges: [], groups: [] }))).toThrow()
+    expect(() => readCanvas(JSON.stringify({ version: 1, cards: [], edges: [{ id: 'e1', from: 'a', to: 'b', label: '', dir: 'invalid' }], groups: [] }))).toThrow()
+    expect(() => readCanvas(JSON.stringify({ version: 1, cards: [], edges: [], groups: [{ id: 'g1', title: 'G', x: 0, y: 0, w: 0, h: 100 }] }))).toThrow()
+    expect(() => readCanvas(JSON.stringify({ version: 1, cards: [], edges: [], groups: [{ id: 'g1', title: 'G', x: 0, y: 0, w: 100, h: 100, tone: 'neon' }] }))).toThrow()
+  })
+
+  it('Project.title はキャンバスファイルに対して内部パスではなく「キャンバス」を返す', async () => {
+    const m = memory({
+      '_quarto.yml': 'book:\n  chapters: [ch1.qmd]\n',
+      'ch1.qmd': '# 第1章\n\n本文です。\n',
+    })
+    const p = await Project.open(m.backend, m.info)
+    expect(p.title(CANVAS_FILE)).toBe('キャンバス')
   })
 
   it('ローカルでカード A を削除して canvas.json を保存した後に別端末の logic.json（A→B と未到着 D→B）を refreshLogic しても、A→B だけ除去され D→B は残る', async () => {

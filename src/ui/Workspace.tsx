@@ -3,15 +3,15 @@ import { redo as pmRedo, undo as pmUndo } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
 import { createPortal } from 'react-dom'
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { cancelPlacingIdea, getCanvasInteraction, requestFocusCard, setActiveSurface } from '../canvas/drag'
-import { addCard, DEFAULT_CARD_W, placeParagraphCard, type NoteCard, type SourceCard } from '../canvas/model'
+import { cancelPlacingIdea, getCanvasInteraction, requestFocusCard, resetCanvasInteraction, setActiveSurface } from '../canvas/drag'
+import { addCard, DEFAULT_CARD_W, placeFigureCard, placeParagraphCard, type NoteCard, type SourceCard } from '../canvas/model'
 import { newId } from '../editor/ids'
 import { locate } from '../editor/annotations'
 import { findBlock } from '../editor/flatten'
 import { shiftItem } from '../editor/outline'
 import { openAfter } from '../editor/room'
 import { Keeper } from '../history/keeper'
-import type { Ref } from '../logic/graph'
+import { isCanvasRef, refuse, type Ref } from '../logic/graph'
 import { plain } from '../sidecar/match'
 import type { Json } from '../qmd/parse'
 import { settings as preferences, useSettings } from '../settings'
@@ -332,19 +332,27 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     setPane('sources')
   }
   const startPicking = (p: Picking) => {
-    desk.open(p.of.file)
+    if (!isCanvasRef(p.of)) desk.open(p.of.file)
     if (slim) (setPane(null), setSplit(false))
     setPicking(p)
   }
   const choose = (pos: number) => {
     const other = desk.unitHere(pos)
     if (!picking || !other) return
-    const reason = picking.as === 'premise' ? project.addEdge(other, picking.of) : project.addEdge(picking.of, other)
+    const [from, to] = picking.as === 'premise' ? [other, picking.of] : [picking.of, other]
+    const reason = refuse(project.logic.edges, from, to)
     setPicking(null)
     if (reason) return desk.say(reason)
-    // 元の段落に戻り、続けて理由を書けるようにする。
-    desk.open(picking.of.file)
-    setLinked({ ref: picking.of, fresh: project.logic.edges.at(-1)!.id })
+    const id = newId()
+    project.canvasStore.commit(project.canvas, {
+      ...project.logic,
+      edges: [...project.logic.edges, { id, from, to, note: '', ...project.sightOf(from) }],
+    })
+    // 元の段落に戻り、続けて理由を書けるようにする（着想カードなら原稿は切り替えない）。
+    if (!isCanvasRef(picking.of)) {
+      desk.open(picking.of.file)
+      setLinked({ ref: picking.of, fresh: id })
+    }
   }
 
   // ───── プレビュー ─────
@@ -495,7 +503,21 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     setRange('selection')
     setPane('review')
   }
-  useEffect(() => void (desk.showReview = () => setPane('review'), desk.addLanguage = () => setAdding(true), desk.openSettings = settings), [desk, settings])
+  useEffect(
+    () =>
+      void (
+        desk.showReview = () => setPane('review'),
+        desk.openCanvas = () => setPane('canvas'),
+        desk.addLanguage = () => setAdding(true),
+        desk.openSettings = settings
+      ),
+    [desk, settings],
+  )
+  useEffect(() => () => resetCanvasInteraction(), [project])
+  useEffect(() => {
+    if (pane === 'canvas' || (pane === 'logic' && logicView !== 'table')) setActiveSurface('canvas')
+    else setActiveSurface('manuscript')
+  }, [pane, logicView])
   const toggleSide = () => (docked ? setSide(false) : side || paneWidth ? setPeek(!over) : setSide(true))
 
   // 標準の「取り消す」は WebKit の履歴を戻す。原稿・カード内エディタ・キャンバスの履歴はそれぞれが持つので、フォーカス先に応じて動かす。
@@ -513,8 +535,10 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   }
   const placeOnCanvas = (ref: Ref) => {
     const node = project.block(ref)
-    const snapshot = node ? plain(node.toJSON() as Json) : project.lastText(ref)
-    const res = placeParagraphCard(project.canvas, ref, snapshot, newId())
+    const res =
+      node?.type.name === 'figure'
+        ? placeFigureCard(project.canvas, ref, String(node.attrs.src ?? ''), node.textContent.trim(), newId())
+        : placeParagraphCard(project.canvas, ref, node ? plain(node.toJSON() as Json) : project.lastText(ref), newId())
     if (res.added) project.canvasStore.commit(res.canvas)
     requestFocusCard(res.cardId)
     setPane('canvas')
@@ -533,9 +557,10 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     setPane('canvas')
   }
   const placeMarginOnCanvas = (c: MarginCard) => {
+    const marginFile = left.path || path
     if (c.evidence) {
       const ev = c.evidence
-      const existing = project.canvas.cards.find((x) => x.kind === 'source' && (x.evidenceId === ev.id || (!x.evidenceId && x.source === ev.source)))
+      const existing = project.canvas.cards.find((x) => x.kind === 'source' && x.evidenceId === ev.id)
       if (existing) {
         requestFocusCard(existing.id)
       } else {
@@ -548,7 +573,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
           y: 80 + offset,
           w: DEFAULT_CARD_W,
           source: ev.source,
-          file: path,
+          file: marginFile,
           evidenceId: ev.id,
           snapshot: ev.comment || (ev.target.kind === 'text' ? ev.target.quote.exact : '') || ev.source,
         }
@@ -558,7 +583,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
       setPane('canvas')
       return
     }
-    const existing = project.canvas.cards.find((x) => x.kind === 'note' && x.file === path && x.noteId === c.note.id)
+    const existing = project.canvas.cards.find((x) => x.kind === 'note' && x.file === marginFile && x.noteId === c.note.id)
     if (existing) {
       requestFocusCard(existing.id)
     } else {
@@ -570,7 +595,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
         x: 80 + offset,
         y: 80 + offset,
         w: DEFAULT_CARD_W,
-        file: path,
+        file: marginFile,
         noteId: c.note.id,
         snapshot: c.note.body,
       }

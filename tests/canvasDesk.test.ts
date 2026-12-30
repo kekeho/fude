@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { addCard, emptyCanvas, moveCards, type IdeaCard } from '../src/canvas/model'
+import { getCanvasInteraction, startPlacingIdea } from '../src/canvas/drag'
+import { addCard, addGroup, addLooseEdge, emptyCanvas, moveCards, placeFigureCard, updateCard, updateGroup, updateLooseEdge, type IdeaCard } from '../src/canvas/model'
 import { Desk } from '../src/desk'
-import { canvasRef } from '../src/logic/graph'
+import { CANVAS_FILE, canvasRef } from '../src/logic/graph'
 import { memory } from './helpers'
 
 globalThis.ResizeObserver ??= class {
@@ -113,6 +114,57 @@ describe('Desk のキャンバス連携（editParagraphText / convertIdeaToParag
       })
       expect(bids.every((b) => b.length > 0)).toBe(true)
       expect(new Set(bids).size).toBe(bids.length)
+    } finally {
+      desk.destroy()
+    }
+  })
+
+  it('Desk.reveal は着想カード参照（CANVAS_FILE）でクラッシュせずキャンバスを開いてフォーカスし、Desk.destroy で配置状態をリセットする', async () => {
+    const { desk, project } = await makeDesk()
+    let openedCanvas = 0
+    desk.openCanvas = () => {
+      openedCanvas++
+    }
+    project.canvasStore.commit(addCard(emptyCanvas(), idea('card-focus', '前提の着想')))
+    expect(desk.reveal(CANVAS_FILE, { block: 'card-focus', quote: null })).toBe(true)
+    expect(openedCanvas).toBe(1)
+    expect(getCanvasInteraction().focusCardId).toBe('card-focus')
+
+    startPlacingIdea('card-focus', '前提の着想')
+    expect(getCanvasInteraction().placing).not.toBeNull()
+    desk.destroy()
+    expect(getCanvasInteraction().placing).toBeNull()
+    expect(getCanvasInteraction().focusCardId).toBeNull()
+  })
+
+  it('placeFigureCard と無変更更新の参照同一性により、空の Undo 履歴や Redo 消失を防ぐ', async () => {
+    const { desk, project } = await makeDesk()
+    try {
+      const ref = { file: 'ch1.qmd', block: 'fig-b1' }
+      const placed = placeFigureCard(emptyCanvas(), ref, '../figures/a.svg', '図A', 'fc1')
+      expect(placed.added).toBe(true)
+      expect(placed.canvas.cards[0]).toMatchObject({ id: 'fc1', kind: 'figure', ref, src: '../figures/a.svg', caption: '図A' })
+      expect(placeFigureCard(placed.canvas, ref, '../figures/a.svg', '図A', 'fc2').added).toBe(false)
+
+      const c1 = addGroup(addLooseEdge(addCard(placed.canvas, idea('i1', 'A')), { id: 'le1', from: 'fc1', to: 'i1', label: 'L' }), {
+        id: 'g1',
+        title: 'G',
+        x: 0,
+        y: 0,
+        w: 200,
+        h: 200,
+      })
+      project.canvasStore.commit(c1)
+      project.canvasStore.commit(moveCards(project.canvas, new Set(['i1']), 10, 0))
+      project.canvasStore.undo()
+      expect(project.canvasStore.canRedo).toBe(true)
+
+      // 実質的な変更がない updateCard / updateGroup / updateLooseEdge は同一参照を返し、Redo スタックを潰さない
+      expect(updateCard(project.canvas, 'i1', (c) => ({ ...c }))).toBe(project.canvas)
+      expect(updateGroup(project.canvas, 'g1', { title: 'G' })).toBe(project.canvas)
+      expect(updateLooseEdge(project.canvas, 'le1', { label: 'L' })).toBe(project.canvas)
+      project.canvasStore.commit(updateGroup(project.canvas, 'g1', { title: 'G' }))
+      expect(project.canvasStore.canRedo).toBe(true)
     } finally {
       desk.destroy()
     }

@@ -36,10 +36,11 @@ export function AddFromManuscriptPicker({ center, close }: { center: { x: number
     return () => void (live = false)
   }, [project])
   const q = query.trim().toLowerCase()
+  const activeShelf = project.editionOf(desk.path).shelf
 
   const paragraphs = useMemo(() => {
     const out: { ref: Ref; chapter: string; text: string }[] = []
-    for (const file of project.shelf) {
+    for (const file of activeShelf) {
       const ch = project.title(file)
       project.chapters.get(file)?.doc.forEach((n) => {
         if (n.type.name === 'frontmatter' || n.type.name === 'figure' || !n.attrs.bid) return
@@ -49,11 +50,11 @@ export function AddFromManuscriptPicker({ center, close }: { center: { x: number
       })
     }
     return out.slice(0, 60)
-  }, [project.version, q])
+  }, [activeShelf, project, project.version, q])
 
   const figures = useMemo(() => {
     const out: { ref: Ref; chapter: string; src: string; caption: string }[] = []
-    for (const file of project.shelf) {
+    for (const file of activeShelf) {
       const ch = project.title(file)
       project.chapters.get(file)?.doc.forEach((n) => {
         if (n.type.name !== 'figure' || !n.attrs.bid) return
@@ -65,11 +66,11 @@ export function AddFromManuscriptPicker({ center, close }: { center: { x: number
       })
     }
     return out
-  }, [project.version, q])
+  }, [activeShelf, project, project.version, q])
 
   const notes = useMemo(() => {
     const out: { file: string; noteId: string; chapter: string; body: string }[] = []
-    for (const file of project.shelf) {
+    for (const file of activeShelf) {
       const ch = project.title(file)
       for (const n of project.chapters.get(file)?.sidecar.notes ?? []) {
         if (!q || n.body.toLowerCase().includes(q) || ch.toLowerCase().includes(q)) {
@@ -78,7 +79,7 @@ export function AddFromManuscriptPicker({ center, close }: { center: { x: number
       }
     }
     return out.slice(0, 60)
-  }, [project.version, q])
+  }, [activeShelf, project, project.version, q])
 
   const offset = (canvas.cards.length % 5) * 18
   const placeAt = { x: Math.round(center.x - DEFAULT_CARD_W / 2 + offset), y: Math.round(center.y - DEFAULT_CARD_H / 2 + offset) }
@@ -193,7 +194,7 @@ export function AddFromManuscriptPicker({ center, close }: { center: { x: number
           ))}
         {tab === 'source' &&
           (() => {
-            const evItems = project.shelf.flatMap((file) => {
+            const evItems = activeShelf.flatMap((file) => {
               const ch = project.title(file)
               return (project.chapters.get(file)?.sidecar.evidence ?? [])
                 .filter((ev) => {

@@ -137,7 +137,27 @@ export const isCanvasEmpty = (c: CanvasData) =>
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const isOptPosNum = (v: unknown): boolean => v === undefined || (isFiniteNum(v) && v > 0)
 const CARD_KINDS = new Set(['idea', 'paragraph', 'figure', 'note', 'source'])
+const EDGE_DIRS = new Set(['forward', 'both', 'none'])
+const GROUP_TONES = new Set(['default', 'accent', 'evidence', 'note', 'todo'])
+
+function assertRevisions(rev: unknown) {
+  if (rev === undefined) return
+  if (!Array.isArray(rev)) throw new Error('Invalid history array')
+  for (const h of rev) {
+    if (!isRecord(h) || typeof h.text !== 'string' || typeof h.at !== 'string') {
+      throw new Error('Invalid history entry')
+    }
+  }
+}
+
+function assertOrigin(o: unknown) {
+  if (!isRecord(o) || typeof o.text !== 'string' || typeof o.convertedAt !== 'string') {
+    throw new Error('Invalid card origin entry')
+  }
+  assertRevisions(o.history)
+}
 
 function assertCanvasData(data: unknown): asserts data is Partial<CanvasData> & { version: 1 } {
   if (!isRecord(data)) throw new Error('Invalid canvas data')
@@ -145,14 +165,27 @@ function assertCanvasData(data: unknown): asserts data is Partial<CanvasData> & 
   if (data.cards !== undefined) {
     if (!Array.isArray(data.cards)) throw new Error('Invalid canvas cards')
     for (const c of data.cards) {
-      if (!isRecord(c) || typeof c.id !== 'string' || typeof c.kind !== 'string' || !CARD_KINDS.has(c.kind) || !isFiniteNum(c.x) || !isFiniteNum(c.y)) {
+      if (
+        !isRecord(c) ||
+        typeof c.id !== 'string' ||
+        typeof c.kind !== 'string' ||
+        !CARD_KINDS.has(c.kind) ||
+        !isFiniteNum(c.x) ||
+        !isFiniteNum(c.y) ||
+        !isOptPosNum(c.w) ||
+        !isOptPosNum(c.h)
+      ) {
         throw new Error('Invalid canvas card entry')
       }
-      if (c.kind === 'idea' && typeof c.text !== 'string') {
-        throw new Error('Invalid idea card text')
+      if (c.kind === 'idea') {
+        if (typeof c.text !== 'string') throw new Error('Invalid idea card text')
+        assertRevisions(c.history)
       }
-      if (c.kind === 'paragraph' && (!isRecord(c.ref) || typeof c.ref.file !== 'string' || typeof c.ref.block !== 'string')) {
-        throw new Error('Invalid paragraph card ref')
+      if (c.kind === 'paragraph') {
+        if (!isRecord(c.ref) || typeof c.ref.file !== 'string' || typeof c.ref.block !== 'string') {
+          throw new Error('Invalid paragraph card ref')
+        }
+        if (c.origin !== undefined) assertOrigin(c.origin)
       }
       if (
         c.kind === 'figure' &&
@@ -177,7 +210,14 @@ function assertCanvasData(data: unknown): asserts data is Partial<CanvasData> & 
   if (data.edges !== undefined) {
     if (!Array.isArray(data.edges)) throw new Error('Invalid canvas edges')
     for (const e of data.edges) {
-      if (!isRecord(e) || typeof e.id !== 'string' || typeof e.from !== 'string' || typeof e.to !== 'string' || typeof e.label !== 'string') {
+      if (
+        !isRecord(e) ||
+        typeof e.id !== 'string' ||
+        typeof e.from !== 'string' ||
+        typeof e.to !== 'string' ||
+        typeof e.label !== 'string' ||
+        (e.dir !== undefined && (typeof e.dir !== 'string' || !EDGE_DIRS.has(e.dir)))
+      ) {
         throw new Error('Invalid canvas edge entry')
       }
     }
@@ -185,18 +225,25 @@ function assertCanvasData(data: unknown): asserts data is Partial<CanvasData> & 
   if (data.groups !== undefined) {
     if (!Array.isArray(data.groups)) throw new Error('Invalid canvas groups')
     for (const g of data.groups) {
-      if (!isRecord(g) || typeof g.id !== 'string' || typeof g.title !== 'string' || !isFiniteNum(g.x) || !isFiniteNum(g.y) || !isFiniteNum(g.w) || !isFiniteNum(g.h)) {
+      if (
+        !isRecord(g) ||
+        typeof g.id !== 'string' ||
+        typeof g.title !== 'string' ||
+        !isFiniteNum(g.x) ||
+        !isFiniteNum(g.y) ||
+        !isFiniteNum(g.w) ||
+        g.w <= 0 ||
+        !isFiniteNum(g.h) ||
+        g.h <= 0 ||
+        (g.tone !== undefined && (typeof g.tone !== 'string' || !GROUP_TONES.has(g.tone)))
+      ) {
         throw new Error('Invalid canvas group entry')
       }
     }
   }
   if (data.archivedOrigins !== undefined) {
     if (!isRecord(data.archivedOrigins)) throw new Error('Invalid archivedOrigins')
-    for (const o of Object.values(data.archivedOrigins)) {
-      if (!isRecord(o) || typeof o.text !== 'string' || typeof o.convertedAt !== 'string') {
-        throw new Error('Invalid archivedOrigin entry')
-      }
-    }
+    for (const o of Object.values(data.archivedOrigins)) assertOrigin(o)
   }
 }
 
@@ -274,6 +321,30 @@ export function placeParagraphCard(
   return { cardId: newCardId, canvas: addCard(canvas, card), added: true }
 }
 
+/** 原稿の図カードをキャンバスに置く（すでにあればその ID を返す）。 */
+export function placeFigureCard(
+  canvas: CanvasData,
+  ref: Ref,
+  src: string,
+  caption: string,
+  newCardId: string,
+): { cardId: string; canvas: CanvasData; added: boolean } {
+  const existing = findCardByRef(canvas, ref)
+  if (existing) return { cardId: existing.id, canvas, added: false }
+  const offset = (canvas.cards.length % 5) * 24
+  const card: FigureCard = {
+    id: newCardId,
+    kind: 'figure',
+    x: 80 + offset,
+    y: 80 + offset,
+    w: DEFAULT_CARD_W,
+    ref,
+    src,
+    ...(caption ? { caption } : {}),
+  }
+  return { cardId: newCardId, canvas: addCard(canvas, card), added: true }
+}
+
 /** グループ枠の中心包含で内包カードを返す。 */
 export function cardsInGroup(group: CanvasGroup, cards: readonly CanvasCard[]): CanvasCard[] {
   return cards.filter((c) => {
@@ -288,13 +359,15 @@ export function addCard(canvas: CanvasData, card: CanvasCard): CanvasData {
 }
 
 export function updateCard<T extends CanvasCard>(canvas: CanvasData, id: string, change: (card: CanvasCard) => T): CanvasData {
-  let touched = false
+  let changed = false
   const cards = canvas.cards.map((c) => {
     if (c.id !== id) return c
-    touched = true
-    return change(c)
+    const next = change(c)
+    if (next === c || JSON.stringify(next) === JSON.stringify(c)) return c
+    changed = true
+    return next
   })
-  return touched ? { ...canvas, cards } : canvas
+  return changed ? { ...canvas, cards } : canvas
 }
 
 export function moveCards(canvas: CanvasData, ids: ReadonlySet<string>, dx: number, dy: number): CanvasData {
@@ -346,11 +419,20 @@ export function addLooseEdge(canvas: CanvasData, edge: LooseEdge): CanvasData {
 }
 
 export function updateLooseEdge(canvas: CanvasData, id: string, patch: Partial<Pick<LooseEdge, 'label' | 'dir'>>): CanvasData {
-  return { ...canvas, edges: canvas.edges.map((e) => (e.id === id ? { ...e, ...patch } : e)) }
+  let changed = false
+  const edges = canvas.edges.map((e) => {
+    if (e.id !== id) return e
+    const next = { ...e, ...patch }
+    if (next.label === e.label && next.dir === e.dir) return e
+    changed = true
+    return next
+  })
+  return changed ? { ...canvas, edges } : canvas
 }
 
 export function removeLooseEdge(canvas: CanvasData, id: string): CanvasData {
-  return { ...canvas, edges: canvas.edges.filter((e) => e.id !== id) }
+  const edges = canvas.edges.filter((e) => e.id !== id)
+  return edges.length === canvas.edges.length ? canvas : { ...canvas, edges }
 }
 
 export function addGroup(canvas: CanvasData, group: CanvasGroup): CanvasData {
@@ -358,7 +440,15 @@ export function addGroup(canvas: CanvasData, group: CanvasGroup): CanvasData {
 }
 
 export function updateGroup(canvas: CanvasData, id: string, patch: Partial<Omit<CanvasGroup, 'id'>>): CanvasData {
-  return { ...canvas, groups: canvas.groups.map((g) => (g.id === id ? { ...g, ...patch } : g)) }
+  let changed = false
+  const groups = canvas.groups.map((g) => {
+    if (g.id !== id) return g
+    const next = { ...g, ...patch }
+    if (JSON.stringify(next) === JSON.stringify(g)) return g
+    changed = true
+    return next
+  })
+  return changed ? { ...canvas, groups } : canvas
 }
 
 export function moveGroup(canvas: CanvasData, id: string, dx: number, dy: number, withCards = true): CanvasData {
@@ -405,7 +495,8 @@ export function setGroupPosition(
 
 /** グループ枠だけを削除する。中のカードは消さない。 */
 export function removeGroup(canvas: CanvasData, id: string): CanvasData {
-  return { ...canvas, groups: canvas.groups.filter((g) => g.id !== id) }
+  const groups = canvas.groups.filter((g) => g.id !== id)
+  return groups.length === canvas.groups.length ? canvas : { ...canvas, groups }
 }
 
 /** 着想カードの本文を更新する。変更前の本文があれば履歴に積む（空文字や直前と同一は積まない）。 */

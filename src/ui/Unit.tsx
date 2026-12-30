@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { placeParagraphCard } from '../canvas/model'
+import { placeFigureCard, placeParagraphCard } from '../canvas/model'
 import { requestFocusCard } from '../canvas/drag'
 import { newId } from '../editor/ids'
 import { isCanvasRef, type Edge, type Ref } from '../logic/graph'
@@ -34,8 +34,10 @@ export function UnitCard({ block, focus, edge, fresh, onFocus, onOpenCanvas }: {
   const isIdea = isCanvasRef(block)
   const placeOnCanvas = () => {
     const node = project.block(block)
-    const snapshot = node ? plain(node.toJSON() as Json) : project.lastText(block)
-    const res = placeParagraphCard(project.canvas, block, snapshot, newId())
+    const res =
+      node?.type.name === 'figure'
+        ? placeFigureCard(project.canvas, block, String(node.attrs.src ?? ''), node.textContent.trim(), newId())
+        : placeParagraphCard(project.canvas, block, node ? plain(node.toJSON() as Json) : project.lastText(block), newId())
     if (res.added) project.canvasStore.commit(res.canvas)
     requestFocusCard(res.cardId)
     onOpenCanvas?.()
