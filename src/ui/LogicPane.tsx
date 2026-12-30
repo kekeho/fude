@@ -1,10 +1,8 @@
 import dagre from '@dagrejs/dagre'
 import { useMemo, useRef, useState } from 'react'
-import { setActiveSurface } from '../canvas/drag'
-import { newId } from '../editor/ids'
 import { topicSentence } from '../editor/outline'
 import { qmdInlineHtml } from '../editor/render'
-import { consequences, isCanvasRef, premises, refKey, refuse, topological, toRef, type Edge, type Ref } from '../logic/graph'
+import { consequences, isCanvasRef, premises, refKey, topological, toRef, type Edge, type Ref } from '../logic/graph'
 import { divLabel } from '../qmd/attrs'
 import { AskDesign, DesignTable } from './Design'
 import { composing, useDesk } from './hooks'
@@ -33,11 +31,11 @@ export function LogicPane({
   const [picked, setPicked] = useState<string[]>([])
   const center = focus ?? desk.unitHere()
   const switchView = (v: LogicView) => {
-    setActiveSurface(v === 'table' ? 'manuscript' : 'canvas')
+    desk.canvasUI.setActiveSurface(v === 'table' ? 'manuscript' : 'canvas')
     setView(v)
   }
   return (
-    <section className="pane logic-pane" aria-label={t('論理関係')} onPointerDown={() => setActiveSurface(view === 'table' ? 'manuscript' : 'canvas')}>
+    <section className="pane logic-pane" aria-label={t('論理関係')} onPointerDown={() => desk.canvasUI.setActiveSurface(view === 'table' ? 'manuscript' : 'canvas')}>
       <header>
         <button type="button" className={`btn${view === 'graph' ? ' is-on' : ''}`} aria-pressed={view === 'graph'} onClick={() => switchView('graph')}>
           {t('全体図')}
@@ -185,14 +183,8 @@ function Graph({ picked, setPicked, open, openCanvas }: { picked: string[]; setP
         if (!draft) return
         const to = document.elementsFromPoint(e.clientX, e.clientY).map((x) => (x as HTMLElement).closest<HTMLElement>('[data-node]')?.dataset.node).find(Boolean)
         if (to && to !== draft.from) {
-          const fromRef = toRef(draft.from)
-          const toRefVal = toRef(to)
-          const reason = refuse(project.logic.edges, fromRef, toRefVal)
-          if (reason) setMessage(reason)
-          else {
-            project.canvasStore.commit(project.canvas, { ...project.logic, edges: [...project.logic.edges, { id: newId(), from: fromRef, to: toRefVal, note: '', ...project.sightOf(fromRef) }] })
-            setMessage('')
-          }
+          const res = project.connectEdge(toRef(draft.from), toRef(to))
+          setMessage(res.ok ? '' : res.reason)
         }
         setDraft(null)
       }}
@@ -268,13 +260,7 @@ function Graph({ picked, setPicked, open, openCanvas }: { picked: string[]; setP
             placeholder={t('論理関係の説明')}
             style={{ width: '100%' }}
             value={selected.note}
-            onChange={(e) =>
-              project.canvasStore.commit(
-                project.canvas,
-                { ...project.logic, edges: project.logic.edges.map((x) => (x.id === selected.id ? { ...x, note: e.target.value } : x)) },
-                `edit:edge:${selected.id}`,
-              )
-            }
+            onChange={(e) => project.setEdge(selected.id, e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape' && !composing(e)) {
                 e.preventDefault()
@@ -289,7 +275,7 @@ function Graph({ picked, setPicked, open, openCanvas }: { picked: string[]; setP
               type="button"
               className="btn is-small is-danger"
               onClick={() => {
-                project.canvasStore.commit(project.canvas, { ...project.logic, edges: project.logic.edges.filter((x) => x.id !== selected.id) })
+                project.removeEdge(selected.id)
                 setEdge(null)
               }}
             >

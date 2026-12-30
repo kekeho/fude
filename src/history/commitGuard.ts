@@ -1,4 +1,4 @@
-import type { CanvasData } from '../canvas/model'
+import { collectCanvasDeps, type CanvasData } from '../canvas/model'
 import { t } from '../i18n'
 import { isCanvasRef, type Logic } from '../logic/graph'
 import type { Sidecar } from '../sidecar/types'
@@ -15,43 +15,6 @@ export interface CommitGuardInput {
   sidecarPath: (chapterPath: string) => string
   readHeadSidecar: (chapterPath: string) => Promise<Sidecar>
   titleOf: (chapterPath: string) => string
-}
-
-interface SidecarDeps {
-  blocks: Map<string, Set<string>>
-  notes: Map<string, Set<string>>
-  evidence: Map<string, Set<string>>
-}
-
-function addDep(map: Map<string, Set<string>>, file: string, id: string) {
-  let s = map.get(file)
-  if (!s) map.set(file, (s = new Set()))
-  s.add(id)
-}
-
-function collectSidecarDeps(canvas: CanvasData | null, logic: Logic | null): SidecarDeps {
-  const blocks = new Map<string, Set<string>>()
-  const notes = new Map<string, Set<string>>()
-  const evidence = new Map<string, Set<string>>()
-  if (canvas) {
-    for (const card of canvas.cards) {
-      if (card.kind === 'paragraph') addDep(blocks, card.ref.file, card.ref.block)
-      else if (card.kind === 'figure' && card.ref) addDep(blocks, card.ref.file, card.ref.block)
-      else if (card.kind === 'note') addDep(notes, card.file, card.noteId)
-      else if (card.kind === 'source' && card.file && card.evidenceId) addDep(evidence, card.file, card.evidenceId)
-    }
-    for (const key of Object.keys(canvas.archivedOrigins ?? {})) {
-      const sep = key.lastIndexOf('#')
-      if (sep > 0 && sep + 1 < key.length) addDep(blocks, key.slice(0, sep), key.slice(sep + 1))
-    }
-  }
-  if (logic) {
-    for (const e of logic.edges) {
-      if (!isCanvasRef(e.from)) addDep(blocks, e.from.file, e.from.block)
-      if (!isCanvasRef(e.to)) addDep(blocks, e.to.file, e.to.block)
-    }
-  }
-  return { blocks, notes, evidence }
 }
 
 /**
@@ -85,11 +48,10 @@ export async function validateCanvasLogicCommit(input: CommitGuardInput): Promis
 
   // 2. 今回のコミットで新たに追加された段落（archivedOrigins を含む）・メモ・根拠の参照先が、
   //    コミットされるサイドカーまたは HEAD のサイドカーに存在するか確認する。
-  const nextDeps = collectSidecarDeps(includeCanvas ? nextCanvas : null, includeLogic ? nextLogic : null)
-  const headDeps = collectSidecarDeps(includeCanvas ? headCanvas : null, includeLogic ? headLogic : null)
-  const chapters = new Set([...nextDeps.blocks.keys(), ...nextDeps.notes.keys(), ...nextDeps.evidence.keys()])
+  const nextDeps = collectCanvasDeps(includeCanvas ? nextCanvas : null, includeLogic ? nextLogic : null)
+  const headDeps = collectCanvasDeps(includeCanvas ? headCanvas : null, includeLogic ? headLogic : null)
 
-  for (const chPath of chapters) {
+  for (const chPath of nextDeps.files) {
     if (includedMeta.has(sidecarPath(chPath))) continue
     const newBlocks = [...(nextDeps.blocks.get(chPath) ?? [])].filter((id) => !headDeps.blocks.get(chPath)?.has(id))
     const newNotes = [...(nextDeps.notes.get(chPath) ?? [])].filter((id) => !headDeps.notes.get(chPath)?.has(id))

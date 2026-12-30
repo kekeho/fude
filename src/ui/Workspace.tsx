@@ -3,17 +3,12 @@ import { redo as pmRedo, undo as pmUndo } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
 import { createPortal } from 'react-dom'
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { cancelPlacingIdea, getCanvasInteraction, requestFocusCard, resetCanvasInteraction, setActiveSurface } from '../canvas/drag'
-import { addCard, DEFAULT_CARD_W, placeFigureCard, placeParagraphCard, type NoteCard, type SourceCard } from '../canvas/model'
-import { newId } from '../editor/ids'
 import { locate } from '../editor/annotations'
 import { findBlock } from '../editor/flatten'
 import { shiftItem } from '../editor/outline'
 import { openAfter } from '../editor/room'
 import { Keeper } from '../history/keeper'
-import { isCanvasRef, refuse, type Ref } from '../logic/graph'
-import { plain } from '../sidecar/match'
-import type { Json } from '../qmd/parse'
+import { isCanvasRef, type Ref } from '../logic/graph'
 import { settings as preferences, useSettings } from '../settings'
 import type { Evidence, Place } from '../sidecar/types'
 import { Bubble } from './Bubble'
@@ -340,18 +335,13 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     const other = desk.unitHere(pos)
     if (!picking || !other) return
     const [from, to] = picking.as === 'premise' ? [other, picking.of] : [picking.of, other]
-    const reason = refuse(project.logic.edges, from, to)
+    const res = project.connectEdge(from, to)
     setPicking(null)
-    if (reason) return desk.say(reason)
-    const id = newId()
-    project.canvasStore.commit(project.canvas, {
-      ...project.logic,
-      edges: [...project.logic.edges, { id, from, to, note: '', ...project.sightOf(from) }],
-    })
+    if (!res.ok) return desk.say(res.reason)
     // 元の段落に戻り、続けて理由を書けるようにする（着想カードなら原稿は切り替えない）。
     if (!isCanvasRef(picking.of)) {
       desk.open(picking.of.file)
-      setLinked({ ref: picking.of, fresh: id })
+      setLinked({ ref: picking.of, fresh: res.id })
     }
   }
 
@@ -513,11 +503,11 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
       ),
     [desk, settings],
   )
-  useEffect(() => () => resetCanvasInteraction(), [project])
+  useEffect(() => () => desk.canvasUI.reset(), [desk, project])
   useEffect(() => {
-    if (pane === 'canvas' || (pane === 'logic' && logicView !== 'table')) setActiveSurface('canvas')
-    else setActiveSurface('manuscript')
-  }, [pane, logicView])
+    if (pane === 'canvas' || (pane === 'logic' && logicView !== 'table')) desk.canvasUI.setActiveSurface('canvas')
+    else desk.canvasUI.setActiveSurface('manuscript')
+  }, [desk, pane, logicView])
   const toggleSide = () => (docked ? setSide(false) : side || paneWidth ? setPeek(!over) : setSide(true))
 
   // 標準の「取り消す」は WebKit の履歴を戻す。原稿・カード内エディタ・キャンバスの履歴はそれぞれが持つので、フォーカス先に応じて動かす。
@@ -530,78 +520,21 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
       return
     }
     if (active?.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="range"])')) document.execCommand(which)
-    else if ((pane === 'canvas' || (pane === 'logic' && logicView !== 'table')) && (active?.closest('.side-pane') || getCanvasInteraction().activeSurface === 'canvas')) project.canvasStore[which]()
+    else if ((pane === 'canvas' || (pane === 'logic' && logicView !== 'table')) && (active?.closest('.side-pane') || desk.canvasUI.state.activeSurface === 'canvas')) project.canvasStore[which]()
     else desk[which]()
   }
   const placeOnCanvas = (ref: Ref) => {
-    const node = project.block(ref)
-    const res =
-      node?.type.name === 'figure'
-        ? placeFigureCard(project.canvas, ref, String(node.attrs.src ?? ''), node.textContent.trim(), newId())
-        : placeParagraphCard(project.canvas, ref, node ? plain(node.toJSON() as Json) : project.lastText(ref), newId())
-    if (res.added) project.canvasStore.commit(res.canvas)
-    requestFocusCard(res.cardId)
+    desk.placeBlockOnCanvas(ref, { focus: true })
     setPane('canvas')
   }
   const placeSourceOnCanvas = (source: string) => {
-    const existing = project.canvas.cards.find((c) => c.kind === 'source' && !c.evidenceId && c.source === source)
-    if (existing) {
-      requestFocusCard(existing.id)
-    } else {
-      const offset = (project.canvas.cards.length % 5) * 24
-      const id = newId()
-      const card: SourceCard = { id, kind: 'source', x: 80 + offset, y: 80 + offset, w: DEFAULT_CARD_W, source }
-      project.canvasStore.commit(addCard(project.canvas, card))
-      requestFocusCard(id)
-    }
+    desk.placeSourceOnCanvas(source, { focus: true })
     setPane('canvas')
   }
   const placeMarginOnCanvas = (c: MarginCard) => {
     const marginFile = left.path || path
-    if (c.evidence) {
-      const ev = c.evidence
-      const existing = project.canvas.cards.find((x) => x.kind === 'source' && x.evidenceId === ev.id)
-      if (existing) {
-        requestFocusCard(existing.id)
-      } else {
-        const offset = (project.canvas.cards.length % 5) * 24
-        const id = newId()
-        const card: SourceCard = {
-          id,
-          kind: 'source',
-          x: 80 + offset,
-          y: 80 + offset,
-          w: DEFAULT_CARD_W,
-          source: ev.source,
-          file: marginFile,
-          evidenceId: ev.id,
-          snapshot: ev.comment || (ev.target.kind === 'text' ? ev.target.quote.exact : '') || ev.source,
-        }
-        project.canvasStore.commit(addCard(project.canvas, card))
-        requestFocusCard(id)
-      }
-      setPane('canvas')
-      return
-    }
-    const existing = project.canvas.cards.find((x) => x.kind === 'note' && x.file === marginFile && x.noteId === c.note.id)
-    if (existing) {
-      requestFocusCard(existing.id)
-    } else {
-      const offset = (project.canvas.cards.length % 5) * 24
-      const id = newId()
-      const card: NoteCard = {
-        id,
-        kind: 'note',
-        x: 80 + offset,
-        y: 80 + offset,
-        w: DEFAULT_CARD_W,
-        file: marginFile,
-        noteId: c.note.id,
-        snapshot: c.note.body,
-      }
-      project.canvasStore.commit(addCard(project.canvas, card))
-      requestFocusCard(id)
-    }
+    if (c.evidence) desk.placeEvidenceOnCanvas(marginFile, c.evidence, { focus: true })
+    else desk.placeNoteOnCanvas(marginFile, c.note, { focus: true })
     setPane('canvas')
   }
   const { cover, drawing } = desk
@@ -730,7 +663,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   )
   useKey((e) => {
     if (e.key !== 'Escape' || migrating || covering) return
-    else if (getCanvasInteraction().placing) cancelPlacingIdea()
+    else if (desk.canvasUI.state.placing) desk.canvasUI.cancelPlacingIdea()
     else if (picking) setPicking(null)
     else if (linking) setLinking(null)
     else if (speaker.playing) speaker.stop()
@@ -930,7 +863,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
         <div className="work" style={widths} inert={covering}>
           <div className="col">
           {tabbed && tabs(left, pane === 'twin' && <span className="lang">{languageName(project.editionOf(left.path).lang)}</span>)}
-          <main className="sheet" ref={sheet} onMouseDownCapture={() => setActiveSurface('manuscript')} onFocusCapture={() => setActiveSurface('manuscript')}>
+          <main className="sheet" ref={sheet} onMouseDownCapture={() => desk.canvasUI.setActiveSurface('manuscript')} onFocusCapture={() => desk.canvasUI.setActiveSurface('manuscript')}>
             {search && createPortal(<FindBar finding={search} close={() => setSearch(null)} />, finder)}
             <CanvasPlaceBanner />
             {!clashRight && clash}

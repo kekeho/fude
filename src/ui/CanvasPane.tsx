@@ -1,13 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import {
-  markJustPlaced,
-  requestFocusCard,
-  resolveManuscriptGap,
-  setActiveSurface,
-  updateIdeaDrag,
-  useCanvasInteraction,
-} from '../canvas/drag'
-import { clamp, edgeCurve, portPoint, type PortSide, type ResizeDir } from '../canvas/geometry'
+import { resolveManuscriptGap, useCanvasInteraction } from '../canvas/drag'
+import { clamp, edgeCurve, type PortSide, type ResizeDir } from '../canvas/geometry'
 import {
   addCard,
   addGroup,
@@ -16,10 +9,8 @@ import {
   cardsInGroup,
   DEFAULT_CARD_H,
   DEFAULT_CARD_W,
-  findCardByRef,
   moveCards,
   removeLooseEdge,
-  revertParagraphCard,
   setCardPositions,
   setGroupPosition,
   updateCard,
@@ -28,48 +19,33 @@ import {
   type CanvasCard,
   type CanvasGroup,
   type CanvasViewport,
-  type FigureCard,
-  type GroupTone,
   type IdeaCard,
   type NoteCard,
-  type ParagraphCard,
   type SourceCard,
 } from '../canvas/model'
 import { newId } from '../editor/ids'
-import { type Json } from '../qmd/parse'
 import { t } from '../i18n'
-import { canvasRef, refKey, refuse, type Edge, type Ref } from '../logic/graph'
+import { refKey } from '../logic/graph'
 import { cmdKey } from '../platform/keys'
 import { remember } from '../settings'
-import { plain } from '../sidecar/match'
 import { CanvasCardView } from './CanvasCard'
+import {
+  CanvasEdgePopover,
+  CanvasEdgesSvg,
+  type ArrowKind,
+  type EdgePopoverData,
+  type SelectedEdge,
+  type VisibleEvidenceEdge,
+  type VisibleNoteEdge,
+  type WireDraft,
+} from './CanvasEdges'
+import { CanvasGroupLayer } from './CanvasGroups'
 import { AddFromManuscriptPicker, GroupJumpMenu } from './CanvasPickers'
 import { composing, useDesk } from './hooks'
 import { Icon } from './icons'
 
-type ArrowKind = 'logic' | 'loose'
-
-const TONES: GroupTone[] = ['default', 'accent', 'evidence', 'note', 'todo']
-const TONE_LABELS: Record<GroupTone, () => string> = {
-  default: () => t('無色'),
-  accent: () => t('アクセント'),
-  evidence: () => t('緑'),
-  note: () => t('黄'),
-  todo: () => t('紫'),
-}
 const MIN_ZOOM = 0.25
 const MAX_ZOOM = 2.5
-
-type SelectedEdge = { kind: 'logic'; id: string } | { kind: 'loose'; id: string }
-
-interface WireDraft {
-  fromCardId: string
-  fromSide: PortSide
-  x: number
-  y: number
-  kind: ArrowKind
-  hoverCardId: string | null
-}
 
 export function CanvasPane({
   openSource,
@@ -81,9 +57,9 @@ export function CanvasPane({
   openReferences?: (key?: string) => void
 } = {}) {
   const desk = useDesk()
-  const { project } = desk
+  const { project, canvasUI } = desk
   const { canvas, logic, canvasStore } = project
-  const { dragging, justPlacedId, focusCardId } = useCanvasInteraction()
+  const { dragging, justPlacedId, focusCardId } = useCanvasInteraction(canvasUI)
   const stageRef = useRef<HTMLDivElement>(null)
   const cardEls = useRef(new Map<string, HTMLDivElement>())
   const [heights, setHeights] = useState<Record<string, number>>({})
@@ -147,9 +123,9 @@ export function CanvasPane({
   useEffect(
     () => () => {
       gestureCleanupRef.current?.()
-      updateIdeaDrag(null)
+      canvasUI.updateIdeaDrag(null)
     },
-    [],
+    [canvasUI],
   )
 
   // カードの実測高さ（非同期の画像読み込み完了時も含む）を測って矢印の接続点を合わせる。
@@ -191,7 +167,7 @@ export function CanvasPane({
       setSelectedGroup(null)
       setSelectedEdge(null)
     }
-    requestFocusCard(null)
+    canvasUI.requestFocusCard(null)
   }, [focusCardId])
 
   // Space キーで一時パンモード（フォーカス喪失時は確実に解除する）
@@ -261,10 +237,10 @@ export function CanvasPane({
   }
 
   // メモカード ↔ 段落カードの自動メモリンク（sidecar.notes から自動描画）
-  const visibleNoteEdges = useMemo(() => {
+  const visibleNoteEdges = useMemo<VisibleNoteEdge[]>(() => {
     const notes = canvas.cards.filter((c): c is NoteCard => c.kind === 'note')
     if (!notes.length) return []
-    const out: { key: string; from: NoteCard; to: ParagraphCard; file: string; block: string; noteId: string; isTodo: boolean; quote: { exact: string; prefix: string; suffix: string } | null }[] = []
+    const out: VisibleNoteEdge[] = []
     const seen = new Set<string>()
     for (const c of canvas.cards) {
       if (c.kind !== 'paragraph') continue
@@ -373,40 +349,17 @@ export function CanvasPane({
   const placeCurrentParagraph = () => {
     const ref = desk.unitHere()
     if (!ref) return setMessage(t('原稿の段落にカーソルを置いてください。'))
-    const existing = findCardByRef(canvas, ref)
-    if (existing) {
-      requestFocusCard(existing.id)
-      return
-    }
-    const node = project.block(ref)
     const pos = stageCenterWorld()
-    const id = newId()
-    const card: FigureCard | ParagraphCard =
-      node?.type.name === 'figure'
-        ? {
-            id,
-            kind: 'figure',
-            x: Math.round(pos.x - DEFAULT_CARD_W / 2),
-            y: Math.round(pos.y - DEFAULT_CARD_H / 2),
-            ref,
-            src: String(node.attrs.src ?? ''),
-            ...(node.textContent.trim() ? { caption: node.textContent.trim() } : {}),
-          }
-        : {
-            id,
-            kind: 'paragraph',
-            x: Math.round(pos.x - DEFAULT_CARD_W / 2),
-            y: Math.round(pos.y - DEFAULT_CARD_H / 2),
-            ref,
-            snapshot: node ? plain(node.toJSON() as Json) : project.lastText(ref),
-          }
-    canvasStore.commit(addCard(canvas, card))
-    setSelectedCards(new Set([id]))
-    setSelectedGroup(null)
-    setMessage('')
+    const res = desk.placeBlockOnCanvas(ref, {
+      at: { x: pos.x - DEFAULT_CARD_W / 2, y: pos.y - DEFAULT_CARD_H / 2 },
+    })
+    if (res.added) {
+      setSelectedCards(new Set([res.cardId]))
+      setSelectedGroup(null)
+      setMessage('')
+    }
   }
 
-  // キャンバス上の両端が存在する論理関係
   const refToCard = useMemo(() => {
     const m = new Map<string, CanvasCard>()
     for (const c of canvas.cards) {
@@ -439,10 +392,10 @@ export function CanvasPane({
   )
 
   // 資料カード ↔ 段落カードの自動根拠リンク（sidecar.evidence から自動描画）
-  const visibleEvidenceEdges = useMemo(() => {
+  const visibleEvidenceEdges = useMemo<VisibleEvidenceEdge[]>(() => {
     const sources = canvas.cards.filter((c): c is SourceCard => c.kind === 'source')
     if (!sources.length) return []
-    const out: { key: string; from: SourceCard; to: ParagraphCard; source: string; evidenceId: string; label: string }[] = []
+    const out: VisibleEvidenceEdge[] = []
     const seen = new Set<string>()
     for (const c of canvas.cards) {
       if (c.kind !== 'paragraph') continue
@@ -461,9 +414,15 @@ export function CanvasPane({
     return out
   }, [canvas.cards, project.version])
 
+  const removeEdge = (edge: SelectedEdge) => {
+    if (edge.kind === 'logic') project.removeEdge(edge.id)
+    else canvasStore.commit(removeLooseEdge(project.canvas, edge.id))
+    if (selectedEdge?.kind === edge.kind && selectedEdge.id === edge.id) setSelectedEdge(null)
+  }
+
   // ───── ステージ操作（パン / 範囲選択） ─────
   const onStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    setActiveSurface('canvas')
+    canvasUI.setActiveSurface('canvas')
     if (e.target !== e.currentTarget && !(e.target as HTMLElement).classList.contains('canvas-world')) return
     setPickerOpen(false)
     setGroupMenuOpen(false)
@@ -515,7 +474,7 @@ export function CanvasPane({
 
   // ───── カード移動 & 原稿へのドロップ ─────
   const onCardPointerDown = (e: ReactPointerEvent<HTMLDivElement>, card: CanvasCard) => {
-    setActiveSurface('canvas')
+    canvasUI.setActiveSurface('canvas')
     if (e.button !== 0 || editingCard === card.id) return
     if ((e.target as HTMLElement).closest('button, input, textarea, .canvas-card-prosemirror, .canvas-port, .canvas-card-resize')) return
     if (e.pointerType === 'touch') {
@@ -559,7 +518,7 @@ export function CanvasPane({
         if (canDropToManuscript) {
           const hit = resolveManuscriptGap(desk, ev.clientX, ev.clientY)
           if (hit.overManuscript) {
-            updateIdeaDrag({
+            canvasUI.updateIdeaDrag({
               cardId: card.id,
               text: card.text,
               clientX: ev.clientX,
@@ -568,7 +527,7 @@ export function CanvasPane({
             })
             return
           }
-          updateIdeaDrag(null)
+          canvasUI.updateIdeaDrag(null)
         }
         const dx = (ev.clientX - startX) / vpRef.current.zoom
         const dy = (ev.clientY - startY) / vpRef.current.zoom
@@ -580,7 +539,7 @@ export function CanvasPane({
         canvasStore.pause()
         if (canDropToManuscript) {
           const hit = cancelled ? { overManuscript: false, insertPos: null } : resolveManuscriptGap(desk, ev.clientX, ev.clientY)
-          updateIdeaDrag(null)
+          canvasUI.updateIdeaDrag(null)
           if (cancelled) {
             const restored = setCardPositions(project.canvas, origPos)
             if (restored !== project.canvas) project.applyCanvasSnapshot(restored, project.logic)
@@ -591,7 +550,7 @@ export function CanvasPane({
             const restored = setCardPositions(project.canvas, origPos)
             if (restored !== project.canvas) project.applyCanvasSnapshot(restored, project.logic)
             const placed = desk.convertIdeaToParagraph(card.id, hit.insertPos, desk.path)
-            if (placed) markJustPlaced(card.id)
+            if (placed) canvasUI.markJustPlaced(card.id)
           }
         }
       },
@@ -602,7 +561,7 @@ export function CanvasPane({
   const onCardResizeDown = (e: ReactPointerEvent<HTMLDivElement>, card: CanvasCard, dir: ResizeDir) => {
     e.stopPropagation()
     e.preventDefault()
-    setActiveSurface('canvas')
+    canvasUI.setActiveSurface('canvas')
     setSelectedCards(new Set([card.id]))
     setSelectedGroup(null)
     setSelectedEdge(null)
@@ -663,7 +622,7 @@ export function CanvasPane({
 
   // ───── グループ移動 & リサイズ ─────
   const onGroupPointerDown = (e: ReactPointerEvent<HTMLDivElement>, group: CanvasGroup) => {
-    setActiveSurface('canvas')
+    canvasUI.setActiveSurface('canvas')
     if (e.button !== 0 || editingGroup === group.id) return
     if ((e.target as HTMLElement).closest('button, input, .knob')) return
     e.stopPropagation()
@@ -733,7 +692,7 @@ export function CanvasPane({
   const onPortPointerDown = (e: ReactPointerEvent<HTMLSpanElement>, fromCard: CanvasCard, side: PortSide) => {
     e.stopPropagation()
     e.preventDefault()
-    setActiveSurface('canvas')
+    canvasUI.setActiveSurface('canvas')
     setMessage('')
     const startKind: ArrowKind = e.altKey ? (arrowMode === 'logic' ? 'loose' : 'logic') : arrowMode
     const pt = screenToWorld(e.clientX, e.clientY)
@@ -766,15 +725,12 @@ export function CanvasPane({
             setMessage(t('論理の矢印は、段落とカードの間だけで結べます'))
             return
           }
-          const reason = refuse(project.logic.edges, fromRef, toRef)
-          if (reason) {
-            setMessage(reason)
+          const res = project.connectEdge(fromRef, toRef)
+          if (!res.ok) {
+            setMessage(res.reason)
             return
           }
-          const id = newId()
-          const edge: Edge = { id, from: fromRef, to: toRef, note: '', ...project.sightOf(fromRef) }
-          canvasStore.commit(project.canvas, { ...project.logic, edges: [...project.logic.edges, edge] })
-          setSelectedEdge({ kind: 'logic', id })
+          setSelectedEdge({ kind: 'logic', id: res.id })
         } else {
           const id = newId()
           const next = addLooseEdge(project.canvas, { id, from: fromCard.id, to: toCard.id, dir: 'forward', label: '' })
@@ -844,12 +800,7 @@ export function CanvasPane({
           setSelectedGroup(null)
         } else if (selectedEdge) {
           e.preventDefault()
-          if (selectedEdge.kind === 'logic') {
-            canvasStore.commit(canvas, { ...logic, edges: logic.edges.filter((x) => x.id !== selectedEdge.id) })
-          } else {
-            canvasStore.commit(removeLooseEdge(canvas, selectedEdge.id))
-          }
-          setSelectedEdge(null)
+          removeEdge(selectedEdge)
         }
         return
       }
@@ -877,54 +828,30 @@ export function CanvasPane({
   }
 
   // 選択中の矢印のポップオーバーデータ
-  const edgePopover = useMemo(() => {
+  const edgePopover = useMemo<EdgePopoverData | null>(() => {
     if (!selectedEdge) return null
     if (selectedEdge.kind === 'logic') {
       const hit = visibleLogicEdges.find((x) => x.edge.id === selectedEdge.id)
       if (!hit) return null
       const { mid } = edgeCurve(cardBox(hit.from), cardBox(hit.to))
-      return { kind: 'logic' as const, edge: hit.edge, from: hit.from, to: hit.to, mid }
+      return { kind: 'logic', edge: hit.edge, from: hit.from, to: hit.to, mid }
     }
     const hit = visibleLooseEdges.find((x) => x.edge.id === selectedEdge.id)
     if (!hit) return null
     const { mid } = edgeCurve(cardBox(hit.from), cardBox(hit.to))
-    return { kind: 'loose' as const, edge: hit.edge, from: hit.from, to: hit.to, mid }
+    return { kind: 'loose', edge: hit.edge, from: hit.from, to: hit.to, mid }
   }, [selectedEdge, visibleLogicEdges, visibleLooseEdges, heights])
 
   // 論理 ⇔ ゆるい矢印の変換
   const switchEdgeKind = (toKind: ArrowKind) => {
     if (!edgePopover || edgePopover.kind === toKind) return
     if (edgePopover.kind === 'loose' && toKind === 'logic') {
-      const fromRef = cardRef(edgePopover.from)
-      const toRef = cardRef(edgePopover.to)
-      if (!fromRef || !toRef) return setMessage(t('論理の矢印は、段落とカードの間だけで結べます'))
-      const reason = refuse(logic.edges, fromRef, toRef)
-      if (reason) return setMessage(reason)
-      const id = newId()
-      const nextCanvas = removeLooseEdge(canvas, edgePopover.edge.id)
-      const nextLogic = { ...logic, edges: [...logic.edges, { id, from: fromRef, to: toRef, note: edgePopover.edge.label, ...project.sightOf(fromRef) }] }
-      canvasStore.commit(nextCanvas, nextLogic)
-      setSelectedEdge({ kind: 'logic', id })
+      const res = project.convertLooseEdgeToLogic(edgePopover.edge.id)
+      if (!res.ok) return setMessage(res.reason)
+      setSelectedEdge({ kind: 'logic', id: res.id })
     } else if (edgePopover.kind === 'logic' && toKind === 'loose') {
-      const nextLogic = { ...logic, edges: logic.edges.filter((e) => e.id !== edgePopover.edge.id) }
-      const existing = canvas.edges.find(
-        (e) =>
-          (e.from === edgePopover.from.id && e.to === edgePopover.to.id) ||
-          (e.from === edgePopover.to.id && e.to === edgePopover.from.id),
-      )
-      if (existing) {
-        const note = edgePopover.edge.note.trim()
-        const cur = existing.label.trim()
-        const combined = !note || cur === note || cur.includes(note) ? existing.label : !cur ? edgePopover.edge.note : `${existing.label}\n${edgePopover.edge.note}`
-        const nextCanvas = combined !== existing.label ? updateLooseEdge(canvas, existing.id, { label: combined }) : canvas
-        canvasStore.commit(nextCanvas, nextLogic)
-        setSelectedEdge({ kind: 'loose', id: existing.id })
-      } else {
-        const id = newId()
-        const nextCanvas = addLooseEdge(canvas, { id, from: edgePopover.from.id, to: edgePopover.to.id, dir: 'forward', label: edgePopover.edge.note })
-        canvasStore.commit(nextCanvas, nextLogic)
-        setSelectedEdge({ kind: 'loose', id })
-      }
+      const looseId = project.convertLogicEdgeToLoose(edgePopover.edge.id, edgePopover.from.id, edgePopover.to.id)
+      if (looseId) setSelectedEdge({ kind: 'loose', id: looseId })
     }
     setMessage('')
   }
@@ -946,7 +873,7 @@ export function CanvasPane({
         if (e.target !== e.currentTarget && !(e.target as HTMLElement).classList.contains('canvas-world')) return
         createIdea(screenToWorld(e.clientX, e.clientY))
       }}
-      onFocus={() => setActiveSurface('canvas')}
+      onFocus={() => canvasUI.setActiveSurface('canvas')}
       onKeyDown={onStageKeyDown}
     >
       {/* ドット方眼（ズーム 0.55 未満では非表示） */}
@@ -974,264 +901,38 @@ export function CanvasPane({
       {/* ワールド座標レイヤー */}
       <div className="canvas-world" style={{ transform: `translate(${vp.x}px, ${vp.y}px) scale(${vp.zoom})` }}>
         {/* 1. グループ層（最背面） */}
-        {canvas.groups.map((g) => {
-          const isSel = selectedGroup === g.id
-          return (
-            <div
-              key={g.id}
-              data-canvas-group={g.id}
-              className={`canvas-group tone-${g.tone ?? 'default'}${isSel ? ' is-selected' : ''}`}
-              style={{ left: g.x, top: g.y, width: g.w, height: g.h }}
-              onPointerDown={(e) => onGroupPointerDown(e, g)}
-            >
-              <div
-                className="canvas-group-head"
-                onDoubleClick={(e) => {
-                  e.stopPropagation()
-                  setEditingGroup(g.id)
-                }}
-              >
-                {editingGroup === g.id ? (
-                  <input
-                    type="text"
-                    className="canvas-group-input"
-                    aria-label={t('グループ名')}
-                    autoFocus
-                    value={g.title}
-                    onChange={(e) => canvasStore.commit(updateGroup(canvas, g.id, { title: e.target.value }), logic, `edit:group:${g.id}`)}
-                    onBlur={() => (canvasStore.pause(), setEditingGroup(null))}
-                    onKeyDown={(e) => {
-                      if ((e.key === 'Enter' || e.key === 'Escape') && !composing(e)) {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        e.nativeEvent.stopPropagation()
-                        canvasStore.pause()
-                        setEditingGroup(null)
-                      }
-                    }}
-                  />
-                ) : (
-                  <>
-                    <span className="canvas-group-title">{g.title || t('無題のグループ')}</span>
-                    <span className="canvas-group-count num">{t('{n}枚', { n: cardsInGroup(g, canvas.cards).length })}</span>
-                  </>
-                )}
-              </div>
-              {isSel && (
-                <>
-                  <div className="canvas-group-bar float" onPointerDown={(e) => e.stopPropagation()}>
-                    {TONES.map((tone) => (
-                      <button
-                        key={tone}
-                        type="button"
-                        className={`canvas-tone-dot tone-${tone}${g.tone === tone || (!g.tone && tone === 'default') ? ' is-on' : ''}`}
-                        aria-label={TONE_LABELS[tone]()}
-                        onClick={() => canvasStore.commit(updateGroup(canvas, g.id, { tone }))}
-                      />
-                    ))}
-                    <button
-                      type="button"
-                      className="icon is-small is-danger"
-                      aria-label={t('グループを削除')}
-                      title={t('グループを削除')}
-                      onClick={() => {
-                        canvasStore.removeGroupById(g.id)
-                        setSelectedGroup(null)
-                      }}
-                    >
-                      <Icon name="trash" />
-                    </button>
-                  </div>
-                  {(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as ResizeDir[]).map((dir) => (
-                    <div key={dir} className={`knob is-${dir}`} onPointerDown={(e) => onGroupResizeDown(e, g, dir)} />
-                  ))}
-                </>
-              )}
-            </div>
-          )
-        })}
+        <CanvasGroupLayer
+          groups={canvas.groups}
+          cards={canvas.cards}
+          selectedGroup={selectedGroup}
+          editingGroup={editingGroup}
+          onStartEdit={setEditingGroup}
+          onStopEdit={() => (canvasStore.pause(), setEditingGroup(null))}
+          onPointerDown={onGroupPointerDown}
+          onResizeDown={onGroupResizeDown}
+          onChangeTitle={(groupId, title) => canvasStore.commit(updateGroup(canvas, groupId, { title }), logic, `edit:group:${groupId}`)}
+          onChangeTone={(groupId, tone) => canvasStore.commit(updateGroup(canvas, groupId, { tone }))}
+          onRemove={(groupId) => {
+            canvasStore.removeGroupById(groupId)
+            setSelectedGroup(null)
+          }}
+        />
 
         {/* 2. 矢印層（SVG） */}
-        <svg className="canvas-edges">
-          <defs>
-            <marker id="canvas-tip-logic" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-              <path d="M1 1.5 9 5 1 8.5z" fill="var(--ink-2)" />
-            </marker>
-            <marker id="canvas-tip-logic-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-              <path d="M1 1.5 9 5 1 8.5z" fill="var(--accent)" />
-            </marker>
-            <marker id="canvas-tip-loose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-              <path d="M2 1.8 8.5 5 2 8.2" fill="none" stroke="var(--ink-3)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            </marker>
-            <marker id="canvas-tip-loose-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-              <path d="M2 1.8 8.5 5 2 8.2" fill="none" stroke="var(--accent)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            </marker>
-            <marker id="canvas-tip-evidence" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-              <path d="M1.5 2 8.5 5 1.5 8z" fill="var(--evidence)" />
-            </marker>
-            <marker id="canvas-tip-note" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-              <path d="M1.5 2 8.5 5 1.5 8z" fill="var(--note)" />
-            </marker>
-            <marker id="canvas-tip-todo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-              <path d="M1.5 2 8.5 5 1.5 8z" fill="var(--todo)" />
-            </marker>
-          </defs>
-
-          {visibleLogicEdges.map(({ edge, from, to }) => {
-            const { d, mid } = edgeCurve(cardBox(from), cardBox(to))
-            const isOn = selectedEdge?.kind === 'logic' && selectedEdge.id === edge.id
-            return (
-              <g
-                key={edge.id}
-                role="button"
-                tabIndex={0}
-                aria-label={edge.note ? `${t('論理')}: ${edge.note}` : t('論理')}
-                data-canvas-edge={`logic:${edge.id}`}
-                className={`canvas-edge is-logic${isOn ? ' is-on' : ''}`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setSelectedEdge({ kind: 'logic', id: edge.id })
-                }}
-                onKeyDown={(e) => {
-                  if (composing(e)) return
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    setSelectedEdge({ kind: 'logic', id: edge.id })
-                  } else if (e.key === 'Backspace' || e.key === 'Delete') {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    canvasStore.commit(canvas, { ...logic, edges: logic.edges.filter((x) => x.id !== edge.id) })
-                    if (isOn) setSelectedEdge(null)
-                  }
-                }}
-              >
-                <path className="edge-line" d={d} markerEnd={isOn ? 'url(#canvas-tip-logic-on)' : 'url(#canvas-tip-logic)'} />
-                <path className="edge-hit" d={d} />
-                {!isOn && edge.note && (
-                  <text className="edge-label" x={mid.x} y={mid.y} textAnchor="middle" dominantBaseline="middle">
-                    {edge.note.length > 18 ? `${edge.note.slice(0, 18)}…` : edge.note}
-                  </text>
-                )}
-              </g>
-            )
-          })}
-
-          {visibleLooseEdges.map(({ edge, from, to }) => {
-            const { d, mid } = edgeCurve(cardBox(from), cardBox(to))
-            const isOn = selectedEdge?.kind === 'loose' && selectedEdge.id === edge.id
-            return (
-              <g
-                key={edge.id}
-                role="button"
-                tabIndex={0}
-                aria-label={edge.label ? `${t('ゆるい')}: ${edge.label}` : t('ゆるい')}
-                data-canvas-edge={`loose:${edge.id}`}
-                className={`canvas-edge is-loose${isOn ? ' is-on' : ''}`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setSelectedEdge({ kind: 'loose', id: edge.id })
-                }}
-                onKeyDown={(e) => {
-                  if (composing(e)) return
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    setSelectedEdge({ kind: 'loose', id: edge.id })
-                  } else if (e.key === 'Backspace' || e.key === 'Delete') {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    canvasStore.commit(removeLooseEdge(canvas, edge.id))
-                    if (isOn) setSelectedEdge(null)
-                  }
-                }}
-              >
-                <path className="edge-line" d={d} markerEnd={edge.dir === 'none' ? undefined : isOn ? 'url(#canvas-tip-loose-on)' : 'url(#canvas-tip-loose)'} />
-                <path className="edge-hit" d={d} />
-                {!isOn && edge.label && (
-                  <text className="edge-label" x={mid.x} y={mid.y} textAnchor="middle" dominantBaseline="middle">
-                    {edge.label.length > 18 ? `${edge.label.slice(0, 18)}…` : edge.label}
-                  </text>
-                )}
-              </g>
-            )
-          })}
-
-          {visibleEvidenceEdges.map((ev) => {
-            const { d, mid } = edgeCurve(cardBox(ev.from), cardBox(ev.to))
-            return (
-              <g
-                key={ev.key}
-                role="button"
-                tabIndex={0}
-                aria-label={ev.label ? `${t('資料')}: ${ev.label}` : t('資料')}
-                data-canvas-edge={`evidence:${ev.evidenceId}`}
-                className="canvas-edge is-evidence"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  openSource?.(ev.source, ev.evidenceId)
-                }}
-                onKeyDown={(e) => {
-                  if (composing(e)) return
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    openSource?.(ev.source, ev.evidenceId)
-                  }
-                }}
-              >
-                <path className="edge-line" d={d} markerEnd="url(#canvas-tip-evidence)" />
-                <path className="edge-hit" d={d} />
-                {ev.label && (
-                  <text className="edge-label" x={mid.x} y={mid.y} textAnchor="middle" dominantBaseline="middle">
-                    {ev.label.length > 18 ? `${ev.label.slice(0, 18)}…` : ev.label}
-                  </text>
-                )}
-              </g>
-            )
-          })}
-
-          {visibleNoteEdges.map((ne) => {
-            const { d } = edgeCurve(cardBox(ne.from), cardBox(ne.to))
-            return (
-              <g
-                key={ne.key}
-                role="button"
-                tabIndex={0}
-                aria-label={t('メモ')}
-                data-canvas-edge={`note:${ne.noteId}`}
-                className={`canvas-edge is-note-link${ne.isTodo ? ' is-todo' : ''}`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  desk.reveal(ne.file, { block: ne.block, quote: ne.quote })
-                }}
-                onKeyDown={(e) => {
-                  if (composing(e)) return
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    desk.reveal(ne.file, { block: ne.block, quote: ne.quote })
-                  }
-                }}
-              >
-                <path className="edge-line" d={d} markerEnd={ne.isTodo ? 'url(#canvas-tip-todo)' : 'url(#canvas-tip-note)'} />
-                <path className="edge-hit" d={d} />
-              </g>
-            )
-          })}
-
-          {wire &&
-            (() => {
-              const src = cardById.get(wire.fromCardId)
-              if (!src) return null
-              const p1 = portPoint(cardBox(src), wire.fromSide)
-              const target = wire.hoverCardId ? cardById.get(wire.hoverCardId) : null
-              const d = target
-                ? edgeCurve(cardBox(src), cardBox(target)).d
-                : `M${p1.x} ${p1.y}L${wire.x} ${wire.y}`
-              return <path className={`canvas-wire is-${wire.kind}`} d={d} />
-            })()}
-        </svg>
+        <CanvasEdgesSvg
+          cardBox={cardBox}
+          cardById={cardById}
+          logicEdges={visibleLogicEdges}
+          looseEdges={visibleLooseEdges}
+          evidenceEdges={visibleEvidenceEdges}
+          noteEdges={visibleNoteEdges}
+          selectedEdge={selectedEdge}
+          wire={wire}
+          onSelectEdge={setSelectedEdge}
+          onRemoveEdge={removeEdge}
+          onOpenSource={openSource}
+          onRevealNote={(file, block, quote) => desk.reveal(file, { block, quote })}
+        />
 
         {/* 3. カード層 */}
         {canvas.cards.map((card) => (
@@ -1263,78 +964,22 @@ export function CanvasPane({
                 return n
               })
             }}
-            onRevertOrphan={(fallback) => {
-              if (card.kind !== 'paragraph') return
-              const oldKey = refKey(card.ref)
-              const nextRef = canvasRef(card.id)
-              const swap = (r: Ref): Ref => (refKey(r) === oldKey ? nextRef : r)
-              const nextLogic = { ...logic, edges: logic.edges.map((e) => ({ ...e, from: swap(e.from), to: swap(e.to) })) }
-              canvasStore.commit(revertParagraphCard(canvas, card.id, fallback), nextLogic)
-            }}
+            onRevertOrphan={(fallback) => project.revertOrphanParagraphCard(card.id, fallback)}
           />
         ))}
 
         {/* 4. 矢印編集ポップオーバー */}
         {edgePopover && (
-          <div
-            className="canvas-edge-pop float"
-            style={{ left: edgePopover.mid.x, top: edgePopover.mid.y }}
-            onPointerDown={(e) => e.stopPropagation()}
-          >
-            <input
-              type="text"
-              aria-label={t('関係の説明（任意）')}
-              placeholder={t('関係の説明（任意）')}
-              autoFocus
-              value={edgePopover.kind === 'logic' ? edgePopover.edge.note : edgePopover.edge.label}
-              onChange={(e) => {
-                if (edgePopover.kind === 'logic') {
-                  canvasStore.commit(
-                    canvas,
-                    { ...logic, edges: logic.edges.map((x) => (x.id === edgePopover.edge.id ? { ...x, note: e.target.value } : x)) },
-                    `edit:edge:${edgePopover.edge.id}`,
-                  )
-                } else {
-                  canvasStore.commit(updateLooseEdge(canvas, edgePopover.edge.id, { label: e.target.value }), logic, `edit:edge:${edgePopover.edge.id}`)
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape' && !composing(e)) {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  e.nativeEvent.stopPropagation()
-                  setSelectedEdge(null)
-                }
-              }}
-            />
-            <div className="canvas-edge-pop-row">
-              <div className="seg" role="group" aria-label={t('矢印の種類')}>
-                <button type="button" className={edgePopover.kind === 'logic' ? 'is-on' : ''} aria-pressed={edgePopover.kind === 'logic'} onClick={() => switchEdgeKind('logic')}>
-                  {t('論理')}
-                </button>
-                <button type="button" className={edgePopover.kind === 'loose' ? 'is-on' : ''} aria-pressed={edgePopover.kind === 'loose'} onClick={() => switchEdgeKind('loose')}>
-                  {t('ゆるい')}
-                </button>
-              </div>
-              <button
-                type="button"
-                className="btn is-small is-danger"
-                onClick={() => {
-                  if (edgePopover.kind === 'logic') {
-                    canvasStore.commit(canvas, { ...logic, edges: logic.edges.filter((x) => x.id !== edgePopover.edge.id) })
-                  } else {
-                    canvasStore.commit(removeLooseEdge(canvas, edgePopover.edge.id))
-                  }
-                  setSelectedEdge(null)
-                }}
-              >
-                {t('解除')}
-              </button>
-              <button type="button" className="btn is-small" onClick={() => setSelectedEdge(null)}>
-                {t('閉じる')}
-              </button>
-            </div>
-          </div>
+          <CanvasEdgePopover
+            popover={edgePopover}
+            onChangeText={(value) => {
+              if (edgePopover.kind === 'logic') project.setEdge(edgePopover.edge.id, value)
+              else canvasStore.commit(updateLooseEdge(canvas, edgePopover.edge.id, { label: value }), logic, `edit:edge:${edgePopover.edge.id}`)
+            }}
+            onSwitchKind={switchEdgeKind}
+            onRemove={() => removeEdge({ kind: edgePopover.kind, id: edgePopover.edge.id })}
+            onClose={() => setSelectedEdge(null)}
+          />
         )}
 
         {/* 範囲選択（⇧+ドラッグ） */}

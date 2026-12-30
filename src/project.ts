@@ -16,8 +16,21 @@ import { mathRuns } from './figure/label'
 import { eachBlock, newId } from './editor/ids'
 import { findBlock } from './editor/flatten'
 import type { Backend, ProjectInfo } from './platform/backend'
-import { CANVAS_FILE, isCanvasRef, LOGIC_FILE, readLogic, refKey, refuse, writeLogic, type Edge, type Logic, type Ref } from './logic/graph'
-import { emptyCanvas, isCanvasEmpty, readCanvas, writeCanvas, type CanvasData } from './canvas/model'
+import { CANVAS_FILE, canvasRef, isCanvasRef, LOGIC_FILE, readLogic, refKey, refuse, writeLogic, type Edge, type Logic, type Ref } from './logic/graph'
+import {
+  addLooseEdge,
+  cardRef,
+  collectCanvasDeps,
+  convertIdeaCard,
+  emptyCanvas,
+  isCanvasEmpty,
+  readCanvas,
+  removeLooseEdge,
+  revertParagraphCard,
+  updateLooseEdge,
+  writeCanvas,
+  type CanvasData,
+} from './canvas/model'
 import { CanvasStore } from './canvas/store'
 import { divLabel, REF_KINDS } from './qmd/attrs'
 import { parseBib, type BibEntry } from './qmd/bib'
@@ -32,7 +45,7 @@ import { blockQmd, faithful, serialize } from './qmd/serialize'
 import { sameIds } from './transplant'
 import type { Trace, Wording } from './history/track'
 import { labelOf, placeAt, plain, reattach } from './sidecar/match'
-import { mergeCanvas, mergeLogic, mergeSidecar, reconcileLogicWithCanvas } from './sidecar/merge'
+import { joinEdgeLabels, mergeCanvas, mergeLogic, mergeSidecar, reconcileLogicWithCanvas, rewireLogicEdges } from './sidecar/merge'
 import { isEmpty, readSidecar, writeSidecar, type Anchor, type DraftKind, type Evidence, type Finding, type Note, type Place, type Proposal, type Sidecar, type Topic } from './sidecar/types'
 import { inBook, setBookLang, t, withBookLang } from './i18n'
 import { addTerm, dropTerm, loadTerms, TERMS_FILE, type Term } from './review/terms'
@@ -192,13 +205,7 @@ export class Project {
         p.canvasLoadError = e instanceof Error ? e.message : String(e)
       }
     }
-    if (p.canvasLoadError === null) {
-      const reconciled = reconcileLogicWithCanvas(p.logic, p.canvas)
-      if (reconciled !== p.logic) {
-        p.logic = reconciled
-        p.logicDirty = true
-      }
-    }
+    p.reconcileLiveLogic()
     p.symbolsDisk = symbolsDisk
     p.symbols = readSymbols(p.symbolsDisk)
     await Promise.all(p.order.map((path) => p.read(path)))
@@ -582,17 +589,30 @@ export class Project {
     })
   }
 
+  private parseBaseCanvas(diskText: string | null = this.canvasDisk): CanvasData | null {
+    if (!diskText) return null
+    try {
+      return readCanvas(diskText)
+    } catch {
+      return null
+    }
+  }
+
+  private parseBaseLogic(diskText: string | null = this.logicDisk): Logic | null {
+    if (!diskText) return null
+    try {
+      return readLogic(diskText)
+    } catch {
+      return null
+    }
+  }
+
   /** 前回のディスク版キャンバスから消えた着想 ID を確定削除として記録し、再出現した ID は取り除く。 */
   private recordDeletedIdeas(prevCanvasText: string | null, nextCanvas: CanvasData) {
     const present = new Set(nextCanvas.cards.map((card) => card.id))
     for (const id of present) this.confirmedDeletedIdeas.delete(id)
-    if (!prevCanvasText) return
-    let prev: CanvasData | null = null
-    try {
-      prev = readCanvas(prevCanvasText)
-    } catch {
-      return
-    }
+    const prev = this.parseBaseCanvas(prevCanvasText)
+    if (!prev) return
     for (const card of prev.cards) {
       if (card.kind === 'idea' && !present.has(card.id)) this.confirmedDeletedIdeas.add(card.id)
     }
@@ -613,6 +633,42 @@ export class Project {
     return deleted.size ? deleted : undefined
   }
 
+  private reconcileLogicFor(logic: Logic, canvas: CanvasData, baseCanvas: CanvasData | null = null): Logic {
+    if (this.canvasLoadError !== null) return logic
+    return reconcileLogicWithCanvas(logic, canvas, {
+      deletedIdeas: this.deletedIdeasFor(canvas, baseCanvas),
+    })
+  }
+
+  private reconcileLiveLogic(baseCanvas: CanvasData | null = null) {
+    const reconciled = this.reconcileLogicFor(this.logic, this.canvas, baseCanvas)
+    if (reconciled !== this.logic) {
+      this.logic = reconciled
+      this.logicDirty = true
+    }
+  }
+
+  /** ディスク上の新しい `canvas.json` を取り込み、未保存変更があれば 3-way マージして Undo 履歴もリベースする。 */
+  private ingestRemoteCanvas(disk: CanvasData, diskText: string): CanvasData | null {
+    const prevCanvasDisk = this.canvasDisk
+    if (this.canvasDirty) {
+      const base = this.parseBaseCanvas(prevCanvasDisk)
+      const applyRemote = (c: CanvasData) => mergeCanvas(c, disk, base)
+      this.canvas = applyRemote(this.canvas)
+      this.canvasDisk = diskText
+      this.canvasLoadError = null
+      this.recordDeletedIdeas(prevCanvasDisk, this.canvas)
+      this.canvasStore.rebase(applyRemote, (l, c) => this.reconcileLogicFor(l, c, base))
+      return base
+    }
+    this.canvas = disk
+    this.canvasDisk = diskText
+    this.canvasLoadError = null
+    this.recordDeletedIdeas(prevCanvasDisk, this.canvas)
+    this.canvasStore.reset()
+    return null
+  }
+
   /** キャンバスと論理関係のファイルを同時世代で読み直し、両方を取り込んでから整合を取る。 */
   async refreshSharedMeta() {
     await this.enqueue(async () => {
@@ -621,32 +677,10 @@ export class Project {
         this.backend.readText(LOGIC_FILE).catch(() => null),
       ])
       let anyChanged = false
+      let baseCanvas: CanvasData | null = null
       if (canvasText !== null && canvasText !== this.canvasDisk) {
         try {
-          const prevCanvasDisk = this.canvasDisk
-          const disk = readCanvas(canvasText)
-          if (this.canvasDirty) {
-            let base: CanvasData | null = null
-            try {
-              base = prevCanvasDisk ? readCanvas(prevCanvasDisk) : null
-            } catch {
-              base = null
-            }
-            const applyRemote = (c: CanvasData) => mergeCanvas(c, disk, base)
-            this.canvas = applyRemote(this.canvas)
-            this.canvasDisk = canvasText
-            this.canvasLoadError = null
-            this.recordDeletedIdeas(prevCanvasDisk, this.canvas)
-            this.canvasStore.rebase(applyRemote, (l, c) =>
-              reconcileLogicWithCanvas(l, c, { deletedIdeas: this.deletedIdeasFor(c, base) }),
-            )
-          } else {
-            this.canvas = disk
-            this.canvasDisk = canvasText
-            this.canvasLoadError = null
-            this.recordDeletedIdeas(prevCanvasDisk, this.canvas)
-            this.canvasStore.reset()
-          }
+          baseCanvas = this.ingestRemoteCanvas(readCanvas(canvasText), canvasText)
           anyChanged = true
         } catch {
           // 壊れた canvas.json は無視し、既存状態を保つ
@@ -661,16 +695,10 @@ export class Project {
           // 壊れた logic.json は無視し、既存状態を保つ
         }
       }
-      if (anyChanged && this.canvasLoadError === null) {
-        const reconciled = reconcileLogicWithCanvas(this.logic, this.canvas, {
-          deletedIdeas: this.deletedIdeasFor(this.canvas, null),
-        })
-        if (reconciled !== this.logic) {
-          this.logic = reconciled
-          this.logicDirty = true
-        }
+      if (anyChanged) {
+        this.reconcileLiveLogic(baseCanvas)
+        this.changed()
       }
-      if (anyChanged) this.changed()
     })
   }
 
@@ -681,10 +709,7 @@ export class Project {
       const text = await this.backend.readText(LOGIC_FILE)
       if (text === null || text === this.logicDisk || this.logicDirty) return
       const parsed = readLogic(text)
-      const reconciled =
-        this.canvasLoadError === null
-          ? reconcileLogicWithCanvas(parsed, this.canvas, { deletedIdeas: this.deletedIdeasFor(this.canvas, null) })
-          : parsed
+      const reconciled = this.reconcileLogicFor(parsed, this.canvas)
       this.logic = reconciled
       this.logicDisk = text
       if (reconciled !== parsed) this.logicDirty = true
@@ -703,44 +728,8 @@ export class Project {
       } catch {
         return
       }
-      const prevCanvasDisk = this.canvasDisk
-      if (this.canvasDirty) {
-        let base: CanvasData | null = null
-        try {
-          base = prevCanvasDisk ? readCanvas(prevCanvasDisk) : null
-        } catch {
-          base = null
-        }
-        const applyRemote = (c: CanvasData) => mergeCanvas(c, disk, base)
-        this.canvas = applyRemote(this.canvas)
-        this.canvasDisk = text
-        this.canvasLoadError = null
-        this.recordDeletedIdeas(prevCanvasDisk, this.canvas)
-        const reconciled = reconcileLogicWithCanvas(this.logic, this.canvas, {
-          deletedIdeas: this.deletedIdeasFor(this.canvas, base),
-        })
-        if (reconciled !== this.logic) {
-          this.logic = reconciled
-          this.logicDirty = true
-        }
-        this.canvasStore.rebase(applyRemote, (l, c) =>
-          reconcileLogicWithCanvas(l, c, { deletedIdeas: this.deletedIdeasFor(c, base) }),
-        )
-        this.changed()
-        return
-      }
-      this.canvas = disk
-      this.canvasDisk = text
-      this.canvasLoadError = null
-      this.recordDeletedIdeas(prevCanvasDisk, this.canvas)
-      const reconciled = reconcileLogicWithCanvas(this.logic, this.canvas, {
-        deletedIdeas: this.deletedIdeasFor(this.canvas, null),
-      })
-      if (reconciled !== this.logic) {
-        this.logic = reconciled
-        this.logicDirty = true
-      }
-      this.canvasStore.reset()
+      const base = this.ingestRemoteCanvas(disk, text)
+      this.reconcileLiveLogic(base)
       this.changed()
     })
   }
@@ -882,19 +871,25 @@ export class Project {
     this.changed()
   }
 
-  addEdge(from: Ref, to: Ref, note = ''): string | null {
+  /** 論理関係を Undo 可能な形で追加する。追加できなければ理由を返す。 */
+  connectEdge(from: Ref, to: Ref, note = ''): { ok: true; id: string } | { ok: false; reason: string } {
     const reason = refuse(this.logic.edges, from, to)
-    if (reason) return reason
-    this.logic = { ...this.logic, edges: [...this.logic.edges, { id: newId(), from, to, note, ...this.sight(from) }] }
-    this.logicTouched(from.file, to.file)
-    return null
+    if (reason) return { ok: false, reason }
+    const id = newId()
+    const edge: Edge = { id, from, to, note, ...this.sight(from) }
+    this.canvasStore.commit(this.canvas, { ...this.logic, edges: [...this.logic.edges, edge] })
+    return { ok: true, id }
+  }
+  addEdge(from: Ref, to: Ref, note = ''): string | null {
+    const res = this.connectEdge(from, to, note)
+    return res.ok ? null : res.reason
   }
   sightOf(from: Ref): { seen?: string } {
     return this.sight(from)
   }
-  private sight(from: Ref): { seen?: string } {
+  private sight(from: Ref, canvas = this.canvas): { seen?: string } {
     if (isCanvasRef(from)) {
-      const card = this.canvas.cards.find((c) => c.id === from.block)
+      const card = canvas.cards.find((c) => c.id === from.block)
       if (card?.kind !== 'idea') return {}
       try {
         const blocks = (parse(card.text).doc.content ?? []).filter((n) => n.type !== 'frontmatter')
@@ -920,13 +915,80 @@ export class Project {
     this.logicTouched()
   }
   setEdge(id: string, note: string) {
-    this.logic = { ...this.logic, edges: this.logic.edges.map((e) => (e.id === id ? { ...e, note } : e)) }
-    this.logicTouched()
+    const cur = this.logic.edges.find((e) => e.id === id)
+    if (!cur || cur.note === note) return
+    this.canvasStore.commit(
+      this.canvas,
+      { ...this.logic, edges: this.logic.edges.map((e) => (e.id === id ? { ...e, note } : e)) },
+      `edit:edge:${id}`,
+    )
   }
   removeEdge(id: string) {
-    const edge = this.logic.edges.find((e) => e.id === id)
-    this.logic = { ...this.logic, edges: this.logic.edges.filter((e) => e.id !== id) }
-    if (edge) this.logicTouched(edge.from.file, edge.to.file)
+    const edges = this.logic.edges.filter((e) => e.id !== id)
+    if (edges.length === this.logic.edges.length) return
+    this.canvasStore.commit(this.canvas, { ...this.logic, edges })
+  }
+  /** ゆるやかな関連線を論理関係へ変換する（1回の Undo で戻せる単一コミット）。 */
+  convertLooseEdgeToLogic(looseEdgeId: string): { ok: true; id: string } | { ok: false; reason: string } {
+    const loose = this.canvas.edges.find((e) => e.id === looseEdgeId)
+    if (!loose) return { ok: false, reason: '' }
+    const fromCard = this.canvas.cards.find((c) => c.id === loose.from)
+    const toCard = this.canvas.cards.find((c) => c.id === loose.to)
+    const fromRef = fromCard ? cardRef(fromCard) : null
+    const toRef = toCard ? cardRef(toCard) : null
+    if (!fromRef || !toRef) return { ok: false, reason: t('論理の矢印は、段落とカードの間だけで結べます') }
+    const reason = refuse(this.logic.edges, fromRef, toRef)
+    if (reason) return { ok: false, reason }
+    const id = newId()
+    const nextCanvas = removeLooseEdge(this.canvas, loose.id)
+    const nextLogic = {
+      ...this.logic,
+      edges: [...this.logic.edges, { id, from: fromRef, to: toRef, note: loose.label, ...this.sight(fromRef) }],
+    }
+    this.canvasStore.commit(nextCanvas, nextLogic)
+    return { ok: true, id }
+  }
+  /** 論理関係をゆるやかな関連線へ変換する（既存の関連線があれば説明文を統合し、1回の Undo で戻せる単一コミット）。 */
+  convertLogicEdgeToLoose(logicEdgeId: string, fromCardId: string, toCardId: string): string | null {
+    const edge = this.logic.edges.find((e) => e.id === logicEdgeId)
+    if (!edge) return null
+    const nextLogic = { ...this.logic, edges: this.logic.edges.filter((e) => e.id !== logicEdgeId) }
+    const existing = this.canvas.edges.find(
+      (e) => (e.from === fromCardId && e.to === toCardId) || (e.from === toCardId && e.to === fromCardId),
+    )
+    if (existing) {
+      const combined = joinEdgeLabels(existing.label, edge.note)
+      const nextCanvas = combined !== existing.label ? updateLooseEdge(this.canvas, existing.id, { label: combined }) : this.canvas
+      this.canvasStore.commit(nextCanvas, nextLogic)
+      return existing.id
+    }
+    const id = newId()
+    const nextCanvas = addLooseEdge(this.canvas, { id, from: fromCardId, to: toCardId, dir: 'forward', label: edge.note })
+    this.canvasStore.commit(nextCanvas, nextLogic)
+    return id
+  }
+  /** 着想カードを原稿ブロック参照へ変換し、論理関係の端点と前提 `seen` を安全に付け替えて履歴に積む。 */
+  convertIdeaToBlock(cardId: string, newRef: Ref, oldSeen?: string): { canvas: CanvasData; logic: Logic } {
+    const nextCanvas = convertIdeaCard(this.canvas, cardId, newRef)
+    const nextLogic = rewireLogicEdges(this.logic, canvasRef(cardId), newRef, {
+      oldSeen,
+      newSeen: this.sight(newRef, nextCanvas).seen,
+    })
+    this.canvasStore.commit(nextCanvas, nextLogic)
+    return { canvas: nextCanvas, logic: nextLogic }
+  }
+  /** 原稿から消えた孤立段落カードを着想カードへ戻し、論理関係の端点も整合を保って付け替える。 */
+  revertOrphanParagraphCard(cardId: string, fallbackText: string) {
+    const card = this.canvas.cards.find((c) => c.id === cardId)
+    if (!card || card.kind !== 'paragraph') return
+    const oldSeen = this.lastText(card.ref) || card.snapshot
+    const nextCanvas = revertParagraphCard(this.canvas, cardId, fallbackText)
+    const newRef = canvasRef(cardId)
+    const nextLogic = rewireLogicEdges(this.logic, card.ref, newRef, {
+      oldSeen,
+      newSeen: this.sight(newRef, nextCanvas).seen,
+    })
+    this.canvasStore.commit(nextCanvas, nextLogic)
   }
   private logicTouched(...files: string[]) {
     this.logicDirty = true
@@ -934,47 +996,18 @@ export class Project {
     this.changed()
   }
   private canvasRefsByFile(c: CanvasData): Map<string, Set<string>> {
-    const out = new Map<string, Set<string>>()
-    const add = (file: string, block: string) => {
-      const set = out.get(file) ?? new Set<string>()
-      set.add(block)
-      out.set(file, set)
-    }
-    for (const x of c.cards) {
-      if ((x.kind === 'paragraph' || x.kind === 'figure') && x.ref) add(x.ref.file, x.ref.block)
-    }
-    for (const key of Object.keys(c.archivedOrigins ?? {})) {
-      const sep = key.lastIndexOf('#')
-      if (sep > 0) add(key.slice(0, sep), key.slice(sep + 1))
-    }
-    return out
+    return collectCanvasDeps(c, null).blocks
   }
   private logicRefsByFile(l: Logic): Map<string, Set<string>> {
-    const out = new Map<string, Set<string>>()
-    for (const e of l.edges) {
-      for (const r of [e.from, e.to]) {
-        const set = out.get(r.file) ?? new Set<string>()
-        set.add(r.block)
-        out.set(r.file, set)
-      }
-    }
-    return out
+    return collectCanvasDeps(null, l).blocks
   }
   /** 指定した章のブロックのうち、キャンバスまたは論理関係から参照されているID集合を返す。 */
   referencedBlocksIn(file: string, canvasSnap = this.canvas, logicSnap = this.logic): Set<string> {
-    const out = new Set<string>()
-    for (const bid of this.canvasRefsByFile(canvasSnap).get(file) ?? []) out.add(bid)
-    for (const bid of this.logicRefsByFile(logicSnap).get(file) ?? []) out.add(bid)
-    return out
+    return new Set(collectCanvasDeps(canvasSnap, logicSnap).blocks.get(file) ?? [])
   }
   private hasPendingRefs(canvasSnap: CanvasData, logicSnap: Logic, savingPath?: string, blocked?: ReadonlySet<string>): boolean {
     const refPending = (f: string) => !!blocked?.has(f) || (f !== savingPath && !!this.chapters.get(f)?.dirty)
-    const canvasFiles = new Set<string>(this.canvasRefsByFile(canvasSnap).keys())
-    for (const c of canvasSnap.cards) {
-      if (c.kind === 'note') canvasFiles.add(c.file)
-      else if (c.kind === 'source' && c.file && c.evidenceId) canvasFiles.add(c.file)
-    }
-    return [...canvasFiles].some(refPending) || [...this.logicRefsByFile(logicSnap).keys()].some(refPending)
+    return [...collectCanvasDeps(canvasSnap, logicSnap).files].some(refPending)
   }
   private diffRefFiles(before: Map<string, Set<string>>, after: Map<string, Set<string>>): string[] {
     const changed: string[] = []
@@ -1075,10 +1108,7 @@ export class Project {
     try {
       if (file === LOGIC_FILE) {
         const merged = mergeLogic(this.logic, readLogic(text))
-        this.logic =
-          this.canvasLoadError === null
-            ? reconcileLogicWithCanvas(merged, this.canvas, { deletedIdeas: this.deletedIdeasFor(this.canvas, null) })
-            : merged
+        this.logic = this.reconcileLogicFor(merged, this.canvas)
         this.logicTouched()
         return true
       }
@@ -1087,9 +1117,7 @@ export class Project {
         this.setCanvas(merged)
         this.canvasLoadError = null
         this.recordDeletedIdeas(null, merged)
-        const reconciled = reconcileLogicWithCanvas(this.logic, merged, {
-          deletedIdeas: this.deletedIdeasFor(merged, null),
-        })
+        const reconciled = this.reconcileLogicFor(this.logic, merged)
         if (reconciled !== this.logic) {
           this.logic = reconciled
           this.logicTouched()
@@ -1391,12 +1419,7 @@ export class Project {
     // 訳の段落は、消えたら手がかりも要らない。
     const now = new Set(chapter.doc.children.map((n) => n.attrs.bid as string))
     for (const id of [...Object.keys(pairs), ...Object.keys(topics), ...proposals.flatMap((p) => p.block ?? [])]) if (now.has(id)) used.add(id)
-    for (const e of this.logic.edges) for (const r of [e.from, e.to]) if (r.file === chapter.path) used.add(r.block)
-    for (const c of this.canvas.cards) if ((c.kind === 'paragraph' || c.kind === 'figure') && c.ref?.file === chapter.path) used.add(c.ref.block)
-    for (const key of Object.keys(this.canvas.archivedOrigins ?? {})) {
-      const sep = key.lastIndexOf('#')
-      if (sep > 0 && key.slice(0, sep) === chapter.path) used.add(key.slice(sep + 1))
-    }
+    for (const id of collectCanvasDeps(this.canvas, this.logic).blocks.get(chapter.path) ?? []) used.add(id)
     const out: Record<string, Anchor> = {}
     if (used.size) {
       const blocks: Json[] = []
@@ -1656,17 +1679,12 @@ export class Project {
       const prevCanvasDisk = this.canvasDisk
       this.canvasDisk = text
       this.recordDeletedIdeas(prevCanvasDisk, snap)
-      const reconciledSnap = reconcileLogicWithCanvas(logicSnap, snap, { deletedIdeas: this.deletedIdeasFor(snap, null) })
+      const reconciledSnap = this.reconcileLogicFor(logicSnap, snap)
       return { deferred: false, persistedCanvas: snap, reconciledSnap }
     }
     const latest = await this.backend.readText(CANVAS_FILE)
     if (latest !== null) {
-      let base: CanvasData | null = null
-      try {
-        base = this.canvasDisk ? readCanvas(this.canvasDisk) : null
-      } catch {
-        base = null
-      }
+      const base = this.parseBaseCanvas()
       let remote: CanvasData
       try {
         remote = readCanvas(latest)
@@ -1675,32 +1693,14 @@ export class Project {
       }
       const applyRemote = (c: CanvasData) => mergeCanvas(c, remote, base)
       const mergedSnap = applyRemote(snap)
-      const hadNewerLiveEdits = this.canvas !== snap
-      const reconcile = (l: Logic, c: CanvasData) =>
-        reconcileLogicWithCanvas(l, c, { deletedIdeas: this.deletedIdeasFor(c, base) })
+      const reconcile = (l: Logic, c: CanvasData) => this.reconcileLogicFor(l, c, base)
       const reconciledSnap = reconcile(logicSnap, mergedSnap)
-      if (this.hasPendingRefs(mergedSnap, { version: 1, edges: [] }, savingPath, blocked)) {
+      const syncLive = (nextDisk: string, forceDirty: boolean) => {
         const prevCanvasDisk = this.canvasDisk
-        this.canvas = hadNewerLiveEdits ? applyRemote(this.canvas) : mergedSnap
-        this.canvasDisk = latest
-        this.canvasDirty = true
-        this.recordDeletedIdeas(prevCanvasDisk, this.canvas)
-        const reconciled = !hadNewerLiveEdits && this.logic === logicSnap ? reconciledSnap : reconcile(this.logic, this.canvas)
-        if (reconciled !== this.logic) {
-          this.logic = reconciled
-          this.logicDirty = true
-        }
-        this.canvasStore.rebase(applyRemote, reconcile)
-        return { deferred: true, persistedCanvas: mergedSnap, reconciledSnap }
-      }
-      const merged = writeCanvas(mergedSnap)
-      if (await this.backend.writeText(CANVAS_FILE, merged, latest)) {
-        const prevCanvasDisk = this.canvasDisk
-        this.canvasDisk = merged
-        // リトライの await 中に新たなキャンバス編集が入った場合も最新の live 状態を基準にマージし、Undo 履歴もリベースする。
         const liveChanged = this.canvas !== snap
         this.canvas = liveChanged ? applyRemote(this.canvas) : mergedSnap
-        if (liveChanged) this.canvasDirty = true
+        this.canvasDisk = nextDisk
+        if (forceDirty || liveChanged) this.canvasDirty = true
         this.recordDeletedIdeas(prevCanvasDisk, this.canvas)
         const reconciled = !liveChanged && this.logic === logicSnap ? reconciledSnap : reconcile(this.logic, this.canvas)
         if (reconciled !== this.logic) {
@@ -1708,6 +1708,14 @@ export class Project {
           this.logicDirty = true
         }
         this.canvasStore.rebase(applyRemote, reconcile)
+      }
+      if (this.hasPendingRefs(mergedSnap, { version: 1, edges: [] }, savingPath, blocked)) {
+        syncLive(latest, true)
+        return { deferred: true, persistedCanvas: mergedSnap, reconciledSnap }
+      }
+      const merged = writeCanvas(mergedSnap)
+      if (await this.backend.writeText(CANVAS_FILE, merged, latest)) {
+        syncLive(merged, false)
         return { deferred: false, persistedCanvas: mergedSnap, reconciledSnap }
       }
     }
@@ -1726,12 +1734,7 @@ export class Project {
       this.backend.readText(CANVAS_FILE).catch(() => null),
     ])
     if (latest !== null) {
-      let base: Logic | null = null
-      try {
-        base = this.logicDisk ? readLogic(this.logicDisk) : null
-      } catch {
-        base = null
-      }
+      const base = this.parseBaseLogic()
       let remote: Logic
       try {
         remote = readLogic(latest)
@@ -1741,28 +1744,10 @@ export class Project {
       // 最新の canvas.json を先にマージしたキャンバスを基準に整合を取る。
       // これにより、別端末が編集して復活するカード A への矢印 A→B を誤って落とさず、
       // 逆に確定して削除されたカードへの孤立矢印だけを除去できる（未到着の新規カード参照は保持する）。
-      let baseCanvas: CanvasData | null = null
-      try {
-        baseCanvas = this.canvasDisk ? readCanvas(this.canvasDisk) : null
-      } catch {
-        baseCanvas = null
-      }
-      let remoteCanvas: CanvasData | null = null
-      if (latestCanvasText !== null && latestCanvasText !== this.canvasDisk) {
-        try {
-          remoteCanvas = readCanvas(latestCanvasText)
-        } catch {
-          remoteCanvas = null
-        }
-      }
+      const baseCanvas = this.parseBaseCanvas()
+      const remoteCanvas = latestCanvasText !== null && latestCanvasText !== this.canvasDisk ? this.parseBaseCanvas(latestCanvasText) : null
       const effectiveCanvas = (c: CanvasData) => (remoteCanvas ? mergeCanvas(c, remoteCanvas, baseCanvas) : c)
-      const reconcile = (l: Logic, c: CanvasData) => {
-        if (this.canvasLoadError !== null) return l
-        const mergedCanvas = effectiveCanvas(c)
-        return reconcileLogicWithCanvas(l, mergedCanvas, {
-          deletedIdeas: this.deletedIdeasFor(mergedCanvas, baseCanvas),
-        })
-      }
+      const reconcile = (l: Logic, c: CanvasData) => this.reconcileLogicFor(l, effectiveCanvas(c), baseCanvas)
       const applyRemoteLogic = (l: Logic, c: CanvasData) => reconcile(mergeLogic(l, remote, base), c)
       const mergedSnap = applyRemoteLogic(snap, canvasSnap)
       if (this.hasPendingRefs(emptyCanvas(), mergedSnap, savingPath, blocked)) {

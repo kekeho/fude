@@ -25,20 +25,31 @@ import { blockAt, findBlock, flatten, quoteIn } from './editor/flatten'
 import { refs } from './editor/render'
 import { schema } from './editor/schema'
 import { onTap } from './editor/tap'
-import { CANVAS_FILE, canvasRef, refKey, type Ref } from './logic/graph'
-import { requestFocusCard, resetCanvasInteraction } from './canvas/drag'
-import { convertIdeaCard, type CanvasCard } from './canvas/model'
+import { CANVAS_FILE, canvasRef, isCanvasRef, refKey, type Ref } from './logic/graph'
+import { CanvasInteractionStore } from './canvas/drag'
+import {
+  archivedKeyToRef,
+  placeEvidenceCard,
+  placeFigureCard,
+  placeNoteCard,
+  placeParagraphCard,
+  placeSourceFileCard,
+  type CanvasCard,
+  type PlaceCardResult,
+} from './canvas/model'
+import { fileName } from './evidence/name'
 import type { Backend, ProjectInfo } from './platform/backend'
 import { unitAt, wordingAt, Project, type Chapter, type Lifted } from './project'
 import { outlineOf } from './book'
 import { countDrafts, liftDrafts } from './qmd/drafts'
 import { parseAttrs, retarget } from './qmd/attrs'
 import { renameKey } from './qmd/markdown'
-import { parse, parseInline } from './qmd/parse'
+import { parse, parseInline, type Json } from './qmd/parse'
 import type { Problem } from './review/refs'
 import { relativePath, resolvePath } from './qmd/paths'
 import { remember, settings } from './settings'
-import type { DraftKind, Finding, Note, Place, Sidecar } from './sidecar/types'
+import { plain } from './sidecar/match'
+import type { DraftKind, Evidence, Finding, Note, Place, Sidecar } from './sidecar/types'
 import { getBookLang, t } from './i18n'
 import { slipsOf, type Slip } from './review/terms'
 import { punctuate } from './editor/punctuate'
@@ -197,6 +208,8 @@ export class Desk {
     this.view.dispatch(this.state.tr.setSelection(TextSelection.create(this.state.doc, selection.to)))
   }
 
+  /** キャンバスのドラッグ・配置・フォーカス要求状態（この Desk インスタンス固有）。 */
+  readonly canvasUI = new CanvasInteractionStore()
   /** キャンバスカード内エディタの EditorView → 基準ファイルパスの対応。 */
   private cardViews = new WeakMap<EditorView, string>()
   registerCardView(view: EditorView, file: string) {
@@ -418,7 +431,11 @@ export class Desk {
   }
 
   show(path: string) {
-    if (path === this.path) return
+    if (path === CANVAS_FILE) {
+      this.openCanvas()
+      return
+    }
+    if (!this.project.chapters.has(path) || path === this.path) return
     this.landed()
     // もう片方の列にタブがあれば、そちらで出す。
     const there = this.columnOf(path) ?? (this.split ? this.tabbed(path) : undefined)
@@ -527,6 +544,11 @@ export class Desk {
   }
   /** いまの章のタブを残したまま、章を新しいタブで開く。もうタブがあれば、そこへ移る。 */
   openTab(path: string, col = this.split ? this.on : this.main) {
+    if (path === CANVAS_FILE) {
+      this.open(path)
+      return
+    }
+    if (!this.project.chapters.has(path)) return
     if (this.split && !this.tabbed(path)) this.enter(col)
     this.keepTab(col.tabs.glance)
     this.open(path)
@@ -1181,14 +1203,19 @@ export class Desk {
   /** 本人が選んで、ほかの章を開く。 */
   open(path: string) {
     this.closeCover()
-    if (path === this.path) return
+    if (path === CANVAS_FILE) {
+      this.openCanvas()
+      return
+    }
+    if (!this.project.chapters.has(path) || path === this.path) return
     this.mark()
     this.show(path)
   }
 
   private step(from: { path: string; spot: Spot }[], to: { path: string; spot: Spot }[]) {
     if (this.covering || this.drawing) return this.closeCover()
-    const next = from.pop()
+    let next = from.pop()
+    while (next && !this.project.chapters.has(next.path)) next = from.pop()
     if (!next) return
     to.push({ path: this.path, spot: this.spot() })
     this.show(next.path)
@@ -1338,10 +1365,11 @@ export class Desk {
   reveal(path: string, place: Place, focus = true) {
     this.closeCover()
     if (path === CANVAS_FILE) {
-      requestFocusCard(place.block)
+      this.canvasUI.requestFocusCard(place.block)
       this.openCanvas()
       return true
     }
+    if (!this.project.chapters.has(path)) return false
     this.shown++
     this.mark()
     const moved = path !== this.path
@@ -1465,6 +1493,7 @@ export class Desk {
   }
   /** 1つの段落を、過去の表現に戻す。 */
   rewrite(ref: Ref, src: string): boolean {
+    if (isCanvasRef(ref) || !this.project.chapters.has(ref.file)) return false
     this.show(ref.file)
     const hit = findBlock(this.state.doc, ref.block)
     if (!hit) return false
@@ -1476,6 +1505,7 @@ export class Desk {
    * 執筆メモをもう移してある章では、過去の版の執筆メモを原稿に戻さない。余白にないものだけをメモにする。その数を返す。
    */
   rewriteChapter(path: string, qmd: string): number {
+    if (!this.project.chapters.has(path)) return 0
     this.open(path)
     const { doc } = this.state
     const chapter = this.project.chapter(path)
@@ -1574,11 +1604,9 @@ export class Desk {
       let changed = false
       const out: NonNullable<typeof archived> = {}
       for (const [k, v] of Object.entries(archived)) {
-        const sep = k.lastIndexOf('#')
-        const file = sep > 0 ? k.slice(0, sep) : ''
-        const bid = sep > 0 ? k.slice(sep + 1) : ''
-        if (file === src && ids.has(bid)) {
-          out[`${dst}#${bid}`] = v
+        const parsed = archivedKeyToRef(k)
+        if (parsed && parsed.file === src && ids.has(parsed.block)) {
+          out[refKey({ file: dst, block: parsed.block })] = v
           changed = true
         } else {
           out[k] = v
@@ -1722,8 +1750,6 @@ export class Desk {
     const bid = newId()
     const nodes = rawNodes.map((n, i) => n.type.create({ ...n.attrs, bid: i === 0 ? bid : newId() }, n.content, n.marks))
 
-    const prevCanvas = project.canvas
-    const prevLogic = project.logic
     const oldRef = canvasRef(card.id)
     const oldSight = project.sightOf(oldRef).seen
     const done = this.amend([targetFile], (state) => {
@@ -1734,26 +1760,7 @@ export class Desk {
     if (!done.length) return null
 
     const newRef: Ref = { file: targetFile, block: bid }
-    const oldKey = refKey(oldRef)
-    const newSight = project.sightOf(newRef).seen
-    const bareText = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '')
-    const swap = (r: Ref): Ref => (refKey(r) === oldKey ? newRef : r)
-    const nextLogic = {
-      ...prevLogic,
-      edges: prevLogic.edges.map((e) => {
-        const fromSwapped = refKey(e.from) === oldKey
-        const keepFreshSight =
-          fromSwapped && e.seen !== undefined && oldSight !== undefined && newSight !== undefined && bareText(e.seen) === bareText(oldSight)
-        return {
-          ...e,
-          from: swap(e.from),
-          to: swap(e.to),
-          ...(keepFreshSight ? { seen: newSight } : {}),
-        }
-      }),
-    }
-    const nextCanvas = convertIdeaCard(prevCanvas, card.id, newRef)
-    project.canvasStore.commit(nextCanvas, nextLogic)
+    const { canvas: nextCanvas, logic: nextLogic } = project.convertIdeaToBlock(card.id, newRef, oldSight)
 
     const manuscriptIntact = () => done.every(({ path, after }) => project.chapters.get(path)?.doc.eq(after))
     const undoConvert = () => {
@@ -1777,6 +1784,56 @@ export class Desk {
       10_000,
     )
     return newRef
+  }
+
+  private finishCanvasPlacement(res: PlaceCardResult, options?: { focus?: boolean; open?: boolean }): PlaceCardResult {
+    if (res.added) this.project.canvasStore.commit(res.canvas)
+    if (options?.focus ?? !res.added) this.canvasUI.requestFocusCard(res.cardId)
+    if (options?.open) this.openCanvas()
+    return res
+  }
+
+  /** 原稿ブロック（段落または図）をキャンバスに置く（既存カードがあれば重複追加せずそのカードを返す）。 */
+  placeBlockOnCanvas(ref: Ref, options?: { at?: { x: number; y: number }; focus?: boolean; open?: boolean }): PlaceCardResult {
+    const node = this.project.block(ref)
+    const res =
+      node?.type.name === 'figure'
+        ? placeFigureCard(this.project.canvas, ref, String(node.attrs.src ?? ''), node.textContent.trim(), newId(), options?.at)
+        : placeParagraphCard(
+            this.project.canvas,
+            ref,
+            node ? plain(node.toJSON() as Json) : this.project.lastText(ref),
+            newId(),
+            options?.at,
+          )
+    return this.finishCanvasPlacement(res, options)
+  }
+
+  /** メモをキャンバスに置く（既存カードがあれば重複追加せずそのカードを返す）。 */
+  placeNoteOnCanvas(
+    file: string,
+    note: Pick<Note, 'id' | 'body'>,
+    options?: { at?: { x: number; y: number }; focus?: boolean; open?: boolean },
+  ): PlaceCardResult {
+    const res = placeNoteCard(this.project.canvas, file, note.id, note.body, newId(), options?.at)
+    return this.finishCanvasPlacement(res, options)
+  }
+
+  /** 根拠リンク（evidence）をキャンバスに置く（既存カードがあれば重複追加せずそのカードを返す）。 */
+  placeEvidenceOnCanvas(
+    file: string,
+    ev: Evidence,
+    options?: { at?: { x: number; y: number }; focus?: boolean; open?: boolean },
+  ): PlaceCardResult {
+    const snapshot = ev.comment || (ev.target.kind === 'text' ? ev.target.quote.exact : '') || fileName(ev.source)
+    const res = placeEvidenceCard(this.project.canvas, file, ev.id, ev.source, snapshot, newId(), options?.at)
+    return this.finishCanvasPlacement(res, options)
+  }
+
+  /** 資料ファイル全体をキャンバスに置く（既存カードがあれば重複追加せずそのカードを返す）。 */
+  placeSourceOnCanvas(source: string, options?: { at?: { x: number; y: number }; focus?: boolean; open?: boolean }): PlaceCardResult {
+    const res = placeSourceFileCard(this.project.canvas, source, newId(), options?.at)
+    return this.finishCanvasPlacement(res, options)
   }
 
   /** キャンバスの段落カードから原稿の段落本文を直接編集する（ライブミラー編集）。見出し・コードブロック・複数ブロックにも対応する。 */
@@ -1973,6 +2030,7 @@ export class Desk {
   }
   /** 参照の打ち間違いを直す。 */
   mend(problem: Problem): boolean {
+    if (!this.project.chapters.has(problem.path)) return false
     this.show(problem.path)
     const range = problem.quote && locate(this.state.doc, problem)
     if (!range || problem.suggestion === null) return false
@@ -2030,6 +2088,7 @@ export class Desk {
 
   /** 修正案を原稿に入れる。取り消し（⌘Z）で戻せる。 */
   accept(path: string, finding: Finding): boolean {
+    if (!this.project.chapters.has(path)) return false
     this.show(path)
     const pin = annotations.getState(this.state)?.pins.get(finding.id)
     if (!pin || pin.lost || !pin.quote || finding.suggestion === null) return false
@@ -2223,7 +2282,7 @@ export class Desk {
   }
 
   destroy() {
-    resetCanvasInteraction()
+    this.canvasUI.reset()
     this.arriving?.()
     this.unsubscribe()
     this.remember()

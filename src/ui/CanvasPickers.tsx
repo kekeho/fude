@@ -4,13 +4,14 @@ import {
   cardsInGroup,
   DEFAULT_CARD_H,
   DEFAULT_CARD_W,
+  evidenceTargetKey,
   findCardByRef,
+  findCardByTarget,
+  noteTargetKey,
+  sourceFileTargetKey,
   type CanvasCard,
   type CanvasGroup,
   type FigureCard,
-  type NoteCard,
-  type ParagraphCard,
-  type SourceCard,
 } from '../canvas/model'
 import { newId } from '../editor/ids'
 import { topicSentence } from '../editor/outline'
@@ -128,8 +129,7 @@ export function AddFromManuscriptPicker({ center, close }: { center: { x: number
                   className="canvas-picker-item"
                   disabled={already}
                   onClick={() => {
-                    const card: ParagraphCard = { id: newId(), kind: 'paragraph', ...placeAt, ref: item.ref, snapshot: item.text }
-                    canvasStore.commit(addCard(canvas, card))
+                    desk.placeBlockOnCanvas(item.ref, { at: placeAt, focus: false })
                     close()
                   }}
                 >
@@ -156,8 +156,7 @@ export function AddFromManuscriptPicker({ center, close }: { center: { x: number
                   className="canvas-picker-item"
                   disabled={already}
                   onClick={() => {
-                    const card: FigureCard = { id: newId(), kind: 'figure', ...placeAt, ref: item.ref, src: item.src, caption: item.caption }
-                    canvasStore.commit(addCard(canvas, card))
+                    desk.placeBlockOnCanvas(item.ref, { at: placeAt, focus: false })
                     close()
                   }}
                 >
@@ -171,7 +170,7 @@ export function AddFromManuscriptPicker({ center, close }: { center: { x: number
         {tab === 'note' &&
           (notes.length ? (
             notes.map((item) => {
-              const already = canvas.cards.some((c) => c.kind === 'note' && c.file === item.file && c.noteId === item.noteId)
+              const already = !!findCardByTarget(canvas, noteTargetKey(item.file, item.noteId))
               return (
                 <button
                   key={`${item.file}#${item.noteId}`}
@@ -179,8 +178,7 @@ export function AddFromManuscriptPicker({ center, close }: { center: { x: number
                   className="canvas-picker-item"
                   disabled={already}
                   onClick={() => {
-                    const card: NoteCard = { id: newId(), kind: 'note', ...placeAt, file: item.file, noteId: item.noteId, snapshot: item.body }
-                    canvasStore.commit(addCard(canvas, card))
+                    desk.placeNoteOnCanvas(item.file, { id: item.noteId, body: item.body }, { at: placeAt, focus: false })
                     close()
                   }}
                 >
@@ -208,7 +206,7 @@ export function AddFromManuscriptPicker({ center, close }: { center: { x: number
             return (
               <>
                 {fileItems.map((src) => {
-                  const already = canvas.cards.some((c) => c.kind === 'source' && !c.evidenceId && c.source === src)
+                  const already = !!findCardByTarget(canvas, sourceFileTargetKey(src))
                   return (
                     <button
                       key={`src:${src}`}
@@ -216,8 +214,7 @@ export function AddFromManuscriptPicker({ center, close }: { center: { x: number
                       className="canvas-picker-item"
                       disabled={already}
                       onClick={() => {
-                        const card: SourceCard = { id: newId(), kind: 'source', ...placeAt, source: src }
-                        canvasStore.commit(addCard(canvas, card))
+                        desk.placeSourceOnCanvas(src, { at: placeAt, focus: false })
                         close()
                       }}
                     >
@@ -227,7 +224,7 @@ export function AddFromManuscriptPicker({ center, close }: { center: { x: number
                   )
                 })}
                 {evItems.map(({ file, ch, ev }) => {
-                  const already = canvas.cards.some((c) => c.kind === 'source' && c.evidenceId === ev.id)
+                  const already = !!findCardByTarget(canvas, evidenceTargetKey(ev.id))
                   const excerpt = ev.comment || (ev.target.kind === 'text' ? ev.target.quote.exact : '') || fileName(ev.source)
                   return (
                     <button
@@ -236,16 +233,7 @@ export function AddFromManuscriptPicker({ center, close }: { center: { x: number
                       className="canvas-picker-item"
                       disabled={already}
                       onClick={() => {
-                        const card: SourceCard = {
-                          id: newId(),
-                          kind: 'source',
-                          ...placeAt,
-                          source: ev.source,
-                          file,
-                          evidenceId: ev.id,
-                          snapshot: excerpt,
-                        }
-                        canvasStore.commit(addCard(canvas, card))
+                        desk.placeEvidenceOnCanvas(file, ev, { at: placeAt, focus: false })
                         close()
                       }}
                     >

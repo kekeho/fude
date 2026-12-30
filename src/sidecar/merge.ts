@@ -1,8 +1,8 @@
-import { mergeOrigin, readCanvas, writeCanvas, type CanvasCard, type CanvasData, type CanvasGroup, type CardOrigin, type IdeaCard, type LooseEdge, type ParagraphCard } from '../canvas/model'
-import { CANVAS_FILE, canvasRef, isCanvasRef, LOGIC_FILE, readLogic, refKey, refuse, writeLogic, type Edge, type Logic, type Ref } from '../logic/graph'
+import { cardTargetKey, mergeOrigin, readCanvas, writeCanvas, type CanvasCard, type CanvasData, type CanvasGroup, type CardOrigin, type IdeaCard, type LooseEdge, type ParagraphCard } from '../canvas/model'
+import { CANVAS_FILE, canvasRef, consequences, isCanvasRef, LOGIC_FILE, readLogic, refKey, refuse, writeLogic, type Edge, type Logic, type Ref } from '../logic/graph'
 import { readSidecar, writeSidecar, type Anchor, type Sidecar } from './types'
 
-const joinLabels = (a: string, b: string): string => {
+export const joinEdgeLabels = (a: string, b: string): string => {
   const [sa, sb] = [a.trim(), b.trim()]
   if (!sa) return b
   if (!sb || sa === sb || sa.includes(sb)) return a
@@ -198,16 +198,9 @@ export function mergeCanvas(mine: CanvasData, theirs: CanvasData, base: CanvasDa
   const dedupById = rawCards.filter((c, i) => rawCards.findIndex((x) => x.id === c.id) === i)
   const remap = new Map<string, string>()
   const byTarget = new Map<string, CanvasCard>()
-  const targetKey = (c: CanvasCard): string | null => {
-    if (c.kind === 'paragraph') return `p:${refKey(c.ref)}`
-    if (c.kind === 'figure' && c.ref) return `f:${refKey(c.ref)}`
-    if (c.kind === 'note') return `n:${c.file}#${c.noteId}`
-    if (c.kind === 'source') return c.evidenceId ? `s:ev:${c.evidenceId}` : `s:file:${c.source}`
-    return null
-  }
   const cards: CanvasCard[] = []
   for (const c of [...dedupById].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
-    const k = targetKey(c)
+    const k = cardTargetKey(c)
     if (k) {
       const prev = byTarget.get(k)
       if (prev) {
@@ -244,7 +237,7 @@ export function mergeCanvas(mine: CanvasData, theirs: CanvasData, base: CanvasDa
     const pairKey = from < to ? `${from}\n${to}` : `${to}\n${from}`
     const prev = byPair.get(pairKey)
     if (prev) {
-      prev.label = joinLabels(prev.label, note)
+      prev.label = joinEdgeLabels(prev.label, note)
       const prevDir = prev.dir ?? 'forward'
       const curDir = rest.dir ?? 'forward'
       const sameDir = prev.from === from && prev.to === to
@@ -345,10 +338,76 @@ export function reconcileLogicWithCanvas(
     const prev = byPair.get(pk)
     if (prev) {
       changed = true
-      prev.note = joinLabels(prev.note, e.note)
+      prev.note = joinEdgeLabels(prev.note, e.note)
       continue
     }
     const next = mappedFrom === e.from && mappedTo === e.to ? e : { ...e, from: mappedFrom, to: mappedTo }
+    byPair.set(pk, next)
+    edges.push(next)
+  }
+  return changed ? { ...logic, edges } : logic
+}
+
+/**
+ * 論理関係の端点を `oldRef` から `newRef` へ一括で付け替える（着想→段落変換、および孤立段落→着想復元で共有）。
+ * 自己ループ除去・並行エッジ統合（説明文マージ）・DAG 非循環不変条件・前提 `seen` の正規化引き継ぎを保証する。
+ */
+export function rewireLogicEdges(
+  logic: Logic,
+  oldRef: Ref,
+  newRef: Ref,
+  sight?: { oldSeen?: string; newSeen?: string },
+): Logic {
+  const oldKey = refKey(oldRef)
+  if (oldKey === refKey(newRef)) return logic
+  const bare = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '')
+  let changed = false
+  const byPair = new Map<string, Edge>()
+  const edges: Edge[] = []
+  for (const e of logic.edges) {
+    const fromSwapped = refKey(e.from) === oldKey
+    const toSwapped = refKey(e.to) === oldKey
+    const mappedFrom = fromSwapped ? newRef : e.from
+    const mappedTo = toSwapped ? newRef : e.to
+    if (fromSwapped || toSwapped) changed = true
+    if (refKey(mappedFrom) === refKey(mappedTo)) {
+      changed = true
+      continue
+    }
+    const pk = `${refKey(mappedFrom)}->${refKey(mappedTo)}`
+    const prev = byPair.get(pk)
+    if (prev) {
+      changed = true
+      const mergedNote = joinEdgeLabels(prev.note, e.note)
+      if (mergedNote !== prev.note) {
+        const idx = edges.indexOf(prev)
+        const updated = { ...prev, note: mergedNote }
+        byPair.set(pk, updated)
+        if (idx >= 0) edges[idx] = updated
+      }
+      continue
+    }
+    if (consequences(edges, mappedTo).has(refKey(mappedFrom))) {
+      changed = true
+      continue
+    }
+    const keepFreshSight =
+      fromSwapped &&
+      e.seen !== undefined &&
+      sight?.oldSeen !== undefined &&
+      sight?.newSeen !== undefined &&
+      bare(e.seen) === bare(sight.oldSeen)
+    const nextSeen = keepFreshSight ? sight!.newSeen : e.seen
+    if (nextSeen !== e.seen) changed = true
+    const next: Edge =
+      !fromSwapped && !toSwapped && nextSeen === e.seen
+        ? e
+        : {
+            ...e,
+            from: mappedFrom,
+            to: mappedTo,
+            ...(nextSeen !== undefined ? { seen: nextSeen } : {}),
+          }
     byPair.set(pk, next)
     edges.push(next)
   }

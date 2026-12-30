@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { cancelPlacingIdea, markJustPlaced, resolveManuscriptGap, useCanvasInteraction } from '../canvas/drag'
+import { resolveManuscriptGap, useCanvasInteraction } from '../canvas/drag'
 import { computePlacementRange, isGapInRange } from '../canvas/placement'
 import { canvasRef } from '../logic/graph'
 import { useDesk } from './hooks'
@@ -41,18 +41,18 @@ function measurePage(desk: ReturnType<typeof useDesk>): PageGeometry | null {
 
 /** クリック配置モードの上部バナー（.sheet 内に配置）。 */
 export function CanvasPlaceBanner() {
-  const { project } = useDesk()
-  const { placing } = useCanvasInteraction()
+  const { project, canvasUI } = useDesk()
+  const { placing } = useCanvasInteraction(canvasUI)
   const liveCard = placing ? project.canvas.cards.find((c) => c.id === placing.cardId && c.kind === 'idea') : undefined
   useEffect(() => {
-    if (placing && !liveCard) cancelPlacingIdea()
-  }, [placing, liveCard])
+    if (placing && !liveCard) canvasUI.cancelPlacingIdea()
+  }, [placing, liveCard, canvasUI])
   if (!placing || !liveCard || liveCard.kind !== 'idea') return null
   const preview = liveCard.text.trim().replace(/\s+/g, ' ').slice(0, 32) || t('カード')
   return (
     <div className="banner" role="status">
       <p>{t('「{x}」を入れる位置をクリックしてください。ほかの章にも移動できます。', { x: preview })}</p>
-      <button type="button" className="btn is-fill" onClick={cancelPlacingIdea}>
+      <button type="button" className="btn is-fill" onClick={canvasUI.cancelPlacingIdea}>
         {t('キャンセル')}
       </button>
     </div>
@@ -62,8 +62,8 @@ export function CanvasPlaceBanner() {
 /** 原稿（.page）上に重ねる、論理上の配置範囲と挿入ライン。 */
 export function CanvasDropOverlay() {
   const desk = useDesk()
-  const { project } = desk
-  const { dragging, placing } = useCanvasInteraction()
+  const { project, canvasUI } = desk
+  const { dragging, placing } = useCanvasInteraction(canvasUI)
   const livePlacingCard = placing ? project.canvas.cards.find((c) => c.id === placing.cardId && c.kind === 'idea') : undefined
   const active = dragging?.overManuscript
     ? { cardId: dragging.cardId, text: dragging.text }
@@ -119,8 +119,8 @@ export function CanvasDropOverlay() {
       e.preventDefault()
       e.stopPropagation()
       const ref = desk.convertIdeaToParagraph(placing.cardId, hit.insertPos, desk.path)
-      if (ref) markJustPlaced(placing.cardId)
-      cancelPlacingIdea()
+      if (ref) canvasUI.markJustPlaced(placing.cardId)
+      canvasUI.cancelPlacingIdea()
     }
     window.addEventListener('pointermove', move, { passive: true })
     window.addEventListener('mousedown', down, true)

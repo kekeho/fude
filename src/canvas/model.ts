@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { CANVAS_FILE, canvasRef, isCanvasRef, refKey, type Ref } from '../logic/graph'
+import { CANVAS_FILE, canvasRef, isCanvasRef, refKey, toRef, type Logic, type Ref } from '../logic/graph'
 
 export { CANVAS_FILE, canvasRef, isCanvasRef }
 
@@ -282,6 +282,13 @@ export function mergeOrigin(a?: CardOrigin, b?: CardOrigin): CardOrigin | undefi
 
 export const writeCanvas = (c: CanvasData) => `${JSON.stringify(c, null, 2)}\n`
 
+/** `archivedOrigins` のキー（`file#block`）を安全に `Ref` へ戻す。不正な形式なら null。 */
+export function archivedKeyToRef(key: string): Ref | null {
+  const sep = key.lastIndexOf('#')
+  if (sep <= 0 || sep + 1 >= key.length) return null
+  return toRef(key)
+}
+
 /** 論理グラフ（logic.json）上でこのカードが対応する Ref。メモや未配置の図は null。 */
 export function cardRef(card: CanvasCard): Ref | null {
   if (card.kind === 'idea') return canvasRef(card.id)
@@ -290,7 +297,29 @@ export function cardRef(card: CanvasCard): Ref | null {
   return null
 }
 
-/** 指定した Ref を持つカードを探す。 */
+export const blockTargetKey = (kind: 'paragraph' | 'figure', ref: Ref) => `${kind === 'figure' ? 'f' : 'p'}:${refKey(ref)}`
+export const noteTargetKey = (file: string, noteId: string) => `n:${file}#${noteId}`
+export const evidenceTargetKey = (evidenceId: string) => `s:ev:${evidenceId}`
+export const sourceFileTargetKey = (source: string) => `s:file:${source}`
+
+/**
+ * リンク付きカードが指す対象の一意キー（配置時の重複防止および 3-way マージ時の重複統合で共有する単一の定義）。
+ * 着想カード（idea）や原稿未配置の図（ref のない figure）は固有対象を持たないため null を返す。
+ */
+export function cardTargetKey(card: CanvasCard): string | null {
+  if (card.kind === 'paragraph') return blockTargetKey('paragraph', card.ref)
+  if (card.kind === 'figure' && card.ref) return blockTargetKey('figure', card.ref)
+  if (card.kind === 'note') return noteTargetKey(card.file, card.noteId)
+  if (card.kind === 'source') return card.evidenceId ? evidenceTargetKey(card.evidenceId) : sourceFileTargetKey(card.source)
+  return null
+}
+
+/** 指定した対象キー（`cardTargetKey`）を持つカードを探す。 */
+export function findCardByTarget(canvas: CanvasData, targetKey: string): CanvasCard | undefined {
+  return canvas.cards.find((c) => cardTargetKey(c) === targetKey)
+}
+
+/** 指定した Ref を持つカードを探す（paragraph / ref 付き figure / idea 共通）。 */
 export function findCardByRef(canvas: CanvasData, ref: Ref): CanvasCard | undefined {
   const key = refKey(ref)
   return canvas.cards.find((c) => {
@@ -299,21 +328,81 @@ export function findCardByRef(canvas: CanvasData, ref: Ref): CanvasCard | undefi
   })
 }
 
+export interface CanvasSidecarDeps {
+  /** 章パス → 参照されているブロック ID 集合（paragraph / figure.ref / archivedOrigins / logic.edges） */
+  blocks: Map<string, Set<string>>
+  /** 章パス → 参照されているメモ ID 集合（note カード） */
+  notes: Map<string, Set<string>>
+  /** 章パス → 参照されている根拠 ID 集合（evidenceId 付き source カード） */
+  evidence: Map<string, Set<string>>
+  /** 上記いずれかで参照されている章ファイルパス全体（CANVAS_FILE は含まない） */
+  files: Set<string>
+}
+
+/**
+ * キャンバスと論理関係が参照している章サイドカー要素（ブロック・メモ・根拠）を一括収集する。
+ * 保存順序ガード（Project.hasPendingRefs / anchorsFor）と部分コミット検証（commitGuard）の単一の根拠とする。
+ */
+export function collectCanvasDeps(canvas: CanvasData | null, logic: Logic | null): CanvasSidecarDeps {
+  const blocks = new Map<string, Set<string>>()
+  const notes = new Map<string, Set<string>>()
+  const evidence = new Map<string, Set<string>>()
+  const files = new Set<string>()
+  const add = (map: Map<string, Set<string>>, file: string, id: string) => {
+    if (!file || file === CANVAS_FILE) return
+    let s = map.get(file)
+    if (!s) map.set(file, (s = new Set()))
+    s.add(id)
+    files.add(file)
+  }
+  if (canvas) {
+    for (const card of canvas.cards) {
+      if (card.kind === 'paragraph') add(blocks, card.ref.file, card.ref.block)
+      else if (card.kind === 'figure' && card.ref) add(blocks, card.ref.file, card.ref.block)
+      else if (card.kind === 'note') add(notes, card.file, card.noteId)
+      else if (card.kind === 'source' && card.file && card.evidenceId) add(evidence, card.file, card.evidenceId)
+    }
+    for (const key of Object.keys(canvas.archivedOrigins ?? {})) {
+      const ref = archivedKeyToRef(key)
+      if (ref) add(blocks, ref.file, ref.block)
+    }
+  }
+  if (logic) {
+    for (const e of logic.edges) {
+      if (!isCanvasRef(e.from)) add(blocks, e.from.file, e.from.block)
+      if (!isCanvasRef(e.to)) add(blocks, e.to.file, e.to.block)
+    }
+  }
+  return { blocks, notes, evidence, files }
+}
+
+function resolvePlacementPos(canvas: CanvasData, at?: { x: number; y: number }): { x: number; y: number } {
+  if (at) return { x: Math.round(at.x), y: Math.round(at.y) }
+  const offset = (canvas.cards.length % 5) * 24
+  return { x: 80 + offset, y: 80 + offset }
+}
+
+export interface PlaceCardResult {
+  cardId: string
+  canvas: CanvasData
+  added: boolean
+}
+
 /** 段落カードをキャンバスに置く（すでにあればその ID を返す）。 */
 export function placeParagraphCard(
   canvas: CanvasData,
   ref: Ref,
   snapshot: string,
   newCardId: string,
-): { cardId: string; canvas: CanvasData; added: boolean } {
+  at?: { x: number; y: number },
+): PlaceCardResult {
   const existing = findCardByRef(canvas, ref)
   if (existing) return { cardId: existing.id, canvas, added: false }
-  const offset = (canvas.cards.length % 5) * 24
+  const pos = resolvePlacementPos(canvas, at)
   const card: ParagraphCard = {
     id: newCardId,
     kind: 'paragraph',
-    x: 80 + offset,
-    y: 80 + offset,
+    ...pos,
     w: DEFAULT_CARD_W,
     ref,
     snapshot,
@@ -328,19 +417,89 @@ export function placeFigureCard(
   src: string,
   caption: string,
   newCardId: string,
-): { cardId: string; canvas: CanvasData; added: boolean } {
+  at?: { x: number; y: number },
+): PlaceCardResult {
   const existing = findCardByRef(canvas, ref)
   if (existing) return { cardId: existing.id, canvas, added: false }
-  const offset = (canvas.cards.length % 5) * 24
+  const pos = resolvePlacementPos(canvas, at)
   const card: FigureCard = {
     id: newCardId,
     kind: 'figure',
-    x: 80 + offset,
-    y: 80 + offset,
+    ...pos,
     w: DEFAULT_CARD_W,
     ref,
     src,
     ...(caption ? { caption } : {}),
+  }
+  return { cardId: newCardId, canvas: addCard(canvas, card), added: true }
+}
+
+/** メモカードをキャンバスに置く（すでにあればその ID を返す）。 */
+export function placeNoteCard(
+  canvas: CanvasData,
+  file: string,
+  noteId: string,
+  snapshot: string,
+  newCardId: string,
+  at?: { x: number; y: number },
+): PlaceCardResult {
+  const existing = findCardByTarget(canvas, noteTargetKey(file, noteId))
+  if (existing) return { cardId: existing.id, canvas, added: false }
+  const pos = resolvePlacementPos(canvas, at)
+  const card: NoteCard = {
+    id: newCardId,
+    kind: 'note',
+    ...pos,
+    w: DEFAULT_CARD_W,
+    file,
+    noteId,
+    snapshot,
+  }
+  return { cardId: newCardId, canvas: addCard(canvas, card), added: true }
+}
+
+/** 資料ファイル全体のカードをキャンバスに置く（すでにあればその ID を返す）。 */
+export function placeSourceFileCard(
+  canvas: CanvasData,
+  source: string,
+  newCardId: string,
+  at?: { x: number; y: number },
+): PlaceCardResult {
+  const existing = findCardByTarget(canvas, sourceFileTargetKey(source))
+  if (existing) return { cardId: existing.id, canvas, added: false }
+  const pos = resolvePlacementPos(canvas, at)
+  const card: SourceCard = {
+    id: newCardId,
+    kind: 'source',
+    ...pos,
+    w: DEFAULT_CARD_W,
+    source,
+  }
+  return { cardId: newCardId, canvas: addCard(canvas, card), added: true }
+}
+
+/** 特定の根拠リンク（evidence）を指す資料カードをキャンバスに置く（すでにあればその ID を返す）。 */
+export function placeEvidenceCard(
+  canvas: CanvasData,
+  file: string,
+  evidenceId: string,
+  source: string,
+  snapshot: string,
+  newCardId: string,
+  at?: { x: number; y: number },
+): PlaceCardResult {
+  const existing = findCardByTarget(canvas, evidenceTargetKey(evidenceId))
+  if (existing) return { cardId: existing.id, canvas, added: false }
+  const pos = resolvePlacementPos(canvas, at)
+  const card: SourceCard = {
+    id: newCardId,
+    kind: 'source',
+    ...pos,
+    w: DEFAULT_CARD_W,
+    source,
+    file,
+    evidenceId,
+    snapshot,
   }
   return { cardId: newCardId, canvas: addCard(canvas, card), added: true }
 }

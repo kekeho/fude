@@ -1,18 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { DRAFT_NAMES } from '../book'
-import { requestFocusCard, startPlacingIdea } from '../canvas/drag'
 import type { PortSide, ResizeDir } from '../canvas/geometry'
 import {
-  addCard,
   DEFAULT_CARD_W,
   editIdeaCard,
   updateCard,
   type CanvasCard,
-  type NoteCard,
-  type SourceCard,
 } from '../canvas/model'
-import { newId } from '../editor/ids'
 import { topicSentence } from '../editor/outline'
 import { nodeHtml, qmdHtml, qmdInlineHtml } from '../editor/render'
 import { schema } from '../editor/schema'
@@ -319,24 +314,9 @@ export function CanvasCardView({
                         openSource?.(ev.source, ev.id)
                         return
                       }
-                      const curCanvas = project.canvas
-                      const existing = curCanvas.cards.find((c) => c.kind === 'source' && c.evidenceId === ev.id)
-                      if (existing) {
-                        requestFocusCard(existing.id)
-                        return
-                      }
-                      const id = newId()
-                      const nextCard: SourceCard = {
-                        id,
-                        kind: 'source',
-                        x: Math.round(card.x - (DEFAULT_CARD_W + 48)),
-                        y: Math.round(card.y + idx * 36),
-                        source: ev.source,
-                        file: card.ref.file,
-                        evidenceId: ev.id,
-                        snapshot: ev.comment || (ev.target.kind === 'text' ? ev.target.quote.exact : '') || fileName(ev.source),
-                      }
-                      canvasStore.commit(addCard(curCanvas, nextCard))
+                      desk.placeEvidenceOnCanvas(card.ref.file, ev, {
+                        at: { x: card.x - (DEFAULT_CARD_W + 48), y: card.y + idx * 36 },
+                      })
                     }}
                   >
                     <Icon name="doc" />
@@ -355,23 +335,9 @@ export function CanvasCardView({
                         desk.reveal(card.ref.file, { block: card.ref.block, quote: n.quote })
                         return
                       }
-                      const curCanvas = project.canvas
-                      const existing = curCanvas.cards.find((c) => c.kind === 'note' && c.file === card.ref.file && c.noteId === n.id)
-                      if (existing) {
-                        requestFocusCard(existing.id)
-                        return
-                      }
-                      const id = newId()
-                      const nextCard: NoteCard = {
-                        id,
-                        kind: 'note',
-                        x: Math.round(card.x + (card.w ?? DEFAULT_CARD_W) + 48),
-                        y: Math.round(card.y + idx * 36),
-                        file: card.ref.file,
-                        noteId: n.id,
-                        snapshot: n.body,
-                      }
-                      canvasStore.commit(addCard(curCanvas, nextCard))
+                      desk.placeNoteOnCanvas(card.ref.file, n, {
+                        at: { x: card.x + (card.w ?? DEFAULT_CARD_W) + 48, y: card.y + idx * 36 },
+                      })
                     }}
                   >
                     <Icon name={n.kind === 'todo' ? 'flag' : n.kind === 'plan' ? 'plan' : 'note'} />
@@ -468,7 +434,7 @@ export function CanvasCardView({
         <div className="canvas-card-acts float" onPointerDown={(e) => e.stopPropagation()}>
           {card.kind === 'idea' && (
             <>
-              <button type="button" className="btn is-small" onClick={() => startPlacingIdea(card.id, card.text)}>
+              <button type="button" className="btn is-small" onClick={() => desk.canvasUI.startPlacingIdea(card.id, card.text)}>
                 <Icon name="into" />
                 {t('原稿に入れる…')}
               </button>

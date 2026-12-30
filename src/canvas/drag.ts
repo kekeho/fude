@@ -28,7 +28,7 @@ export interface CanvasInteractionState {
   activeSurface: 'manuscript' | 'canvas'
 }
 
-let state: CanvasInteractionState = {
+const INITIAL_INTERACTION_STATE: CanvasInteractionState = {
   dragging: null,
   placing: null,
   justPlacedId: null,
@@ -36,58 +36,65 @@ let state: CanvasInteractionState = {
   activeSurface: 'manuscript',
 }
 
-const listeners = new Set<() => void>()
-const emit = () => listeners.forEach((f) => f())
-const update = (patch: Partial<CanvasInteractionState>) => {
-  state = { ...state, ...patch }
-  emit()
-}
+/**
+ * キャンバスのドラッグ・クリック配置・フォーカス要求・Undo 対象領域を保持する Desk 単位のストア。
+ * モジュール共有のグローバル状態を持たないため、複数の本やテスト間で状態が漏れない。
+ */
+export class CanvasInteractionStore {
+  state: CanvasInteractionState = INITIAL_INTERACTION_STATE
+  private listeners = new Set<() => void>()
+  private flashTimer: ReturnType<typeof setTimeout> | undefined
 
-export const getCanvasInteraction = () => state
-export function useCanvasInteraction(): CanvasInteractionState {
-  return useSyncExternalStore(
-    (f) => {
-      listeners.add(f)
-      return () => void listeners.delete(f)
-    },
-    () => state,
-  )
-}
-
-export const setActiveSurface = (activeSurface: 'manuscript' | 'canvas') => {
-  if (state.activeSurface !== activeSurface) update({ activeSurface })
-}
-
-export const startPlacingIdea = (cardId: string, text: string) => update({ placing: { cardId, text }, dragging: null })
-export const cancelPlacingIdea = () => {
-  if (state.placing) update({ placing: null })
-}
-
-export const requestFocusCard = (cardId: string | null) => update({ focusCardId: cardId })
-
-let flashTimer: ReturnType<typeof setTimeout> | undefined
-export function markJustPlaced(cardId: string) {
-  clearTimeout(flashTimer)
-  update({ justPlacedId: cardId })
-  flashTimer = setTimeout(() => {
-    if (state.justPlacedId === cardId) update({ justPlacedId: null })
-  }, 1100)
-}
-
-export const updateIdeaDrag = (dragging: DraggingIdea | null) => update({ dragging })
-
-/** 本を閉じるときや切り替えるときに、モジュール共有のドラッグ・配置状態を初期化する。 */
-export function resetCanvasInteraction() {
-  clearTimeout(flashTimer)
-  flashTimer = undefined
-  state = {
-    dragging: null,
-    placing: null,
-    justPlacedId: null,
-    focusCardId: null,
-    activeSurface: 'manuscript',
+  subscribe = (f: () => void) => {
+    this.listeners.add(f)
+    return () => void this.listeners.delete(f)
   }
-  emit()
+
+  getSnapshot = () => this.state
+
+  private update(patch: Partial<CanvasInteractionState>) {
+    this.state = { ...this.state, ...patch }
+    this.listeners.forEach((f) => f())
+  }
+
+  setActiveSurface = (activeSurface: 'manuscript' | 'canvas') => {
+    if (this.state.activeSurface !== activeSurface) this.update({ activeSurface })
+  }
+
+  startPlacingIdea = (cardId: string, text: string) => {
+    this.update({ placing: { cardId, text }, dragging: null })
+  }
+
+  cancelPlacingIdea = () => {
+    if (this.state.placing) this.update({ placing: null })
+  }
+
+  requestFocusCard = (cardId: string | null) => {
+    this.update({ focusCardId: cardId })
+  }
+
+  markJustPlaced = (cardId: string) => {
+    clearTimeout(this.flashTimer)
+    this.update({ justPlacedId: cardId })
+    this.flashTimer = setTimeout(() => {
+      if (this.state.justPlacedId === cardId) this.update({ justPlacedId: null })
+    }, 1100)
+  }
+
+  updateIdeaDrag = (dragging: DraggingIdea | null) => {
+    this.update({ dragging })
+  }
+
+  reset = () => {
+    clearTimeout(this.flashTimer)
+    this.flashTimer = undefined
+    this.state = INITIAL_INTERACTION_STATE
+    this.listeners.forEach((f) => f())
+  }
+}
+
+export function useCanvasInteraction(store: CanvasInteractionStore): CanvasInteractionState {
+  return useSyncExternalStore(store.subscribe, store.getSnapshot)
 }
 
 /**

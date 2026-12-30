@@ -1,9 +1,25 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { getCanvasInteraction, startPlacingIdea } from '../src/canvas/drag'
-import { addCard, addGroup, addLooseEdge, emptyCanvas, moveCards, placeFigureCard, updateCard, updateGroup, updateLooseEdge, type IdeaCard } from '../src/canvas/model'
+import {
+  addCard,
+  addGroup,
+  addLooseEdge,
+  cardTargetKey,
+  collectCanvasDeps,
+  emptyCanvas,
+  moveCards,
+  placeFigureCard,
+  updateCard,
+  updateGroup,
+  updateLooseEdge,
+  type IdeaCard,
+} from '../src/canvas/model'
 import { Desk } from '../src/desk'
+import { validateCanvasLogicCommit } from '../src/history/commitGuard'
 import { CANVAS_FILE, canvasRef } from '../src/logic/graph'
+import { sidecarPath } from '../src/project'
+import { mergeCanvas } from '../src/sidecar/merge'
+import { readSidecar } from '../src/sidecar/types'
 import { memory } from './helpers'
 
 globalThis.ResizeObserver ??= class {
@@ -119,22 +135,40 @@ describe('Desk のキャンバス連携（editParagraphText / convertIdeaToParag
     }
   })
 
-  it('Desk.reveal は着想カード参照（CANVAS_FILE）でクラッシュせずキャンバスを開いてフォーカスし、Desk.destroy で配置状態をリセットする', async () => {
+  it('Desk.reveal / open / show / rewrite は着想カード参照（CANVAS_FILE）でクラッシュせず、複数の Desk 間で canvasUI が干渉しない', async () => {
     const { desk, project } = await makeDesk()
-    let openedCanvas = 0
-    desk.openCanvas = () => {
-      openedCanvas++
-    }
-    project.canvasStore.commit(addCard(emptyCanvas(), idea('card-focus', '前提の着想')))
-    expect(desk.reveal(CANVAS_FILE, { block: 'card-focus', quote: null })).toBe(true)
-    expect(openedCanvas).toBe(1)
-    expect(getCanvasInteraction().focusCardId).toBe('card-focus')
+    const { desk: otherDesk } = await makeDesk()
+    try {
+      let openedCanvas = 0
+      desk.openCanvas = () => {
+        openedCanvas++
+      }
+      project.canvasStore.commit(addCard(emptyCanvas(), idea('card-focus', '前提の着想')))
+      expect(desk.reveal(CANVAS_FILE, { block: 'card-focus', quote: null })).toBe(true)
+      expect(openedCanvas).toBe(1)
+      expect(desk.canvasUI.state.focusCardId).toBe('card-focus')
 
-    startPlacingIdea('card-focus', '前提の着想')
-    expect(getCanvasInteraction().placing).not.toBeNull()
-    desk.destroy()
-    expect(getCanvasInteraction().placing).toBeNull()
-    expect(getCanvasInteraction().focusCardId).toBeNull()
+      // open / show / openTab / rewrite に CANVAS_FILE が渡っても安全に境界処理される
+      desk.open(CANVAS_FILE)
+      desk.show(CANVAS_FILE)
+      desk.openTab(CANVAS_FILE)
+      expect(openedCanvas).toBe(4)
+      expect(desk.rewrite(canvasRef('card-focus'), '書き換え')).toBe(false)
+
+      // 別の Desk インスタンスの canvasUI は完全に独立している
+      desk.canvasUI.startPlacingIdea('card-focus', '前提の着想')
+      otherDesk.canvasUI.startPlacingIdea('other-card', '別の本の着想')
+      expect(desk.canvasUI.state.placing?.cardId).toBe('card-focus')
+      expect(otherDesk.canvasUI.state.placing?.cardId).toBe('other-card')
+
+      desk.destroy()
+      expect(desk.canvasUI.state.placing).toBeNull()
+      expect(desk.canvasUI.state.focusCardId).toBeNull()
+      // 片方の Desk を破棄しても、もう片方の Desk の操作状態は消えない
+      expect(otherDesk.canvasUI.state.placing?.cardId).toBe('other-card')
+    } finally {
+      otherDesk.destroy()
+    }
   })
 
   it('placeFigureCard と無変更更新の参照同一性により、空の Undo 履歴や Redo 消失を防ぐ', async () => {
@@ -165,6 +199,138 @@ describe('Desk のキャンバス連携（editParagraphText / convertIdeaToParag
       expect(updateLooseEdge(project.canvas, 'le1', { label: 'L' })).toBe(project.canvas)
       project.canvasStore.commit(updateGroup(project.canvas, 'g1', { title: 'G' }))
       expect(project.canvasStore.canRedo).toBe(true)
+    } finally {
+      desk.destroy()
+    }
+  })
+
+  it('Desk の各種カード配置 API と mergeCanvas は単一の cardTargetKey で重複判定を共有し、資料全体と根拠リンクを区別する', async () => {
+    const { desk, project } = await makeDesk()
+    try {
+      const paraBid = project.chapter('ch1.qmd').doc.child(1).attrs.bid as string
+      const paraRef = { file: 'ch1.qmd', block: paraBid }
+      const note = project.addNote('ch1.qmd', { block: paraBid, quote: null }, '余白メモ')
+      const ev = project.addEvidence('ch1.qmd', { block: paraBid, quote: null }, {
+        source: 'sources/paper.pdf',
+        target: { kind: 'text', page: 3, quote: { exact: '引用文', prefix: '', suffix: '' }, rects: [] },
+      })
+
+      const p1 = desk.placeBlockOnCanvas(paraRef)
+      expect(p1.added).toBe(true)
+      expect(desk.placeBlockOnCanvas(paraRef)).toMatchObject({ cardId: p1.cardId, added: false })
+
+      const n1 = desk.placeNoteOnCanvas('ch1.qmd', note)
+      expect(n1.added).toBe(true)
+      expect(desk.placeNoteOnCanvas('ch1.qmd', note)).toMatchObject({ cardId: n1.cardId, added: false })
+
+      // 同じ PDF でも「資料ファイル全体」と「特定の根拠リンク」は別対象として共存し、それぞれ同じ対象は重複追加しない
+      const sFile = desk.placeSourceOnCanvas('sources/paper.pdf')
+      const sEv = desk.placeEvidenceOnCanvas('ch1.qmd', ev)
+      expect(sFile.added).toBe(true)
+      expect(sEv.added).toBe(true)
+      expect(sFile.cardId).not.toBe(sEv.cardId)
+      expect(desk.placeSourceOnCanvas('sources/paper.pdf')).toMatchObject({ cardId: sFile.cardId, added: false })
+      expect(desk.placeEvidenceOnCanvas('ch1.qmd', ev)).toMatchObject({ cardId: sEv.cardId, added: false })
+
+      // 別端末で同じ対象を指す別 ID カードが作られてマージされても、cardTargetKey により 1 枚ずつに統合される
+      const remoteClone = {
+        ...emptyCanvas(),
+        cards: project.canvas.cards.map((c, idx) => ({ ...c, id: `remote-${idx}`, x: c.x + 100 })),
+      }
+      const merged = mergeCanvas(project.canvas, remoteClone, emptyCanvas())
+      expect(merged.cards).toHaveLength(4)
+      const keys = merged.cards.map(cardTargetKey)
+      expect(new Set(keys).size).toBe(4)
+    } finally {
+      desk.destroy()
+    }
+  })
+
+  it('revertOrphanParagraphCard とゆるい/論理エッジ相互変換は、自己ループ除去・並行エッジ統合・単一ステップ Undo を保証する', async () => {
+    const { desk, project } = await makeDesk()
+    try {
+      const ch = project.chapter('ch1.qmd')
+      const paraBid = ch.doc.child(1).attrs.bid as string
+      const orphanRef = { file: 'ch1.qmd', block: 'deleted-bid' }
+      const liveRef = { file: 'ch1.qmd', block: paraBid }
+
+      // 孤立段落カード c-orphan と着想カード c-dest を置き、並行エッジと自己ループになり得るエッジを用意
+      project.canvasStore.commit({
+        version: 1,
+        cards: [
+          { id: 'c-orphan', kind: 'paragraph', x: 0, y: 0, ref: orphanRef, snapshot: '消えた段落の本文' },
+          idea('c-dest', '帰結の着想', 200, 0),
+        ],
+        edges: [{ id: 'le-1', from: 'c-orphan', to: 'c-dest', dir: 'forward', label: 'ゆるいメモ' }],
+        groups: [],
+      })
+      project.canvasStore.commit(project.canvas, {
+        version: 1,
+        edges: [
+          { id: 'e-orphan', from: orphanRef, to: liveRef, note: '元の理由', seen: '消えた段落の本文' },
+          { id: 'e-dup', from: canvasRef('c-orphan'), to: liveRef, note: '別経路の理由', seen: '消えた段落の本文' },
+          { id: 'e-self', from: orphanRef, to: canvasRef('c-orphan'), note: '自己ループになる矢印' },
+        ],
+      })
+
+      project.revertOrphanParagraphCard('c-orphan', '消えた段落の本文')
+      const reverted = project.canvas.cards.find((c) => c.id === 'c-orphan')
+      expect(reverted?.kind).toBe('idea')
+      // 自己ループは除去され、並行エッジは説明文を失わず 1 本に統合され、stale 警告も出ない
+      expect(project.logic.edges).toHaveLength(1)
+      expect(project.logic.edges[0].from).toEqual(canvasRef('c-orphan'))
+      expect(project.logic.edges[0].to).toEqual(liveRef)
+      expect(project.logic.edges[0].note).toContain('元の理由')
+      expect(project.logic.edges[0].note).toContain('別経路の理由')
+      expect(project.stale).toEqual([])
+
+      // ゆるい矢印 → 論理の矢印 → ゆるい矢印の変換がそれぞれ 1 コミットで説明文を引き継ぎ、1 回の Undo で戻る
+      const toLogic = project.convertLooseEdgeToLogic('le-1')
+      expect(toLogic.ok).toBe(true)
+      expect(project.canvas.edges).toHaveLength(0)
+      if (toLogic.ok) {
+        project.setEdge(toLogic.id, '更新した論理メモ')
+        const backToLoose = project.convertLogicEdgeToLoose(toLogic.id, 'c-orphan', 'c-dest')
+        expect(backToLoose).not.toBeNull()
+        expect(project.canvas.edges).toHaveLength(1)
+        expect(project.canvas.edges[0].label).toBe('更新した論理メモ')
+
+        project.canvasStore.undo()
+        expect(project.canvas.edges).toHaveLength(0)
+        expect(project.logic.edges.some((e) => e.id === toLogic.id)).toBe(true)
+      }
+    } finally {
+      desk.destroy()
+    }
+  })
+
+  it('collectCanvasDeps により Project の未保存参照ガードと commitGuard の依存章集合が一致する', async () => {
+    const { desk, project, files } = await makeDesk()
+    try {
+      await desk.save()
+      const paraBid = project.chapter('ch1.qmd').doc.child(1).attrs.bid as string
+      const note = project.addNote('ch1.qmd', { block: paraBid, quote: null }, '新しい未保存メモ')
+      desk.placeNoteOnCanvas('ch1.qmd', note)
+
+      const deps = collectCanvasDeps(project.canvas, project.logic)
+      expect([...deps.files]).toEqual(['ch1.qmd'])
+      expect([...(deps.notes.get('ch1.qmd') ?? [])]).toEqual([note.id])
+
+      // ch1.qmd のサイドカーを含めずにキャンバスだけコミットしようとすると commitGuard が同じ依存で拒否する
+      const guardErr = await validateCanvasLogicCommit({
+        includeCanvas: true,
+        includeLogic: true,
+        includedMeta: new Set([CANVAS_FILE]),
+        excludedChapters: new Set(),
+        headCanvas: emptyCanvas(),
+        nextCanvas: project.canvas,
+        headLogic: { version: 1, edges: [] },
+        nextLogic: project.logic,
+        sidecarPath,
+        readHeadSidecar: async (ch) => readSidecar(files.get(sidecarPath(ch)) ?? null),
+        titleOf: (ch) => project.title(ch),
+      })
+      expect(guardErr).toContain('メモ・論理関係')
     } finally {
       desk.destroy()
     }
