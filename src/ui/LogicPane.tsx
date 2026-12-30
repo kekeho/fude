@@ -14,11 +14,20 @@ export function LogicPane({ focus, setFocus, pick, table, setTable }: { focus: R
   const desk = useDesk()
   const [last, setLast] = useState<'side' | 'graph'>(focus ? 'side' : 'graph')
   const view = table ? 'table' : last
-  const setView = (v: 'side' | 'graph') => (setTable(false), setLast(v))
+  const setView = (v: 'side' | 'graph') => (desk.focusLogic(), setTable(false), setLast(v))
   const [picked, setPicked] = useState<string[]>([])
   const center = focus ?? desk.unitHere()
   return (
-    <section className="pane" aria-label={t('論理関係')}>
+    <section
+      className="pane"
+      aria-label={t('論理関係')}
+      onPointerDownCapture={() => {
+        if (view !== 'table') desk.focusLogic()
+      }}
+      onFocusCapture={() => {
+        if (view !== 'table') desk.focusLogic()
+      }}
+    >
       <header>
         <button type="button" className={`btn${view === 'graph' ? ' is-on' : ''}`} aria-pressed={view === 'graph'} onClick={() => setView('graph')}>
           {t('全体図')}
@@ -26,7 +35,16 @@ export function LogicPane({ focus, setFocus, pick, table, setTable }: { focus: R
         <button type="button" className={`btn${view === 'side' ? ' is-on' : ''}`} aria-pressed={view === 'side'} onClick={() => (setPicked([]), setView('side'))}>
           {t('並べて表示')}
         </button>
-        <button type="button" className={`btn${table ? ' is-on' : ''}`} aria-pressed={table} title={`${t('段落ごとのトピックセンテンスと役割を、表で表示')} ${keys('⌥⌘P')}`} onClick={() => setTable(true)}>
+        <button
+          type="button"
+          className={`btn${table ? ' is-on' : ''}`}
+          aria-pressed={table}
+          title={`${t('段落ごとのトピックセンテンスと役割を、表で表示')} ${keys('⌥⌘P')}`}
+          onClick={() => {
+            desk.undoTarget = 'manuscript'
+            setTable(true)
+          }}
+        >
           {t('パラグラフ設計表')}
         </button>
         {table && (
@@ -236,7 +254,7 @@ function Graph({ picked, setPicked, open }: { picked: string[]; setPicked: (keys
         <div className="edge-note float" style={{ position: 'absolute', left: Math.max(130, middle(selected).x), top: middle(selected).y }}>
           <input type="text" aria-label={t('論理関係の説明')} autoFocus placeholder={t('論理関係の説明')} style={{ width: '100%' }} value={selected.note} onChange={(e) => desk.project.setEdge(selected.id, e.target.value)} onKeyDown={(e) => e.key === 'Escape' && !composing(e) && setEdge(null)} />
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-            <button type="button" className="btn is-small is-danger" onClick={() => (desk.project.removeEdge(selected.id), setEdge(null))}>
+            <button type="button" className="btn is-small is-danger" onClick={() => (desk.removeEdge(selected.id), setEdge(null))}>
               {t('解除')}
             </button>
             <button type="button" className="btn is-small" onClick={() => setEdge(null)}>

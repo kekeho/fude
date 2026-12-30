@@ -225,7 +225,7 @@ function LinkPopup({ block, fresh, close, pick, lay }: { block: Ref; fresh?: str
   }, [desk, block, premises.length, consequences.length])
   const go = (as: Picking['as']) => (close(), pick({ of: block, as }))
   return (
-    <div ref={box} className="float popup" role="dialog" aria-label={t('関連する段落')} style={at}>
+    <div ref={box} className="float popup" role="dialog" aria-label={t('関連する段落')} style={at} onPointerDownCapture={() => desk.focusLogic()} onFocusCapture={() => desk.focusLogic()}>
       <header>
         <h2>{t('関連する段落')}</h2>
         <button type="button" className="btn is-small" onClick={() => go('premise')}>

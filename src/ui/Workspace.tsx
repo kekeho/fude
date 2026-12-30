@@ -478,6 +478,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   // 標準の「取り消す」は WebKit の履歴を戻す。原稿の履歴はエディタが持つので、自分で動かす。
   const step = (which: 'undo' | 'redo') => () => {
     if (document.activeElement?.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="range"])')) document.execCommand(which)
+    else if (desk.undoTarget === 'logic') desk.project[which === 'undo' ? 'undoLogic' : 'redoLogic']()
     else desk[which]()
   }
   const { cover, drawing } = desk
@@ -519,6 +520,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     logic: () => toggle('logic'),
     design: () => {
       if (pane === 'logic' && table) return toggle('logic')
+      desk.undoTarget = 'manuscript'
       setTable(true)
       if (pane !== 'logic') toggle('logic')
     },

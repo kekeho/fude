@@ -78,6 +78,8 @@ export interface Lifted {
   files: { path: string; before: Node; after: Node; notes: string[] }[]
 }
 
+type LogicStep = { kind: 'add'; edge: Edge } | { kind: 'remove'; edge: Edge; index: number } | { kind: 'note'; id: string; before: string; after: string; at: number }
+
 const BOOK_FILE = '_quarto.yml'
 const sidecarPath = (path: string) => `.fude/${path}.json`
 const NONE: never[] = []
@@ -140,6 +142,10 @@ export class Project {
   logic: Logic = { version: 1, edges: [] }
   private logicDisk: string | null = null
   private logicDirty = false
+  private logicPast: LogicStep[] = []
+  private logicFuture: LogicStep[] = []
+  /** 論理関係の編集が起きたときに呼ぶ（⌘Z の行き先を論理関係に切り替えるため）。 */
+  onLogicEdit?: () => void
   /** 本で使う記号の一覧（.fude/symbols.json）。 */
   symbols: SymbolEntry[] = []
   private symbolsDisk: string | null = null
@@ -548,6 +554,7 @@ export class Project {
       if (text === null || text === this.logicDisk || this.logicDirty) return
       this.logic = readLogic(text)
       this.logicDisk = text
+      this.clearLogicHistory()
       this.changed()
     })
   }
@@ -664,8 +671,11 @@ export class Project {
   addEdge(from: Ref, to: Ref, note = ''): string | null {
     const reason = refuse(this.logic.edges, from, to)
     if (reason) return reason
-    this.logic = { ...this.logic, edges: [...this.logic.edges, { id: newId(), from, to, note, ...this.sight(from) }] }
+    const edge: Edge = { id: newId(), from, to, note, ...this.sight(from) }
+    this.logic = { ...this.logic, edges: [...this.logic.edges, edge] }
+    this.pushLogic({ kind: 'add', edge })
     this.logicTouched(from.file, to.file)
+    this.onLogicEdit?.()
     return null
   }
   private sight(from: Ref): { seen?: string } {
@@ -686,13 +696,103 @@ export class Project {
     this.logicTouched()
   }
   setEdge(id: string, note: string) {
-    this.logic = { ...this.logic, edges: this.logic.edges.map((e) => (e.id === id ? { ...e, note } : e)) }
-    this.logicTouched()
-  }
-  removeEdge(id: string) {
     const edge = this.logic.edges.find((e) => e.id === id)
+    if (!edge || edge.note === note) return
+    const before = edge.note
+    this.logic = { ...this.logic, edges: this.logic.edges.map((e) => (e.id === id ? { ...e, note } : e)) }
+    const now = Date.now()
+    const last = this.logicPast.at(-1)
+    if (last?.kind === 'note' && last.id === id && now - last.at < 800) {
+      if (last.before === note) this.logicPast.pop()
+      else {
+        last.after = note
+        last.at = now
+      }
+      this.logicFuture = []
+    } else {
+      this.pushLogic({ kind: 'note', id, before, after: note, at: now })
+    }
+    this.logicTouched()
+    this.onLogicEdit?.()
+  }
+  removeEdge(id: string): Edge | null {
+    const index = this.logic.edges.findIndex((e) => e.id === id)
+    if (index < 0) return null
+    const edge = this.logic.edges[index]
     this.logic = { ...this.logic, edges: this.logic.edges.filter((e) => e.id !== id) }
-    if (edge) this.logicTouched(edge.from.file, edge.to.file)
+    this.pushLogic({ kind: 'remove', edge, index })
+    this.logicTouched(edge.from.file, edge.to.file)
+    this.onLogicEdit?.()
+    return edge
+  }
+  private pushLogic(step: LogicStep) {
+    this.logicPast.push(step)
+    if (this.logicPast.length > 100) this.logicPast.shift()
+    this.logicFuture = []
+  }
+  private clearLogicHistory() {
+    this.logicPast = []
+    this.logicFuture = []
+  }
+  private applyLogicStep(step: LogicStep, reverse: boolean): string[] | null {
+    if (step.kind === 'note') {
+      const note = reverse ? step.before : step.after
+      const edge = this.logic.edges.find((e) => e.id === step.id)
+      if (!edge) return null
+      this.logic = { ...this.logic, edges: this.logic.edges.map((e) => (e.id === step.id ? { ...e, note } : e)) }
+      return []
+    }
+    const adding = (step.kind === 'add' && !reverse) || (step.kind === 'remove' && reverse)
+    const { edge } = step
+    if (adding) {
+      if (this.logic.edges.some((e) => e.id === edge.id) || refuse(this.logic.edges, edge.from, edge.to)) return null
+      const at = step.kind === 'remove' ? Math.min(step.index, this.logic.edges.length) : this.logic.edges.length
+      const edges = [...this.logic.edges]
+      edges.splice(at, 0, edge)
+      this.logic = { ...this.logic, edges }
+      return [edge.from.file, edge.to.file]
+    }
+    if (!this.logic.edges.some((e) => e.id === edge.id)) return null
+    this.logic = { ...this.logic, edges: this.logic.edges.filter((e) => e.id !== edge.id) }
+    return [edge.from.file, edge.to.file]
+  }
+  undoLogic(): boolean {
+    while (this.logicPast.length) {
+      const step = this.logicPast.pop()!
+      const files = this.applyLogicStep(step, true)
+      if (files === null) continue
+      this.logicFuture.push(step)
+      this.logicTouched(...files)
+      return true
+    }
+    return false
+  }
+  redoLogic(): boolean {
+    while (this.logicFuture.length) {
+      const step = this.logicFuture.pop()!
+      const files = this.applyLogicStep(step, false)
+      if (files === null) continue
+      // やり直した説明編集は、直後の入力とまとめない。
+      this.logicPast.push(step.kind === 'note' ? { ...step, at: 0 } : step)
+      this.logicTouched(...files)
+      return true
+    }
+    return false
+  }
+  /** 解除した直後なら履歴を戻し、その後に別の操作をしていたら新しい追加として復元する。 */
+  restoreRemovedEdge(edge: Edge): boolean {
+    const last = this.logicPast.at(-1)
+    if (last?.kind === 'remove' && last.edge.id === edge.id) {
+      const ok = this.undoLogic()
+      if (ok) this.onLogicEdit?.()
+      return ok
+    }
+    if (this.logic.edges.some((e) => e.id === edge.id) || refuse(this.logic.edges, edge.from, edge.to)) return false
+    this.logic = { ...this.logic, edges: [...this.logic.edges, edge] }
+    this.pushLogic({ kind: 'add', edge })
+    this.logicTouched(edge.from.file, edge.to.file)
+    this.onLogicEdit?.()
+    return true
   }
   private logicTouched(...files: string[]) {
     this.logicDirty = true
@@ -704,6 +804,7 @@ export class Project {
     const next = whole ?? { ...this.logic, edges: this.logic.edges.flatMap((e) => change(e) ?? []) }
     if (JSON.stringify(next) === JSON.stringify(this.logic)) return
     this.logic = next
+    this.clearLogicHistory()
     this.logicTouched(...new Set(next.edges.flatMap((e) => [e.from.file, e.to.file])))
   }
   edgesOf(ref: Ref): { premises: Edge[]; consequences: Edge[] } {
@@ -760,6 +861,7 @@ export class Project {
     try {
       if (file === LOGIC_FILE) {
         this.logic = mergeLogic(this.logic, readLogic(text))
+        this.clearLogicHistory()
         this.logicTouched()
         return true
       }

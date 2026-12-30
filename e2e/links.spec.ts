@@ -349,3 +349,93 @@ test('資料の名前が変わっても、根拠をつなぎ直せる', async ({
   expect(await sources()).toEqual(['sources/古い名前.pdf', 'sources/古い名前.pdf', 'sources/clocks.pdf'])
   await expect(review.getByRole('button', { name: '見つからない資料 1件' })).toBeVisible()
 })
+
+test('論理関係の操作を ⌘Z で取り消し、⇧⌘Z でやり直せ、原稿は戻らない', async ({ app, page }) => {
+  await link(app, [
+    [TIME, '水晶発振器', TIME, 'NTPは'],
+    [TIME, 'NTPは', TIME, '時刻を使わずに'],
+    [TIME, '水晶発振器', CONSENSUS, '合意とは'],
+  ])
+  // 1. 原稿を書き換える
+  await app.caretAfter('逆は成り立たない．')
+  await page.keyboard.type('追記した文．')
+  await expect(app.manuscript).toContainText('追記した文．')
+
+  // 2. 論理関係の全体図で矢印をつなぐ
+  await app.bar('論理関係').click()
+  const pane = app.pane('論理関係')
+  await expect(pane.locator('[data-edge]')).toHaveCount(3)
+  const node = (t: string) => pane.locator('[data-node]', { hasText: t })
+  const key = await node('時刻を使わずに').getAttribute('data-node')
+  const port = (await pane.locator(`[data-port="${key}"]`).boundingBox())!
+  const to = (await node('合意とは').boundingBox())!
+  await app.drag({ x: port.x + port.width / 2, y: port.y + port.height / 2 }, { x: to.x + 20, y: to.y + 20 })
+  await expect(pane.locator('[data-edge]')).toHaveCount(4)
+
+  // 3. ⌘Z で矢印が消え、原稿は変わらない
+  await page.keyboard.press('Meta+z')
+  await expect(pane.locator('[data-edge]')).toHaveCount(3)
+  await expect(app.manuscript).toContainText('追記した文．')
+
+  // 4. ⇧⌘Z で矢印をやり直す
+  await page.keyboard.press('Meta+Shift+z')
+  await expect(pane.locator('[data-edge]')).toHaveCount(4)
+  await expect(app.manuscript).toContainText('追記した文．')
+
+  // 5. 説明を入力して閉じたあと、⌘Z / ⇧⌘Z で説明が戻り・やり直せる
+  await pane.locator('[data-edge]').last().click({ force: true })
+  const noteField = pane.getByRole('textbox', { name: '論理関係の説明' })
+  await expect(noteField).toBeFocused()
+  await noteField.fill('大事な理由')
+  await pane.getByRole('button', { name: '閉じる' }).click()
+  await page.keyboard.press('Meta+z')
+  await expect(pane).not.toContainText('大事な理由')
+  await page.keyboard.press('Meta+Shift+z')
+  await expect(pane).toContainText('大事な理由')
+
+  // 6. 解除したときは「取り消す」ボタンでも ⌘Z でも説明ごと復元でき、原稿は変わらない
+  await pane.locator('[data-edge]').last().click({ force: true })
+  await pane.getByRole('button', { name: '解除' }).click()
+  await expect(pane.locator('[data-edge]')).toHaveCount(3)
+  await expect(page.locator('.toast')).toContainText('論理関係を解除しました')
+  await page.locator('.toast').getByRole('button', { name: '取り消す' }).click()
+  await expect(pane.locator('[data-edge]')).toHaveCount(4)
+  await expect(pane).toContainText('大事な理由')
+  await pane.locator('[data-edge]').last().click({ force: true })
+  await pane.getByRole('button', { name: '解除' }).click()
+  await expect(pane.locator('[data-edge]')).toHaveCount(3)
+  await page.keyboard.press('Meta+z')
+  await expect(pane.locator('[data-edge]')).toHaveCount(4)
+  await expect(app.manuscript).toContainText('追記した文．')
+
+  // 7. 履歴が空になるまで ⌘Z を押し続けても、原稿は変わらない
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Meta+z')
+  await expect(pane.locator('[data-edge]')).toHaveCount(0)
+  await expect(app.manuscript).toContainText('追記した文．')
+
+  // 8. ⇧⌘Z で最初の矢印を戻せる
+  await page.keyboard.press('Meta+Shift+z')
+  await expect(pane.locator('[data-edge]')).toHaveCount(1)
+
+  // 9. 原稿に戻って ⌘Z を押すと、原稿の編集が取り消される
+  await app.caretAfter('追記した文．')
+  await page.keyboard.press('Meta+z')
+  await expect(app.manuscript).not.toContainText('追記した文．')
+})
+
+test('関連する段落の小窓で解除したあとも ⌘Z で戻り、原稿は変わらない', async ({ app, page }) => {
+  await link(app, [[TIME, '水晶発振器', TIME, 'NTPは']])
+  await app.caretAfter('逆は成り立たない．')
+  await page.keyboard.type('残る文．')
+  await expect(app.manuscript).toContainText('残る文．')
+
+  await page.locator('.link-mark').first().click()
+  const popup = page.getByRole('dialog', { name: '関連する段落' })
+  await expect(popup).toBeVisible()
+  await popup.getByRole('button', { name: '解除' }).click()
+  await expect(popup.locator('[data-unit]')).toHaveCount(0)
+  await expect(page.locator('.toast')).toContainText('論理関係を解除しました')
+  await page.keyboard.press('Meta+z')
+  await expect(popup.locator('[data-unit]')).toHaveCount(1)
+  await expect(app.manuscript).toContainText('残る文．')
+})
