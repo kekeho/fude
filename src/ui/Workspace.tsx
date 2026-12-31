@@ -1,4 +1,5 @@
 import { cmdKey } from '../platform/keys'
+import { redo as pmRedo, undo as pmUndo } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
 import { createPortal } from 'react-dom'
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
@@ -7,10 +8,13 @@ import { findBlock } from '../editor/flatten'
 import { shiftItem } from '../editor/outline'
 import { openAfter } from '../editor/room'
 import { Keeper } from '../history/keeper'
-import type { Ref } from '../logic/graph'
+import { isCanvasRef, type Ref } from '../logic/graph'
 import { settings as preferences, useSettings } from '../settings'
 import type { Evidence, Place } from '../sidecar/types'
 import { Bubble } from './Bubble'
+import type { CardEditorHost } from './CanvasCardEditor'
+import { CanvasDropOverlay, CanvasPlaceBanner } from './CanvasDropOverlay'
+import { CanvasPane } from './CanvasPane'
 import { ChapterPane, twinOf } from './ChapterPane'
 import { useCommands, type Commands } from './commands'
 import { useExport } from './Export'
@@ -25,8 +29,8 @@ import { Icon, type IconName } from './icons'
 import { Reasons } from './Reasons'
 import { SplitPane, SplitTools } from './SplitPane'
 import { Gutter, type Picking, type Opened as LinkOpened } from './Links'
-import { LogicPane } from './LogicPane'
-import { Lost, Margin, SectionNotes } from './Margin'
+import { LogicPane, type LogicView } from './LogicPane'
+import { Lost, Margin, SectionNotes, type Card as MarginCard } from './Margin'
 import { NotesLine } from './NotesSheet'
 import { Migrate } from './Migrate'
 import { NoteField, type Noting } from './NoteField'
@@ -57,8 +61,9 @@ import { nextTo, type Column, type Desk } from '../desk'
 const FigureEditor = lazy(() => import('./figure/FigureEditor').then((m) => ({ default: m.FigureEditor })))
 const CoverEditor = lazy(() => import('./cover/CoverEditor').then((m) => ({ default: m.CoverEditor })))
 
-type Pane = 'sources' | 'logic' | 'review' | 'history' | 'chapter' | 'twin'
+type Pane = 'canvas' | 'sources' | 'logic' | 'review' | 'history' | 'chapter' | 'twin'
 const PANES: { id: Exclude<Pane, 'chapter' | 'twin'>; name: string; icon: IconName; key: string }[] = [
+  { id: 'canvas', name: 'キャンバス', icon: 'canvas', key: keys('⌥⌘C') },
   { id: 'sources', name: '資料', icon: 'doc', key: keys('⌘1') },
   { id: 'logic', name: '論理関係', icon: 'graph', key: keys('⌘2') },
   { id: 'review', name: '校正', icon: 'review', key: keys('⌘3') },
@@ -96,8 +101,10 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   const [opened, setOpened] = useState<Opened | null>(null)
   const [picking, setPicking] = useState<Picking | null>(null)
   const [center, setCenter] = useState<Ref | null>(null)
-  /** 論理関係の欄に、パラグラフ設計表を出しているか。 */
-  const [table, setTable] = useStored('design', false)
+  /** 論理関係の欄の表示モード。 */
+  const [logicView, setLogicView] = useStored<LogicView>('logic-view', 'graph')
+  const [canvasExpanded, setCanvasExpanded] = useState(false)
+  const [canvasWidth, setCanvasWidth] = useStored('canvas-width', 640)
   const [range, setRange] = useState<ReviewRange>('chapter')
   const [tab, setTab] = useState<HistoryTab>('changes')
   const [pinned, setPinned] = useState<Ref | null>(null)
@@ -141,12 +148,23 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   const low = !slim && width < (double ? 2 * COLUMN - 100 : measure * (TOUCH ? 1 : 0.75) + 380 + EDGES)
   /** 対訳と2分割は、左右を同じ幅で並べる。サイドバーを出しても狭くならないときだけ、出したままにする。 */
   const half = double && !zen && !slim && !low
-  const wide = pane === 'logic' && table
+  const isCanvasSplit = pane === 'canvas' && !zen && !slim && !low
+  const wide = pane === 'logic' && logicView === 'table'
   /** 章のタブを出すか。iPhone は幅が足りず、Zen では本文だけにする。 */
   const tabbed = !slim && !zen
-  const paneWidth = half ? Math.floor((width - (side && width >= sideWidth + 2 * COLUMN ? sideWidth : 0)) / 2) : pane && !zen && !slim && !low ? wide ? Math.max(440, Math.min(720, width - measure - EDGES)) : Math.max(380, Math.min(480, beside >= 400 ? beside : width - measure - EDGES)) : 0
+  const paneWidth = half
+    ? Math.floor((width - (side && width >= sideWidth + 2 * COLUMN ? sideWidth : 0)) / 2)
+    : isCanvasSplit && canvasExpanded
+      ? Math.max(420, width - (side && width >= sideWidth + 680 ? sideWidth : 0))
+      : isCanvasSplit
+        ? Math.max(380, Math.min(canvasWidth, width - measure - EDGES))
+        : pane && !zen && !slim && !low
+          ? wide
+            ? Math.max(440, Math.min(720, width - measure - EDGES))
+            : Math.max(380, Math.min(480, beside >= 400 ? beside : width - measure - EDGES))
+          : 0
   // 右の欄を開いて狭くなるあいだは、サイドバーを畳む。本文の幅はいつも変えない。
-  const docked = side && !zen && width >= sideWidth + (half ? 2 * COLUMN : paneWidth + measure + EDGES)
+  const docked = side && !zen && (isCanvasSplit && canvasExpanded ? width >= sideWidth + 680 : width >= sideWidth + (half ? 2 * COLUMN : paneWidth + measure + EDGES))
   const over = peek && !docked && !zen
   const roomy = !half && width - (docked ? sideWidth : 0) - paneWidth >= measure + NOTES
   const zenNotes = width >= measure + 2 * 256
@@ -309,19 +327,22 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     setPane('sources')
   }
   const startPicking = (p: Picking) => {
-    desk.open(p.of.file)
+    if (!isCanvasRef(p.of)) desk.open(p.of.file)
     if (slim) (setPane(null), setSplit(false))
     setPicking(p)
   }
   const choose = (pos: number) => {
     const other = desk.unitHere(pos)
     if (!picking || !other) return
-    const reason = picking.as === 'premise' ? project.addEdge(other, picking.of) : project.addEdge(picking.of, other)
+    const [from, to] = picking.as === 'premise' ? [other, picking.of] : [picking.of, other]
+    const res = project.connectEdge(from, to)
     setPicking(null)
-    if (reason) return desk.say(reason)
-    // 元の段落に戻り、続けて理由を書けるようにする。
-    desk.open(picking.of.file)
-    setLinked({ ref: picking.of, fresh: project.logic.edges.at(-1)!.id })
+    if (!res.ok) return desk.say(res.reason)
+    // 元の段落に戻り、続けて理由を書けるようにする（着想カードなら原稿は切り替えない）。
+    if (!isCanvasRef(picking.of)) {
+      desk.open(picking.of.file)
+      setLinked({ ref: picking.of, fresh: res.id })
+    }
   }
 
   // ───── プレビュー ─────
@@ -472,13 +493,53 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     setRange('selection')
     setPane('review')
   }
-  useEffect(() => void (desk.showReview = () => setPane('review'), desk.addLanguage = () => setAdding(true), desk.openSettings = settings), [desk, settings])
+  useEffect(
+    () =>
+      void (
+        desk.showReview = () => setPane('review'),
+        desk.openCanvas = () => setPane('canvas'),
+        desk.addLanguage = () => setAdding(true),
+        desk.openSettings = settings
+      ),
+    [desk, settings],
+  )
+  useEffect(() => () => desk.canvasUI.reset(), [desk, project])
+  useEffect(() => {
+    if (pane === 'canvas' || (pane === 'logic' && logicView !== 'table')) {
+      if (!desk.columns.some((c) => c.editor.view.hasFocus())) desk.canvasUI.setActiveSurface('canvas')
+    } else {
+      desk.canvasUI.setActiveSurface('manuscript')
+    }
+  }, [desk, pane, logicView])
   const toggleSide = () => (docked ? setSide(false) : side || paneWidth ? setPeek(!over) : setSide(true))
 
-  // 標準の「取り消す」は WebKit の履歴を戻す。原稿の履歴はエディタが持つので、自分で動かす。
+  // 標準の「取り消す」は WebKit の履歴を戻す。原稿・カード内エディタ・キャンバスの履歴はそれぞれが持つので、フォーカス先に応じて動かす。
   const step = (which: 'undo' | 'redo') => () => {
-    if (document.activeElement?.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="range"])')) document.execCommand(which)
+    const active = document.activeElement
+    const cardHost = active?.closest<CardEditorHost>('.canvas-card-prosemirror')
+    if (cardHost?.__pmView) {
+      const fn = which === 'undo' ? pmUndo : pmRedo
+      fn(cardHost.__pmView.state, cardHost.__pmView.dispatch)
+      return
+    }
+    if (active?.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="range"])')) document.execCommand(which)
+    else if (desk.columns.some((c) => c.editor.view.hasFocus())) desk[which]()
+    else if ((pane === 'canvas' || (pane === 'logic' && logicView !== 'table')) && (active?.closest('.side-pane') || desk.canvasUI.state.activeSurface === 'canvas')) project.canvasStore[which]()
     else desk[which]()
+  }
+  const placeOnCanvas = (ref: Ref) => {
+    desk.placeBlockOnCanvas(ref, { focus: true })
+    setPane('canvas')
+  }
+  const placeSourceOnCanvas = (source: string) => {
+    desk.placeSourceOnCanvas(source, { focus: true })
+    setPane('canvas')
+  }
+  const placeMarginOnCanvas = (c: MarginCard) => {
+    const marginFile = left.path || path
+    if (c.evidence) desk.placeEvidenceOnCanvas(marginFile, c.evidence, { focus: true })
+    else desk.placeNoteOnCanvas(marginFile, c.note, { focus: true })
+    setPane('canvas')
   }
   const { cover, drawing } = desk
   /** 原稿の上に、表紙か図の画面を重ねている。 */
@@ -517,9 +578,10 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
     zen: () => toggleZen(!zen),
     sources: () => toggle('sources'),
     logic: () => toggle('logic'),
+    canvas: () => toggle('canvas'),
     design: () => {
-      if (pane === 'logic' && table) return toggle('logic')
-      setTable(true)
+      if (pane === 'logic' && logicView === 'table') return toggle('logic')
+      setLogicView('table')
       if (pane !== 'logic') toggle('logic')
     },
     review: () => toggle('review'),
@@ -599,12 +661,13 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
           cover: () => (drawing ? openCover() : undefined),
           back: desk.closeCover.bind(desk),
           'close-tab': desk.closeCover.bind(desk),
-          ...Object.fromEntries(['find-book', 'find-all', 'beside', 'export', 'zen', 'sources', 'logic', 'design', 'review', 'history', 'record', 'next-blank', 'twin', 'language', 'lift-drafts', 'lower-drafts'].filter((id) => commands[id]).map((id) => [id, out(commands[id]!)])),
+          ...Object.fromEntries(['find-book', 'find-all', 'beside', 'export', 'zen', 'sources', 'logic', 'canvas', 'design', 'review', 'history', 'record', 'next-blank', 'twin', 'language', 'lift-drafts', 'lower-drafts'].filter((id) => commands[id]).map((id) => [id, out(commands[id]!)])),
         }
       : commands,
   )
   useKey((e) => {
     if (e.key !== 'Escape' || migrating || covering) return
+    else if (desk.canvasUI.state.placing) desk.canvasUI.cancelPlacingIdea()
     else if (picking) setPicking(null)
     else if (linking) setLinking(null)
     else if (speaker.playing) speaker.stop()
@@ -804,8 +867,9 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
         <div className="work" style={widths} inert={covering}>
           <div className="col">
           {tabbed && tabs(left, pane === 'twin' && <span className="lang">{languageName(project.editionOf(left.path).lang)}</span>)}
-          <main className="sheet" ref={sheet}>
+          <main className="sheet" ref={sheet} onMouseDownCapture={() => desk.canvasUI.setActiveSurface('manuscript')} onFocusCapture={() => desk.canvasUI.setActiveSurface('manuscript')}>
             {search && createPortal(<FindBar finding={search} close={() => setSearch(null)} />, finder)}
+            <CanvasPlaceBanner />
             {!clashRight && clash}
             {TOUCH && !!git.state?.remote && !!git.state.behind && (
               <div className="banner" role="status">
@@ -833,8 +897,9 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
               </div>
             )}
             <div ref={page} className="page" {...onPage}>
-              {inPage(desk, <Gutter open={linked} setOpen={setLinked} barred={pane === 'history' && tab === 'past' ? pinned : null} pick={startPicking} lay={(r) => (setCenter(r), setTable(false), setPane('logic'))} past={past} reasons={reasons} note={note} read={() => void read()} review={review} shift={shift} />)}
-              {withMargin && notes && <Margin openEvidence={openEvidence} nowOnly={zen} done={finished && !zen} />}
+              {inPage(desk, <Gutter open={linked} setOpen={setLinked} barred={pane === 'history' && tab === 'past' ? pinned : null} pick={startPicking} lay={(r) => (setCenter(r), setLogicView('side'), setPane('logic'))} canvas={placeOnCanvas} past={past} reasons={reasons} note={note} read={() => void read()} review={review} shift={shift} />)}
+              <CanvasDropOverlay />
+              {withMargin && notes && <Margin openEvidence={openEvidence} placeOnCanvas={placeMarginOnCanvas} nowOnly={zen} done={finished && !zen} />}
             </div>
             {TOUCH && !zen && <NextChapter col={left} />}
             {!zen && (!desk.twin || desk.split) && !onRight && <Lost />}
@@ -842,7 +907,8 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
           </main>
           </div>
           {!zen && pane && (
-            <aside className={`side-pane${slim ? ' is-cover' : low ? ' is-bottom' : ''}`}>
+            <aside className={`side-pane${slim ? ' is-cover' : low ? ' is-bottom' : ''}${isCanvasSplit && canvasExpanded ? ' is-expanded' : ''}`}>
+              {isCanvasSplit && !canvasExpanded && <PaneResizer width={canvasWidth} set={(w) => setCanvasWidth(Math.round(Math.max(380, Math.min(width - 340, w))))} />}
               {(slim || low) && !double && (
                 <header className="cover-head">
                   <h2>{pane === 'chapter' ? t('横に表示した章') : t(PANES.find((p) => p.id === pane)!.name)}</h2>
@@ -851,9 +917,31 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
                   </button>
                 </header>
               )}
-              {!TOUCH && notes && !roomy && !double && <SectionNotes openEvidence={openEvidence} />}
+              {!TOUCH && notes && !roomy && !double && pane !== 'canvas' && <SectionNotes openEvidence={openEvidence} />}
               <Guard key={pane} close={shut}>
-              {pane === 'sources' && <SourcesPane linking={linking} linked={() => (setLinking(null), slim && setPane(null))} opened={opened} setOpened={setOpened} cite={setCiting} index={setIndexing} refFocus={refFocus} />}
+              {pane === 'canvas' && (
+                <section className="pane canvas-pane" aria-label={t('キャンバス')}>
+                  <header>
+                    <h2>{t('キャンバス')}</h2>
+                    <span className="grow" />
+                    {!slim && !low && (
+                      <button type="button" className="btn is-small" title={canvasExpanded ? t('原稿と並べる') : t('広く表示')} onClick={() => setCanvasExpanded(!canvasExpanded)}>
+                        <Icon name={canvasExpanded ? 'collapse' : 'expand'} />
+                        {canvasExpanded ? t('原稿と並べる') : t('広く表示')}
+                      </button>
+                    )}
+                  </header>
+                  <CanvasPane
+                    openSource={(source, show) => {
+                      setOpened({ source, show: show ?? null })
+                      setPane('sources')
+                    }}
+                    addReference={addReference}
+                    openReferences={openReferences}
+                  />
+                </section>
+              )}
+              {pane === 'sources' && <SourcesPane linking={linking} linked={() => (setLinking(null), slim && setPane(null))} opened={opened} setOpened={setOpened} cite={setCiting} index={setIndexing} refFocus={refFocus} placeOnCanvas={placeSourceOnCanvas} />}
               {pane === 'chapter' && mirror && <ChapterPane path={desk.aside} set={(path) => desk.putBeside(path)} tate={tate} setTate={setTate} />}
               {pane === 'chapter' && !mirror && (
                 <SplitPane
@@ -870,7 +958,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
                 />
               )}
               {pane === 'twin' && <TwinPane folder={editions.some((e) => e.folder && e.folder === language) ? language : editions[1]?.folder ?? ''} close={parallel} glossary={() => setGlossary(true)} survey={() => setSurvey(true)} />}
-              {pane === 'logic' && <LogicPane key={center?.block ?? ''} focus={center} setFocus={setCenter} pick={startPicking} table={table} setTable={setTable} />}
+              {pane === 'logic' && <LogicPane key={center?.block ?? ''} focus={center} setFocus={setCenter} pick={startPicking} view={logicView} setView={setLogicView} openCanvas={() => setPane('canvas')} />}
               {pane === 'review' && <ReviewPane range={range} setRange={setRange} problems={problems} variants={variants} addTerm={() => setNaming('')} />}
               {pane === 'history' && <HistoryPane git={git} sync={sync} keeper={keeper} tab={tab} setTab={setTab} pinned={pinned} pin={setPinned} writing={writing} wrote={() => setWriting(0)} />}
               </Guard>
@@ -1069,6 +1157,24 @@ function Resizer({ style, width, set }: { style: React.CSSProperties; width: num
       }}
       onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && set(e.clientX)}
       onDoubleClick={() => set(SIDE)}
+    />
+  )
+}
+
+function PaneResizer({ width, set }: { width: number; set: (w: number) => void }) {
+  return (
+    <div
+      className="pane-resizer"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t('キャンバスの幅')}
+      aria-valuenow={width}
+      onPointerDown={(e) => {
+        e.preventDefault()
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && set(window.innerWidth - e.clientX)}
+      onDoubleClick={() => set(520)}
     />
   )
 }

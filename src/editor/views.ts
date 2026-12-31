@@ -139,7 +139,7 @@ const wrapper =
       const attr = (e.target as HTMLElement).closest<HTMLElement>('[data-attr]')?.dataset.attr
       const pos = getPos()
       e.preventDefault()
-      if ((e.target as HTMLElement).closest('[data-draw]') && view.editable) return refs.draw(current.attrs.bid)
+      if ((e.target as HTMLElement).closest('[data-draw]') && view.editable) return refs.draw((current.attrs.bid as string | null) ?? null, String(current.attrs.src ?? ''), view)
       if (attr && pos !== undefined) editField(view, pos, attr)
     })
     return {
@@ -230,12 +230,14 @@ export const views: Record<string, NodeViewConstructor> = {
     delete draw.dataset.attr
     draw.dataset.draw = ''
     let shown = ''
-    img.addEventListener('dblclick', () => draw.isConnected && !draw.hidden && view.editable && refs.draw(img.closest<HTMLElement>('figure')!.dataset.bid!))
+    let latestSrc = String(node.attrs.src ?? '')
+    img.addEventListener('dblclick', () => draw.isConnected && !draw.hidden && view.editable && refs.draw(img.closest<HTMLElement>('figure')?.dataset.bid ?? null, latestSrc))
     return wrapper(
       'figure',
       'figcaption',
       ({ dom, head }, n) => {
         const { src } = n.attrs
+        latestSrc = String(src ?? '')
         const key = `${src}#${refs.stamp(src, view)}`
         if (key !== shown) {
           shown = key

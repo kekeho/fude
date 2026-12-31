@@ -23,6 +23,8 @@ export interface Wording {
   to: Version
   /** この次の版で、似ていないほど大きく書き換えた。 */
   far?: boolean
+  /** 思考のキャンバスの着想カードから引き継いだ履歴。 */
+  origin?: boolean
 }
 
 /** 似ているといえる下限。これより違えば、別の段落とみなしてたどるのをやめる。 */

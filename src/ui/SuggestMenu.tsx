@@ -1,3 +1,5 @@
+import type { EditorState } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { INLINE_INSERTS, INSERTS, insertBlock, insertInline } from '../editor/extensions'
 import { shortCite } from '../qmd/bib'
@@ -18,9 +20,29 @@ interface Option {
 }
 
 /** `@` で章・節・図表などの参照、`/` で要素や文献メニューを選ぶ。 */
-export function SuggestMenu({ note, addReference, openReferences }: { note: () => void; addReference: (query: string) => void; openReferences: (key?: string) => void }) {
+export function SuggestMenu({
+  note,
+  addReference,
+  openReferences,
+  editorView,
+  editorState,
+  onPickFigure,
+  onDrawFigure,
+  cardMode = false,
+}: {
+  note?: () => void
+  addReference: (query: string) => void
+  openReferences: (key?: string) => void
+  editorView?: EditorView
+  editorState?: EditorState
+  onPickFigure?: () => void
+  onDrawFigure?: () => void
+  cardMode?: boolean
+}) {
   const desk = useDesk()
-  const { state, view, project } = desk
+  const { project } = desk
+  const view = editorView ?? desk.view
+  const state = editorState ?? desk.state
   const { selection } = state
   const [on, setOn] = useState(0)
   const [closed, setClosed] = useState('')
@@ -55,12 +77,36 @@ export function SuggestMenu({ note, addReference, openReferences }: { note: () =
       return [...inlines, ...(hit(bib.name, bib.words) ? [bib] : [])]
     }
     if (trigger.kind === 'insert') {
-      const blocks = INSERTS.filter((i) => (!i.onlyWhenTyped || q.length > 0) && hit(i.key, i.name, t(i.name), i.words)).map((i) => ({ key: i.key, kind: '', name: t(i.name), more: '', run: i.key === 'draw' || i.key === 'figure' ? () => (view.dispatch(state.tr.delete(trigger.from, trigger.to)), i.key === 'draw' ? void desk.drawFigure() : desk.pickFigure()) : () => insertBlock(view, i.key, trigger.from, trigger.to) }))
+      const blocks = INSERTS.filter((i) => (!i.onlyWhenTyped || q.length > 0) && hit(i.key, i.name, t(i.name), i.words, i.key === 'draw' ? t('画像') : ''))
+        .sort((a, b) => {
+          const exactA = a.name.toLowerCase() === q || t(a.name).toLowerCase() === q ? 0 : 1
+          const exactB = b.name.toLowerCase() === q || t(b.name).toLowerCase() === q ? 0 : 1
+          return exactA - exactB
+        })
+        .map((i) => ({
+        key: i.key,
+        kind: '',
+        name: t(i.name),
+        more: i.key === 'draw' ? t('作図ツール') : i.key === 'figure' ? t('ファイルを選ぶ') : '',
+        run:
+          i.key === 'draw' || i.key === 'figure'
+            ? () => (
+                view.dispatch(state.tr.delete(trigger.from, trigger.to)),
+                i.key === 'draw'
+                  ? cardMode && onDrawFigure
+                    ? onDrawFigure()
+                    : void desk.drawFigure()
+                  : cardMode && onPickFigure
+                    ? onPickFigure()
+                    : desk.pickFigure()
+              )
+            : () => insertBlock(view, i.key, trigger.from, trigger.to),
+      }))
       const others = [
         { key: 'bib', kind: '', name: t('文献'), more: '', words: 'ぶんけん いんよう bib cite literature', run: openBibPicker },
         { key: '@', kind: '', name: t('参照'), more: '@', words: 'さんしょう ref', run: () => view.dispatch(state.tr.insertText('@', trigger.from, trigger.to)) },
         { key: 'refs', kind: '', name: t('文献一覧を開く'), more: '', words: 'ぶんけん いちらん かんり bib ref references list literature', run: () => (view.dispatch(state.tr.delete(trigger.from, trigger.to)), openReferences()) },
-        { key: 'note', kind: '', name: t('この節にメモを追加'), more: TOUCH ? '' : keys('⇧⌘M'), words: 'めも memo note', run: () => (view.dispatch(state.tr.delete(trigger.from, trigger.to)), note()) },
+        ...(!cardMode && note ? [{ key: 'note', kind: '', name: t('この節にメモを追加'), more: TOUCH ? '' : keys('⇧⌘M'), words: 'めも memo note', run: () => (view.dispatch(state.tr.delete(trigger.from, trigger.to)), note()) }] : []),
       ]
       return [...blocks, ...others.filter((o) => hit(o.name, o.words))]
     }
@@ -123,6 +169,8 @@ export function SuggestMenu({ note, addReference, openReferences }: { note: () =
     return (
       <CitePicker
         pos={pickingBib}
+        view={view}
+        cardMode={cardMode}
         close={(focus = true) => (setPickingBib(null), focus && view.focus())}
         add={(query) => (setPickingBib(null), addReference(query))}
       />
@@ -156,9 +204,9 @@ export function SuggestMenu({ note, addReference, openReferences }: { note: () =
 }
 
 /** `/` の「文献」から開く文献ピッカー。既存の文献を絞り込んで引用するか、その場で検索・追加する。 */
-function CitePicker({ pos, close, add }: { pos: number; close: (focus?: boolean) => void; add: (query: string) => void }) {
+function CitePicker({ pos, view, cardMode, close, add }: { pos: number; view: EditorView; cardMode: boolean; close: (focus?: boolean) => void; add: (query: string) => void }) {
   const desk = useDesk()
-  const { view, project } = desk
+  const { project } = desk
   const [query, setQuery] = useState('')
   const [on, setOn] = useState(0)
   const box = useRef<HTMLDivElement>(null)
@@ -184,7 +232,12 @@ function CitePicker({ pos, close, add }: { pos: number; close: (focus?: boolean)
         name: plainTex(b.title) || b.key,
         more: shortCite({ ...b, author: plainTex(b.author) }),
         run: () => {
-          desk.cite(b.key)
+          if (cardMode) {
+            const { from, to } = view.state.selection
+            view.dispatch(view.state.tr.replaceWith(from, to, view.state.schema.node('cite', { raw: `[@${b.key}]` })).scrollIntoView())
+          } else {
+            desk.cite(b.key)
+          }
           close(true)
         },
       }))

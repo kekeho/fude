@@ -142,6 +142,8 @@ interface Meta {
   evidence?: { id: string }[]
   findings?: { id: string }[]
   edges?: { id: string }[]
+  cards?: { id: string }[]
+  groups?: { id: string }[]
 }
 const read = (text: string | null): Meta => {
   try {
@@ -159,7 +161,7 @@ export function compareMeta(before: string | null, after: string | null) {
     const now = new Map((b[key] ?? []).map((x) => [x.id, JSON.stringify(x)]))
     return [...now].filter(([id, x]) => old.get(id) !== x).length + [...old.keys()].filter((id) => !now.has(id)).length
   }
-  return { notes: count('notes'), evidence: count('evidence'), findings: count('findings'), edges: count('edges') }
+  return { notes: count('notes'), evidence: count('evidence'), findings: count('findings'), edges: count('edges'), cards: count('cards'), groups: count('groups') }
 }
 
 /** 一言を書かなかったときの文。変わった章と節の名から作る。 */

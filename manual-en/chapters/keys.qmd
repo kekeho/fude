@@ -28,6 +28,7 @@
 | Move a paragraph up, down | Control+⌘↑, ↓ |
 | Read aloud from here | ⇧⌘R |
 | Paragraph Plan | Option+⌘P |
+| Open or close Canvas | Option+⌘C |
 | Edit translations side by side | Option+⌘T |
 | Apply a draft translation, mark as checked | ⌘Return |
 
@@ -40,5 +41,16 @@
 | Commit | ⇧⌘S |
 
 : Finishing {#tbl-keys-finish}
+
+## Thinking Canvas {#sec-keys-canvas}
+
+| Action | Key |
+|:--|:--|
+| Add a card | N |
+| Add a group | G |
+| Switch arrow type while drawing | Hold Option while dragging |
+| Undo, redo on canvas | ⌘Z, ⇧⌘Z |
+
+: Thinking Canvas {#tbl-keys-canvas}
 
 On Windows and Linux, use Ctrl in place of ⌘ and Alt in place of Option. To move a paragraph, press Ctrl+Alt+↑ or ↓.

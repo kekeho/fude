@@ -1,4 +1,5 @@
 import { legible } from '../history/diff'
+import { isCanvasRef } from '../logic/graph'
 import { Pieces } from './Diff'
 import { Reading } from './Unit'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -575,7 +576,7 @@ function Stale() {
                 {t('確認済みにする')}
               </button>
               <button type="button" className="btn is-small" onClick={() => desk.reveal(edge.from.file, { block: edge.from.block, quote: null })}>
-                {t('前提の段落を表示')}
+                {isCanvasRef(edge.from) ? t('キャンバスで表示') : t('前提の段落を表示')}
               </button>
             </div>
           </article>

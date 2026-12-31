@@ -1,10 +1,14 @@
 import { cmdKey } from '../platform/keys'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { validateCanvasLogicCommit } from '../history/commitGuard'
 import { compareChapter, compareMeta, describe, weigh, type Change } from '../history/compare'
 import type { Keeper } from '../history/keeper'
 import { span, when } from '../history/when'
-import type { Ref } from '../logic/graph'
+import { readCanvas } from '../canvas/model'
+import { CANVAS_FILE, LOGIC_FILE, readLogic, type Ref } from '../logic/graph'
 import type { Commit, FileChange } from '../platform/backend'
+import { sidecarPath } from '../project'
+import { readSidecar } from '../sidecar/types'
 import { ChangeCard } from './Diff'
 import { composing, useDesk } from './hooks'
 import { Icon } from './icons'
@@ -124,7 +128,8 @@ interface Changed {
   lifted: number
 }
 
-const isMeta = (path: string) => path.startsWith('.fude/')
+const isCanvas = (path: string) => path === CANVAS_FILE
+const isMeta = (path: string) => path.startsWith('.fude/') && !isCanvas(path)
 const isManuscript = (path: string) => path.endsWith('.qmd')
 const isCover = (path: string) => path.startsWith('cover/')
 
@@ -211,6 +216,37 @@ function useMeta(git: GitView): string {
   return text
 }
 
+/** キャンバスの変化を、数でまとめる。 */
+function useCanvasMeta(git: GitView): string {
+  const desk = useDesk()
+  const { head, changes } = git.state!
+  const [text, setText] = useState('')
+  useEffect(() => {
+    let live = true
+    const entry = changes.find((c) => isCanvas(c.path))
+    if (!entry) {
+      setText('')
+      return
+    }
+    const { backend } = desk.project
+    void Promise.all([
+      head && entry.kind !== 'new' ? backend.git.show(head, entry.path, false).catch(() => null) : Promise.resolve(null),
+      entry.kind === 'deleted' ? Promise.resolve(null) : backend.readText(entry.path).catch(() => null),
+    ]).then(([before, after]) => {
+      if (!live) return
+      const diff = compareMeta(before, after)
+      const parts = [
+        [diff.cards, t('カード')],
+        [diff.groups, t('グループ')],
+        [diff.edges, t('ゆるい')],
+      ] as const
+      setText(parts.flatMap(([n, name]) => (n ? [`${name} ${n}`] : [])).join(t('、')))
+    })
+    return () => void (live = false)
+  }, [git.stamp, head])
+  return text
+}
+
 const signed = (n: number) => (n > 0 ? t('＋{n}字', { n }) : n < 0 ? t('−{n}字', { n: -n }) : '')
 
 function Changes({ git, keeper, writing, wrote }: { git: GitView; keeper: Keeper; writing: number; wrote: () => void }) {
@@ -219,8 +255,10 @@ function Changes({ git, keeper, writing, wrote }: { git: GitView; keeper: Keeper
   const state = git.state!
   const changed = useChanged(git)
   const meta = useMeta(git)
+  const canvasMeta = useCanvasMeta(git)
   const [off, setOff] = useState<ReadonlySet<string>>(new Set())
   const [withMeta, setWithMeta] = useState(true)
+  const [withCanvas, setWithCanvas] = useState(true)
   const [withCover, setWithCover] = useState(true)
   const [withParts, setWithParts] = useState(true)
   const [extra, setExtra] = useState<ReadonlySet<string>>(new Set())
@@ -250,15 +288,28 @@ function Changes({ git, keeper, writing, wrote }: { git: GitView; keeper: Keeper
 
   const nothing = !!state.head && !ofBook(state.changes, project.isPart)
   const metas = state.changes.filter((c) => isMeta(c.path)).map((c) => c.path)
+  const canvases = state.changes.filter((c) => isCanvas(c.path)).map((c) => c.path)
   const covers = state.changes.filter((c) => isCover(c.path)).map((c) => c.path)
   const parts = state.changes.filter((c) => !isManuscript(c.path) && project.isPart(c.path)).map((c) => c.path)
-  const others = state.changes.filter((c) => !isMeta(c.path) && !isManuscript(c.path) && !isCover(c.path) && !project.isPart(c.path))
+  const others = state.changes.filter((c) => !isMeta(c.path) && !isCanvas(c.path) && !isManuscript(c.path) && !isCover(c.path) && !project.isPart(c.path))
   const picked = (changed ?? []).filter((c) => !off.has(c.path))
   const suggestion = useMemo(
-    () => (!state.head ? t('最初のコミット') : !picked.length && withCover && covers.length ? t('表紙を編集') : !picked.length && withParts && parts.length ? describeParts(parts) : describe(picked.map((c) => ({ title: project.chapter(c.path) ? project.title(c.path) : c.path, changes: c.changes, lifted: c.lifted })), withMeta && metas.length > 0)),
-    [changed, off, withMeta, withCover, withParts, state.head, metas.length, covers.length, parts.join()],
+    () =>
+      !state.head
+        ? t('最初のコミット')
+        : !picked.length && !withMeta && withCanvas && canvases.length
+          ? t('キャンバスを編集')
+          : !picked.length && withCover && covers.length
+            ? t('表紙を編集')
+            : !picked.length && withParts && parts.length
+              ? describeParts(parts)
+              : describe(
+                  picked.map((c) => ({ title: project.chapter(c.path) ? project.title(c.path) : c.path, changes: c.changes, lifted: c.lifted })),
+                  (withMeta && metas.length > 0) || (withCanvas && canvases.length > 0),
+                ),
+    [changed, off, withMeta, withCanvas, withCover, withParts, state.head, metas.length, canvases.length, covers.length, parts.join()],
   )
-  const paths = [...picked.map((c) => c.path), ...(withMeta ? metas : []), ...(withCover ? covers : []), ...(withParts ? parts : []), ...others.filter((c) => extra.has(c.path)).map((c) => c.path)]
+  const paths = [...picked.map((c) => c.path), ...(withMeta ? metas : []), ...(withCanvas ? canvases : []), ...(withCover ? covers : []), ...(withParts ? parts : []), ...others.filter((c) => extra.has(c.path)).map((c) => c.path)]
   const flip = (set: ReadonlySet<string>, path: string) => {
     const next = new Set(set)
     if (!next.delete(path)) next.add(path)
@@ -275,17 +326,46 @@ function Changes({ git, keeper, writing, wrote }: { git: GitView; keeper: Keeper
       const latest = await git.refresh()
       if (!latest) throw new Error(t('履歴を読み込めません。'))
       const qmd = latest.changes.filter((c) => isManuscript(c.path) && !off.has(c.path)).map((c) => c.path)
-      const meta = withMeta ? latest.changes.filter((c) => isMeta(c.path)).map((c) => c.path) : []
+      const excludedChapters = latest.changes.filter((c) => isManuscript(c.path) && off.has(c.path)).map((c) => c.path)
+      const excludedSidecars = new Set(excludedChapters.map(sidecarPath))
+      const meta = withMeta ? latest.changes.filter((c) => isMeta(c.path) && !excludedSidecars.has(c.path)).map((c) => c.path) : []
+      const canvas = withCanvas ? latest.changes.filter((c) => isCanvas(c.path)).map((c) => c.path) : []
       const cover = withCover ? latest.changes.filter((c) => isCover(c.path)).map((c) => c.path) : []
       const part = withParts ? latest.changes.filter((c) => !isManuscript(c.path) && project.isPart(c.path)).map((c) => c.path) : []
       const rest = latest.changes.filter((c) => extra.has(c.path)).map((c) => c.path)
-      if (!qmd.length && !meta.length && !cover.length && !part.length && !rest.length) desk.say(t('前回のコミットから変更はありません'))
+      if (canvas.length > 0 || meta.includes(LOGIC_FILE)) {
+        const readHead = (file: string) =>
+          latest.head ? project.backend.git.show(latest.head, file, false).catch(() => null) : Promise.resolve(null)
+        const [headCanvasRaw, headLogicRaw, diskCanvasRaw, diskLogicRaw] = await Promise.all([
+          readHead(CANVAS_FILE),
+          readHead(LOGIC_FILE),
+          canvas.length > 0 ? project.backend.readText(CANVAS_FILE).catch(() => null) : Promise.resolve(null),
+          meta.includes(LOGIC_FILE) ? project.backend.readText(LOGIC_FILE).catch(() => null) : Promise.resolve(null),
+        ])
+        const headCanvas = readCanvas(headCanvasRaw)
+        const headLogic = readLogic(headLogicRaw)
+        const guardError = await validateCanvasLogicCommit({
+          includeCanvas: canvas.length > 0,
+          includeLogic: meta.includes(LOGIC_FILE),
+          includedMeta: new Set(meta),
+          excludedChapters: new Set(excludedChapters),
+          headCanvas,
+          nextCanvas: canvas.length > 0 ? readCanvas(diskCanvasRaw) : headCanvas,
+          headLogic,
+          nextLogic: meta.includes(LOGIC_FILE) ? readLogic(diskLogicRaw) : headLogic,
+          sidecarPath,
+          readHeadSidecar: async (chPath) => readSidecar(await readHead(sidecarPath(chPath))),
+          titleOf: (chPath) => (project.chapter(chPath) ? project.title(chPath) : chPath),
+        })
+        if (guardError) throw new Error(guardError)
+      }
+      if (!qmd.length && !meta.length && !canvas.length && !cover.length && !part.length && !rest.length) desk.say(t('前回のコミットから変更はありません'))
       else {
-        await project.backend.git.commit(message.trim() || suggestion || t('原稿を編集'), [...qmd, ...meta, ...cover, ...part, ...rest])
+        await project.backend.git.commit(message.trim() || suggestion || t('原稿を編集'), [...qmd, ...meta, ...canvas, ...cover, ...part, ...rest])
         setMessage('')
         setOff(new Set())
         setExtra(new Set())
-        desk.say(t('コミットしました（{what}）', { what: [qmd.length && howMany(qmd, project.order), meta.length && t('メモなど'), cover.length && t('表紙'), part.length && t('図・文献・設定'), rest.length && t('その他{n}ファイル', { n: rest.length })].filter(Boolean).join(t('、')) }))
+        desk.say(t('コミットしました（{what}）', { what: [qmd.length && howMany(qmd, project.order), meta.length && t('メモなど'), canvas.length && t('キャンバス'), cover.length && t('表紙'), part.length && t('図・文献・設定'), rest.length && t('その他{n}ファイル', { n: rest.length })].filter(Boolean).join(t('、')) }))
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -336,6 +416,14 @@ function Changes({ git, keeper, writing, wrote }: { git: GitView; keeper: Keeper
               <Icon name="note" />
               <span className="t">{t('メモ・根拠・論理関係')}</span>
               <span className="count num">{meta}</span>
+            </label>
+          )}
+          {canvases.length > 0 && (
+            <label className="change">
+              <input type="checkbox" checked={withCanvas} onChange={() => setWithCanvas(!withCanvas)} />
+              <Icon name="canvas" />
+              <span className="t">{t('キャンバス')}</span>
+              <span className="count num">{canvasMeta}</span>
             </label>
           )}
           {covers.length > 0 && (

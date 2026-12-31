@@ -2,7 +2,7 @@ import dagre from '@dagrejs/dagre'
 import { useMemo, useRef, useState } from 'react'
 import { topicSentence } from '../editor/outline'
 import { qmdInlineHtml } from '../editor/render'
-import { consequences, premises, refKey, topological, type Edge, type Ref } from '../logic/graph'
+import { consequences, isCanvasRef, premises, refKey, topological, toRef, type Edge, type Ref } from '../logic/graph'
 import { divLabel } from '../qmd/attrs'
 import { AskDesign, DesignTable } from './Design'
 import { composing, useDesk } from './hooks'
@@ -10,26 +10,43 @@ import type { Picking } from './Links'
 import { UnitCard } from './Unit'
 import { t, keys } from '../i18n'
 
-export function LogicPane({ focus, setFocus, pick, table, setTable }: { focus: Ref | null; setFocus: (r: Ref | null) => void; pick: (p: Picking) => void; table: boolean; setTable: (on: boolean) => void }) {
+export type LogicView = 'graph' | 'side' | 'table'
+
+export function LogicPane({
+  focus,
+  setFocus,
+  pick,
+  view,
+  setView,
+  openCanvas,
+}: {
+  focus: Ref | null
+  setFocus: (r: Ref | null) => void
+  pick: (p: Picking) => void
+  view: LogicView
+  setView: (v: LogicView) => void
+  openCanvas: () => void
+}) {
   const desk = useDesk()
-  const [last, setLast] = useState<'side' | 'graph'>(focus ? 'side' : 'graph')
-  const view = table ? 'table' : last
-  const setView = (v: 'side' | 'graph') => (setTable(false), setLast(v))
   const [picked, setPicked] = useState<string[]>([])
   const center = focus ?? desk.unitHere()
+  const switchView = (v: LogicView) => {
+    desk.canvasUI.setActiveSurface(v === 'table' ? 'manuscript' : 'canvas')
+    setView(v)
+  }
   return (
-    <section className="pane" aria-label={t('論理関係')}>
+    <section className="pane logic-pane" aria-label={t('論理関係')} onPointerDown={() => desk.canvasUI.setActiveSurface(view === 'table' ? 'manuscript' : 'canvas')}>
       <header>
-        <button type="button" className={`btn${view === 'graph' ? ' is-on' : ''}`} aria-pressed={view === 'graph'} onClick={() => setView('graph')}>
+        <button type="button" className={`btn${view === 'graph' ? ' is-on' : ''}`} aria-pressed={view === 'graph'} onClick={() => switchView('graph')}>
           {t('全体図')}
         </button>
-        <button type="button" className={`btn${view === 'side' ? ' is-on' : ''}`} aria-pressed={view === 'side'} onClick={() => (setPicked([]), setView('side'))}>
+        <button type="button" className={`btn${view === 'side' ? ' is-on' : ''}`} aria-pressed={view === 'side'} onClick={() => (setPicked([]), switchView('side'))}>
           {t('並べて表示')}
         </button>
-        <button type="button" className={`btn${table ? ' is-on' : ''}`} aria-pressed={table} title={`${t('段落ごとのトピックセンテンスと役割を、表で表示')} ${keys('⌥⌘P')}`} onClick={() => setTable(true)}>
+        <button type="button" className={`btn${view === 'table' ? ' is-on' : ''}`} aria-pressed={view === 'table'} title={`${t('段落ごとのトピックセンテンスと役割を、表で表示')} ${keys('⌥⌘P')}`} onClick={() => switchView('table')}>
           {t('パラグラフ設計表')}
         </button>
-        {table && (
+        {view === 'table' && (
           <>
             <span className="grow" />
             <AskDesign />
@@ -44,25 +61,21 @@ export function LogicPane({ focus, setFocus, pick, table, setTable }: { focus: R
       {view === 'table' ? (
         <DesignTable />
       ) : view === 'graph' ? (
-        <Graph picked={picked} setPicked={setPicked} open={(r) => (setPicked([]), setFocus(r), setView('side'))} />
+        <Graph picked={picked} setPicked={setPicked} open={(r) => (setPicked([]), setFocus(r), setView('side'))} openCanvas={openCanvas} />
       ) : (
-        <div className="body">{picked.length > 1 ? <Lined keys={picked} /> : center ? <Around center={center} setFocus={setFocus} pick={pick} /> : <p className="empty">{t('原稿の段落にカーソルを置いてください。')}</p>}</div>
+        <div className="body">{picked.length > 1 ? <Lined keys={picked} openCanvas={openCanvas} /> : center ? <Around center={center} setFocus={setFocus} pick={pick} openCanvas={openCanvas} /> : <p className="empty">{t('原稿の段落にカーソルを置いてください。')}</p>}</div>
       )}
     </section>
   )
 }
 
 /** 選んだ段落を、前提が先に来る順に並べる。 */
-function Lined({ keys }: { keys: string[] }) {
+function Lined({ keys, openCanvas }: { keys: string[]; openCanvas: () => void }) {
   const desk = useDesk()
   const order = topological(desk.project.logic.edges, inBookOrder(desk.project.order, keys, (r) => position(desk, r)))
-  return order.map((k) => <UnitCard key={k} block={toRef(k)} />)
+  return order.map((k) => <UnitCard key={k} block={toRef(k)} onOpenCanvas={openCanvas} />)
 }
 
-const toRef = (key: string): Ref => {
-  const at = key.lastIndexOf('#')
-  return { file: key.slice(0, at), block: key.slice(at + 1) }
-}
 const position = (desk: ReturnType<typeof useDesk>, r: Ref) => {
   let at = Number.MAX_SAFE_INTEGER
   desk.project.chapters.get(r.file)?.doc.descendants((n, pos) => {
@@ -79,7 +92,7 @@ const inBookOrder = (files: string[], keys: string[], pos: (r: Ref) => number) =
     .map((x) => x.k)
 
 /** 1つの段落の、前提と帰結を上下に並べる。 */
-function Around({ center, setFocus, pick }: { center: Ref; setFocus: (r: Ref | null) => void; pick: (p: Picking) => void }) {
+function Around({ center, setFocus, pick, openCanvas }: { center: Ref; setFocus: (r: Ref | null) => void; pick: (p: Picking) => void; openCanvas: () => void }) {
   const desk = useDesk()
   const [deep, setDeep] = useState(false)
   const { edges } = desk.project.logic
@@ -87,8 +100,8 @@ function Around({ center, setFocus, pick }: { center: Ref; setFocus: (r: Ref | n
   const chain = (keys: Set<string>) => topological(edges, inBookOrder(desk.project.order, [...keys], (r) => position(desk, r)))
   const list = (direct: Edge[], side: 'from' | 'to', all: Set<string>) =>
     deep
-      ? chain(all).map((k) => <UnitCard key={k} block={toRef(k)} edge={direct.find((e) => refKey(e[side]) === k)} onFocus={setFocus} />)
-      : direct.map((e) => <UnitCard key={e.id} block={e[side]} edge={e} onFocus={setFocus} />)
+      ? chain(all).map((k) => <UnitCard key={k} block={toRef(k)} edge={direct.find((e) => refKey(e[side]) === k)} onFocus={setFocus} onOpenCanvas={openCanvas} />)
+      : direct.map((e) => <UnitCard key={e.id} block={e[side]} edge={e} onFocus={setFocus} onOpenCanvas={openCanvas} />)
   return (
     <>
       <div className="group">
@@ -102,7 +115,7 @@ function Around({ center, setFocus, pick }: { center: Ref; setFocus: (r: Ref | n
       </div>
       {list(near.premises, 'from', premises(edges, center))}
       <div className="group">{t('この段落')}</div>
-      <UnitCard block={center} focus />
+      <UnitCard block={center} focus onOpenCanvas={openCanvas} />
       <div className="group">
         {t('帰結')}
         <button type="button" className="btn is-small" onClick={() => pick({ of: center, as: 'consequence' })}>
@@ -117,9 +130,10 @@ function Around({ center, setFocus, pick }: { center: Ref; setFocus: (r: Ref | n
 const W = 188
 const H = 66
 
-function Graph({ picked, setPicked, open }: { picked: string[]; setPicked: (keys: string[]) => void; open: (r: Ref) => void }) {
+function Graph({ picked, setPicked, open, openCanvas }: { picked: string[]; setPicked: (keys: string[]) => void; open: (r: Ref) => void; openCanvas: () => void }) {
   const desk = useDesk()
-  const { edges } = desk.project.logic
+  const { project } = desk
+  const { edges } = project.logic
   const box = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<{ from: string; x: number; y: number } | null>(null)
   const [edge, setEdge] = useState<string | null>(null)
@@ -168,7 +182,10 @@ function Graph({ picked, setPicked, open }: { picked: string[]; setPicked: (keys
       onPointerUp={(e) => {
         if (!draft) return
         const to = document.elementsFromPoint(e.clientX, e.clientY).map((x) => (x as HTMLElement).closest<HTMLElement>('[data-node]')?.dataset.node).find(Boolean)
-        if (to && to !== draft.from) setMessage(desk.project.addEdge(toRef(draft.from), toRef(to)) ?? '')
+        if (to && to !== draft.from) {
+          const res = project.connectEdge(toRef(draft.from), toRef(to))
+          setMessage(res.ok ? '' : res.reason)
+        }
         setDraft(null)
       }}
     >
@@ -194,23 +211,25 @@ function Graph({ picked, setPicked, open }: { picked: string[]; setPicked: (keys
       </svg>
       {layout.nodes().map((key) => {
         const ref = toRef(key)
-        const node = desk.project.block(ref)
+        const isIdea = isCanvasRef(ref)
+        const node = isIdea ? null : project.block(ref)
+        const ideaExists = isIdea && project.canvas.cards.some((c) => c.id === ref.block && c.kind === 'idea')
         const { x, y } = at(key)
         const label = node?.type.name === 'div' ? divLabel(node.attrs.attrs).name : ''
         const title = node?.type.name === 'div' && node.firstChild!.type.name === 'heading' ? node.firstChild!.textContent : ''
-        const text = node ? title || topicSentence(node.type.name === 'div' ? node.child(0) : node) || node.textContent || node.type.name : desk.project.lastText(ref)
+        const text = node ? title || topicSentence(node.type.name === 'div' ? node.child(0) : node) || node.textContent || node.type.name : project.lastText(ref)
         return (
           <div key={key} style={{ display: 'contents' }}>
             <button
               type="button"
               data-node={key}
-              className={`node${picked.includes(key) ? ' is-on' : ''}${node ? '' : ' is-lost'}`}
+              className={`node${picked.includes(key) ? ' is-on' : ''}${node || ideaExists ? '' : ' is-lost'}`}
               style={{ left: x - W / 2, top: y - H / 2, width: W, height: H }}
               title={t('クリックで選択（⇧ で複数選択）、ダブルクリックで前後の段落を表示')}
               onClick={(e) => setPicked(e.shiftKey ? (picked.includes(key) ? picked.filter((k) => k !== key) : [...picked, key]) : [key])}
               onDoubleClick={() => open(ref)}
             >
-              <span className="label">{[desk.project.title(ref.file), label].filter(Boolean).join(t(' ・ '))}</span>
+              <span className="label">{isIdea ? t('キャンバス') : [project.title(ref.file), label].filter(Boolean).join(t(' ・ '))}</span>
               <span className="words" dangerouslySetInnerHTML={{ __html: qmdInlineHtml(text) }} />
             </button>
             <span
@@ -229,14 +248,37 @@ function Graph({ picked, setPicked, open }: { picked: string[]; setPicked: (keys
       })}
       {picked.length === 1 && layout.hasNode(picked[0]) && (
         <div className="edge-note float" style={{ position: 'absolute', left: Math.max(200, at(picked[0]).x), top: at(picked[0]).y + H / 2 + 12, translate: '-50% 0', width: 380, padding: 4 }}>
-          <UnitCard block={toRef(picked[0])} onFocus={open} />
+          <UnitCard block={toRef(picked[0])} onFocus={open} onOpenCanvas={openCanvas} />
         </div>
       )}
       {selected && (
         <div className="edge-note float" style={{ position: 'absolute', left: Math.max(130, middle(selected).x), top: middle(selected).y }}>
-          <input type="text" aria-label={t('論理関係の説明')} autoFocus placeholder={t('論理関係の説明')} style={{ width: '100%' }} value={selected.note} onChange={(e) => desk.project.setEdge(selected.id, e.target.value)} onKeyDown={(e) => e.key === 'Escape' && !composing(e) && setEdge(null)} />
+          <input
+            type="text"
+            aria-label={t('論理関係の説明')}
+            autoFocus
+            placeholder={t('論理関係の説明')}
+            style={{ width: '100%' }}
+            value={selected.note}
+            onChange={(e) => project.setEdge(selected.id, e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !composing(e)) {
+                e.preventDefault()
+                e.stopPropagation()
+                e.nativeEvent.stopPropagation()
+                setEdge(null)
+              }
+            }}
+          />
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-            <button type="button" className="btn is-small is-danger" onClick={() => (desk.project.removeEdge(selected.id), setEdge(null))}>
+            <button
+              type="button"
+              className="btn is-small is-danger"
+              onClick={() => {
+                project.removeEdge(selected.id)
+                setEdge(null)
+              }}
+            >
               {t('解除')}
             </button>
             <button type="button" className="btn is-small" onClick={() => setEdge(null)}>

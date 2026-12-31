@@ -109,7 +109,7 @@ export const INSERTS: Insert[] = [
   { key: 'ol', name: '番号付きリスト', words: 'bangou risuto numbered list' },
   { key: 'quote', name: '引用|文章', words: 'inyou quote' },
   { key: 'table', name: '表', words: 'hyou table' },
-  { key: 'draw', name: '図を描く', words: 'zu wo kaku figure draw diagram' },
+  { key: 'draw', name: '図を描く', words: 'zu wo kaku gazou figure image draw diagram' },
   { key: 'figure', name: '画像', words: 'gazou zu shashin figure image photo svg png' },
   { key: 'callout-note', name: 'ノート', words: 'nooto note hosoku 補足 callout koramu' },
   { key: 'callout-tip', name: 'ヒント', words: 'hinto tip callout' },
@@ -243,6 +243,87 @@ const atomRule = (find: RegExp, type: (s: EditorState) => NodeType, attrs: (m: s
     handler: ({ state, range, match }) => void state.tr.replaceWith(range.from, range.to, type(state).create(attrs(match))),
   })
 
+/** カード内エディタが空のときだけ案内を出す。 */
+const cardPlaceholderPlugin = () =>
+  new Plugin({
+    key: new PluginKey('cardPlaceholder'),
+    props: {
+      decorations({ doc }) {
+        const first = doc.firstChild
+        if (doc.childCount === 1 && first?.type.name === 'paragraph' && !first.content.size) {
+          return DecorationSet.create(doc, [Decoration.node(0, first.nodeSize, { class: 'is-blank', 'data-placeholder': t('ここに書く…') })])
+        }
+        return DecorationSet.empty
+      },
+    },
+  })
+
+const sharedInputRules = (editor: { schema: EditorState['schema']; view: EditorView; chain: () => any }) => {
+  const { nodes, marks } = editor.schema
+  return [
+    textblockTypeInputRule({ find: /^([#＃]{1,6})[\s\u3000]$/, type: nodes.heading, getAttributes: (m) => ({ level: m[1].length }) }),
+    wrappingInputRule({ find: /^\s*[-+*]\s$/, type: nodes.bulletList }),
+    wrappingInputRule({ find: /^(\d+)\.\s$/, type: nodes.orderedList, getAttributes: (m) => ({ start: Number(m[1]) }), joinPredicate: (m, n) => n.childCount + n.attrs.start === Number(m[1]) }),
+    wrappingInputRule({ find: /^\s*>\s$/, type: nodes.blockquote }),
+    new InputRule({
+      find: /^```([\w{}.+-]*)\s$/,
+      handler: ({ range, match }) => {
+        const view = editor.view
+        if (match[1] === 'pseudocode') return void queueMicrotask(() => insertBlock(view, 'pseudocode', range.from, range.from + match[0].length - 1))
+        editor.chain().deleteRange(range).setNode('codeBlock', { info: match[1] }).run()
+      },
+    }),
+    new InputRule({
+      find: /^\$\$\s$/,
+      handler: ({ range }) => void queueMicrotask(() => insertBlock(editor.view, 'math', range.from, range.from + 2)),
+    }),
+    atomRule(/(?<![\\$])\$([^\s$](?:[^$]*[^\s$])?)\$$/, (s) => s.schema.nodes.mathInline, (m) => ({ tex: m[1] })),
+    new InputRule({
+      find: /(?<!!)\[([^[\]]+)\]\(([^()\s]+)\)$/,
+      handler: ({ state, range, match }) => {
+        state.tr.replaceWith(range.from, range.to, state.schema.text(match[1], [marks.link.create({ href: match[2] })])).removeStoredMark(marks.link)
+      },
+    }),
+    markInputRule({ find: /\*\*([^\s*](?:[^*]*[^\s*])?)\*\*$/, type: marks.bold }),
+    markInputRule({ find: /(?<!\*)\*([^\s*](?:[^*]*[^\s*])?)\*$/, type: marks.italic }),
+    markInputRule({ find: /~~([^\s~](?:[^~]*[^\s~])?)~~$/, type: marks.strike }),
+    markInputRule({ find: /`([^`]+)`$/, type: marks.code }),
+    ...inlineRules,
+  ]
+}
+
+const sharedKeyboardShortcuts = (e: any) => {
+  const inside = (name: string) => e.isActive(name)
+  const level = (n: number) => () => e.commands.setNode('heading', { level: n })
+  return {
+    'Mod-b': () => e.commands.toggleMark('bold'),
+    'Mod-i': () => e.commands.toggleMark('italic'),
+    'Mod-e': () => e.commands.toggleMark('code'),
+    'Mod-z': () => undo(e.state, e.view.dispatch),
+    'Shift-Mod-z': () => redo(e.state, e.view.dispatch),
+    'Mod-Alt-0': () => e.commands.setNode('paragraph'),
+    'Mod-Alt-1': level(1),
+    'Mod-Alt-2': level(2),
+    'Mod-Alt-3': level(3),
+    'Mod-Alt-4': level(4),
+    'Ctrl-m': () => insertInlineMath(e.view),
+    Tab: () => (inside('codeBlock') ? e.commands.insertContent('  ') : inside('listItem') ? (e.commands.sinkListItem('listItem'), true) : false),
+    'Shift-Tab': () => inside('listItem') && (e.commands.liftListItem('listItem'), true),
+    Enter: () => {
+      const { $from } = e.state.selection
+      if ($from.parent.textContent === '```pseudocode') return void insertBlock(e.view, 'pseudocode', $from.start(), $from.end()), true
+      if (enterBlock(e.view)) return true
+      if ($from.parent.type.name === 'figure') {
+        const at = $from.after()
+        e.view.dispatch(e.state.tr.insert(at, e.schema.node('paragraph')))
+        return e.commands.setTextSelection(at + 1)
+      }
+      return $from.node(-1)?.type.name === 'listItem' && e.commands.splitListItem('listItem')
+    },
+    'Shift-Enter': () => !inside('codeBlock') && e.commands.insertContent({ type: 'hardBreak' }),
+  }
+}
+
 const Writing = Extension.create({
   name: 'writing',
   addProseMirrorPlugins: () => [
@@ -264,69 +345,33 @@ const Writing = Extension.create({
     gapCursor(),
   ],
   addInputRules() {
-    const { nodes, marks } = this.editor.schema
-    return [
-      textblockTypeInputRule({ find: /^([#＃]{1,6})[\s\u3000]$/, type: nodes.heading, getAttributes: (m) => ({ level: m[1].length }) }),
-      wrappingInputRule({ find: /^\s*[-+*]\s$/, type: nodes.bulletList }),
-      wrappingInputRule({ find: /^(\d+)\.\s$/, type: nodes.orderedList, getAttributes: (m) => ({ start: Number(m[1]) }), joinPredicate: (m, n) => n.childCount + n.attrs.start === Number(m[1]) }),
-      wrappingInputRule({ find: /^\s*>\s$/, type: nodes.blockquote }),
-      new InputRule({
-        find: /^```([\w{}.+-]*)\s$/,
-        handler: ({ range, match }) => {
-          const view = this.editor.view
-          if (match[1] === 'pseudocode') return void queueMicrotask(() => insertBlock(view, 'pseudocode', range.from, range.from + match[0].length - 1))
-          this.editor.chain().deleteRange(range).setNode('codeBlock', { info: match[1] }).run()
-        },
-      }),
-      new InputRule({
-        find: /^\$\$\s$/,
-        handler: ({ range }) => void queueMicrotask(() => insertBlock(this.editor.view, 'math', range.from, range.from + 2)),
-      }),
-      atomRule(/(?<![\\$])\$([^\s$](?:[^$]*[^\s$])?)\$$/, (s) => s.schema.nodes.mathInline, (m) => ({ tex: m[1] })),
-      new InputRule({
-        find: /(?<!!)\[([^[\]]+)\]\(([^()\s]+)\)$/,
-        handler: ({ state, range, match }) => {
-          state.tr.replaceWith(range.from, range.to, state.schema.text(match[1], [marks.link.create({ href: match[2] })])).removeStoredMark(marks.link)
-        },
-      }),
-      markInputRule({ find: /\*\*([^\s*](?:[^*]*[^\s*])?)\*\*$/, type: marks.bold }),
-      markInputRule({ find: /(?<!\*)\*([^\s*](?:[^*]*[^\s*])?)\*$/, type: marks.italic }),
-      markInputRule({ find: /~~([^\s~](?:[^~]*[^\s~])?)~~$/, type: marks.strike }),
-      markInputRule({ find: /`([^`]+)`$/, type: marks.code }),
-      ...inlineRules,
-    ]
+    return sharedInputRules(this.editor)
   },
   addKeyboardShortcuts() {
-    const e = this.editor
-    const inside = (name: string) => e.isActive(name)
-    const level = (n: number) => () => e.commands.setNode('heading', { level: n })
-    return {
-      'Mod-b': () => e.commands.toggleMark('bold'),
-      'Mod-i': () => e.commands.toggleMark('italic'),
-      'Mod-e': () => e.commands.toggleMark('code'),
-      'Mod-z': () => undo(e.state, e.view.dispatch),
-      'Shift-Mod-z': () => redo(e.state, e.view.dispatch),
-      'Mod-Alt-0': () => e.commands.setNode('paragraph'),
-      'Mod-Alt-1': level(1),
-      'Mod-Alt-2': level(2),
-      'Mod-Alt-3': level(3),
-      'Mod-Alt-4': level(4),
-      'Ctrl-m': () => insertInlineMath(e.view),
-      Tab: () => (inside('codeBlock') ? e.commands.insertContent('  ') : inside('listItem') ? (e.commands.sinkListItem('listItem'), true) : false),
-      'Shift-Tab': () => inside('listItem') && (e.commands.liftListItem('listItem'), true),
-      Enter: () => {
-        const { $from } = e.state.selection
-        if ($from.parent.textContent === '```pseudocode') return void insertBlock(e.view, 'pseudocode', $from.start(), $from.end()), true
-        if (enterBlock(e.view)) return true
-        if ($from.parent.type.name === 'figure') {
-          const at = $from.after()
-          e.view.dispatch(e.state.tr.insert(at, e.schema.node('paragraph')))
-          return e.commands.setTextSelection(at + 1)
-        }
-        return $from.node(-1)?.type.name === 'listItem' && e.commands.splitListItem('listItem')
-      },
-      'Shift-Enter': () => !inside('codeBlock') && e.commands.insertContent({ type: 'hardBreak' }),
-    }
+    return sharedKeyboardShortcuts(this.editor)
+  },
+})
+
+const CardWriting = Extension.create({
+  name: 'cardWriting',
+  addProseMirrorPlugins: () => [
+    fieldPlugin(),
+    joinListsPlugin(),
+    cardPlaceholderPlugin(),
+    askPlugin(),
+    clipboardPlugin(),
+    pastedPlugin(),
+    headingAttrsPlugin(),
+    history({ newGroupDelay: 600 }),
+    nativeUndoPlugin(),
+    dropCursor({ class: 'drop-cursor', width: 2 }),
+    gapCursor(),
+  ],
+  addInputRules() {
+    return sharedInputRules(this.editor)
+  },
+  addKeyboardShortcuts() {
+    return sharedKeyboardShortcuts(this.editor)
   },
 })
 
@@ -346,14 +391,17 @@ const nativeUndoPlugin = () =>
     },
   })
 
-/** 表示と操作まで含めた一式。 */
-export const extensions = (): AnyExtension[] => [
-  ...Object.values(base).map((ext): AnyExtension => {
+const baseNodes = (): AnyExtension[] =>
+  Object.values(base).map((ext): AnyExtension => {
     const view = views[ext.name]
     if (!view) return ext
     return (ext as TiptapNode).extend({ addNodeView: () => (p) => view(p.node, p.view, p.getPos as () => number | undefined, [], p.innerDecorations) })
-  }),
-  Writing,
-]
+  })
+
+/** 表示と操作まで含めた一式。 */
+export const extensions = (): AnyExtension[] => [...baseNodes(), Writing]
+
+/** キャンバスのカード内エディタ用。原稿と同じ QMD の表示・入力・`/` コマンドが使える。 */
+export const cardExtensions = (): AnyExtension[] => [...baseNodes(), CardWriting]
 
 export const editing = (state: EditorState) => field.getState(state) ?? null

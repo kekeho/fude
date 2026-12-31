@@ -24,7 +24,25 @@ export interface Opened {
 }
 
 /** 資料。原稿の文を選んでから、ここで根拠になる文や領域を選ぶ。 */
-export function SourcesPane({ linking, linked, opened, setOpened, cite, index, refFocus }: { linking: Place | null; linked: () => void; opened: Opened | null; setOpened: (o: Opened | null) => void; cite: (c: Citing) => void; index: (e: Indexing) => void; refFocus?: { key?: string; at: number } | null }) {
+export function SourcesPane({
+  linking,
+  linked,
+  opened,
+  setOpened,
+  cite,
+  index,
+  refFocus,
+  placeOnCanvas,
+}: {
+  linking: Place | null
+  linked: () => void
+  opened: Opened | null
+  setOpened: (o: Opened | null) => void
+  cite: (c: Citing) => void
+  index: (e: Indexing) => void
+  refFocus?: { key?: string; at: number } | null
+  placeOnCanvas?: (source: string) => void
+}) {
   const desk = useDesk()
   const { project } = desk
   const [files, setFiles] = useState<string[] | null>(null)
@@ -230,6 +248,12 @@ export function SourcesPane({ linking, linked, opened, setOpened, cite, index, r
         {/\.pdf$/i.test(opened.source) && (
           <button type="button" className={`btn is-small${area ? ' is-on' : ''}`} aria-pressed={area} title={t('図や表をドラッグで囲む')} onClick={() => setArea(!area)}>
             {t('範囲を選択')}
+          </button>
+        )}
+        {placeOnCanvas && (
+          <button type="button" className="btn is-small" title={t('キャンバスに置く')} onClick={() => placeOnCanvas(opened.source)}>
+            <Icon name="canvas" />
+            {t('キャンバスに置く')}
           </button>
         )}
       </header>

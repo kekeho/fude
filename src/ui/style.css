@@ -550,6 +550,7 @@ span.pin-note.is-active { box-shadow: 0 0 0 1.5px var(--note); }
 .popup :is(h3, input) { font-size: inherit; }
 /* 知らせは、本文の列の中央に出す。右の欄のボタンを隠さない。 */
 .toast { left: calc(var(--side, 0px) + (100% - var(--side, 0px) - var(--pane, 0px)) / 2); bottom: 22px; translate: -50% 0; z-index: 45; display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - var(--side, 0px) - var(--pane, 0px) - 40px); padding: 6px 8px 6px 16px; }
+.app:has(.side-pane.is-expanded) .toast { left: calc(var(--side, 0px) + (100% - var(--side, 0px)) / 2); max-width: calc(100% - var(--side, 0px) - 40px); }
 .toast .btn { color: var(--ref); font-weight: 500; }
 .player { left: 50%; bottom: 20px; translate: -50% 0; z-index: 25; display: flex; align-items: center; gap: 4px; padding: 5px 8px; }
 .player .now { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); padding: 0 8px; }
@@ -1270,6 +1271,260 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 .design > .quiet { margin: 0 8px 10px; }
 @container (max-width: 430px) { .design :is(th, tr:not(.more) > td):nth-child(n + 4) { display: none; } }
 
+/* ───── 思考のキャンバス ───── */
+.side-pane { position: relative; }
+.work:has(> .side-pane.is-expanded) > .col { grid-row: 1; grid-column: 1; }
+.side-pane.is-expanded { grid-row: 1; grid-column: 1 / -1; z-index: 6; border-left: 0; }
+.pane-resizer { position: absolute; z-index: 6; top: 0; bottom: 0; left: -3px; width: 6px; cursor: col-resize; touch-action: none; }
+@media (hover: hover) { .pane-resizer:hover { background: linear-gradient(90deg, transparent 2px, var(--line-strong) 2px 4px, transparent 4px); } }
+.logic-pane > header .grow { flex: 1; }
+.canvas-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--bg); border-top: 1px solid var(--line); user-select: none; -webkit-user-select: none; touch-action: none; outline: none; }
+.canvas-stage.is-panning { cursor: grab; }
+.canvas-grid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.canvas-world { position: absolute; inset: 0; transform-origin: 0 0; }
+
+/* グループ */
+.canvas-group { position: absolute; border-radius: 14px; border: 1.5px solid var(--line-strong); background: color-mix(in srgb, var(--fill) 52%, transparent); }
+.canvas-group.tone-accent { border-color: color-mix(in srgb, var(--accent) 34%, transparent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.canvas-group.tone-evidence { border-color: color-mix(in srgb, var(--evidence) 36%, transparent); background: color-mix(in srgb, var(--evidence) 8%, transparent); }
+.canvas-group.tone-note { border-color: color-mix(in srgb, var(--note) 36%, transparent); background: color-mix(in srgb, var(--note) 8%, transparent); }
+.canvas-group.tone-todo { border-color: color-mix(in srgb, var(--todo) 34%, transparent); background: color-mix(in srgb, var(--todo) 7%, transparent); }
+.canvas-group.is-selected { box-shadow: 0 0 0 1.5px var(--accent); border-color: var(--accent); }
+.canvas-group-head { position: absolute; top: 8px; left: 12px; right: 12px; display: flex; align-items: baseline; gap: 6px; cursor: move; }
+.canvas-group-title { color: var(--ink-2); font-size: calc(12px * var(--ui)); font-weight: 600; max-width: calc(100% - 40px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-group-count { color: var(--ink-3); font-size: calc(11px * var(--ui)); flex: none; }
+.canvas-group-input { padding: 2px 7px; border: 1px solid var(--accent); border-radius: 6px; background: var(--paper); color: var(--ink); font: 600 calc(12px * var(--ui))/1.4 var(--sans); min-width: 120px; }
+.canvas-group-bar { position: absolute; top: -36px; right: 0; display: flex; align-items: center; gap: 5px; padding: 4px 6px; border-radius: 8px; z-index: 4; }
+.canvas-tone-dot { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--line-strong); background: var(--fill); display: inline-block; flex: none; cursor: pointer; }
+.canvas-tone-dot.tone-accent { background: var(--accent); border-color: var(--accent); }
+.canvas-tone-dot.tone-evidence { background: var(--evidence); border-color: var(--evidence); }
+.canvas-tone-dot.tone-note { background: var(--note); border-color: var(--note); }
+.canvas-tone-dot.tone-todo { background: var(--todo); border-color: var(--todo); }
+.canvas-tone-dot.is-on { outline: 2px solid var(--accent); outline-offset: 2px; }
+.canvas-group .knob { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--raised); border: 1.5px solid var(--accent); z-index: 3; }
+.canvas-group .knob.is-nw { top: -5px; left: -5px; cursor: nwse-resize; }
+.canvas-group .knob.is-n { top: -5px; left: calc(50% - 4.5px); cursor: ns-resize; }
+.canvas-group .knob.is-ne { top: -5px; right: -5px; cursor: nesw-resize; }
+.canvas-group .knob.is-e { top: calc(50% - 4.5px); right: -5px; cursor: ew-resize; }
+.canvas-group .knob.is-se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+.canvas-group .knob.is-s { bottom: -5px; left: calc(50% - 4.5px); cursor: ns-resize; }
+.canvas-group .knob.is-sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+.canvas-group .knob.is-w { top: calc(50% - 4.5px); left: -5px; cursor: ew-resize; }
+
+/* 矢印層 */
+.canvas-edges { position: absolute; inset: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: 1; }
+.canvas-edge { pointer-events: auto; cursor: pointer; }
+.canvas-edge .edge-hit { fill: none; stroke: transparent; stroke-width: 14; }
+.canvas-edge.is-logic .edge-line { fill: none; stroke: var(--ink-2); stroke-width: 1.75; stroke-linecap: round; }
+.canvas-edge.is-loose .edge-line { fill: none; stroke: var(--ink-3); stroke-width: 1.35; stroke-dasharray: 4 4; opacity: 0.82; stroke-linecap: round; }
+.canvas-edge.is-evidence .edge-line { fill: none; stroke: var(--evidence); stroke-width: 1.5; stroke-dasharray: 3 3; opacity: 0.88; stroke-linecap: round; }
+.canvas-edge.is-evidence:hover .edge-line { stroke: var(--evidence); stroke-width: 2.1; opacity: 1; }
+.canvas-edge.is-note-link .edge-line { fill: none; stroke: var(--note); stroke-width: 1.5; stroke-dasharray: 3 3; opacity: 0.88; stroke-linecap: round; }
+.canvas-edge.is-note-link.is-todo .edge-line { stroke: var(--todo); }
+.canvas-edge.is-note-link:hover .edge-line { stroke: var(--note); stroke-width: 2.1; opacity: 1; }
+.canvas-edge.is-note-link.is-todo:hover .edge-line { stroke: var(--todo); }
+.canvas-edge:hover .edge-line, .canvas-edge.is-on .edge-line { stroke: var(--accent); stroke-width: 2.2; opacity: 1; }
+.canvas-edge.is-logic:hover .edge-line { marker-end: url(#canvas-tip-logic-on); }
+.canvas-edge.is-loose:hover .edge-line { marker-end: url(#canvas-tip-loose-on); }
+.canvas-edge .edge-label { font: calc(11.5px * var(--ui))/1 var(--sans); fill: var(--ink-2); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
+.canvas-edge.is-loose .edge-label { fill: var(--ink-3); }
+.canvas-wire { fill: none; stroke: var(--accent); stroke-width: 2; pointer-events: none; }
+.canvas-wire.is-loose { stroke-dasharray: 4 4; }
+
+/* カード */
+.canvas-card { position: absolute; z-index: 2; border-radius: 9px; padding: 9px 12px 10px; background: var(--paper); border: 1px solid var(--line-strong); box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent); cursor: grab; display: flex; flex-direction: column; gap: 5px; transition: box-shadow 120ms ease, border-color 120ms ease, opacity 120ms ease; }
+.canvas-card.is-idea { background: var(--raised); border: 1.5px dashed var(--line-strong); padding: 10px 12px; }
+.canvas-card.is-figure.is-unplaced { background: var(--raised); border: 1.5px dashed var(--line-strong); }
+.canvas-card.is-note { background: color-mix(in srgb, var(--note-bg) 60%, var(--paper)); border-color: color-mix(in srgb, var(--note) 35%, var(--line)); border-left: 2.5px solid var(--note); }
+.canvas-card.is-note .canvas-card-head { color: var(--note); }
+.canvas-card.is-note.is-todo { background: color-mix(in srgb, var(--todo) 10%, var(--paper)); border-color: color-mix(in srgb, var(--todo) 35%, var(--line)); border-left-color: var(--todo); }
+.canvas-card.is-note.is-todo .canvas-card-head { color: var(--todo); }
+.canvas-card.is-note.is-done { opacity: 0.65; }
+.canvas-card.is-note.is-done .canvas-card-text,
+.canvas-card.is-note.is-done .canvas-card-rich { text-decoration: line-through; text-decoration-color: var(--line-strong); }
+.canvas-card.is-source { background: color-mix(in srgb, var(--evidence-bg) 55%, var(--paper)); border-color: color-mix(in srgb, var(--evidence) 36%, var(--line)); border-left: 2.5px solid var(--evidence); }
+.canvas-card.is-source .canvas-card-head { color: var(--evidence); }
+.canvas-ev-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--line); }
+.canvas-ev-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 7px; border-radius: 999px; background: var(--evidence-bg); color: var(--evidence); font-size: calc(11px * var(--ui)); font-weight: 500; cursor: pointer; }
+.canvas-ev-chip .i { width: 11px; height: 11px; flex: none; }
+.canvas-ev-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .canvas-ev-chip:hover { filter: brightness(0.95); } }
+.canvas-note-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 7px; border-radius: 999px; background: var(--note-bg); color: var(--note); font-size: calc(11px * var(--ui)); font-weight: 500; cursor: pointer; }
+.canvas-note-chip.is-todo { background: color-mix(in srgb, var(--todo) 14%, var(--paper)); color: var(--todo); }
+.canvas-note-chip .i { width: 11px; height: 11px; flex: none; }
+.canvas-note-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .canvas-note-chip:hover { filter: brightness(0.95); } }
+.canvas-card.is-lost { background: color-mix(in srgb, var(--fill) 65%, var(--paper)); border: 1.5px dashed var(--line-strong); }
+.canvas-card.is-lost .canvas-card-text,
+.canvas-card.is-lost .canvas-card-rich { color: var(--ink-2); }
+.canvas-card.is-selected { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent), 0 3px 10px color-mix(in srgb, var(--ink) 10%, transparent); z-index: 3; }
+.canvas-card.is-editing { background: var(--paper); border: 1px solid var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent), var(--shadow); z-index: 4; cursor: text; }
+.canvas-card.is-parked { opacity: 0.42; border-color: var(--accent); }
+.canvas-card.is-wire-target { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent); }
+.canvas-card.is-just-placed { animation: canvas-flash 0.9s ease; }
+@keyframes canvas-flash { 0% { background: var(--flash); box-shadow: 0 0 0 2px var(--accent); } 100% { background: var(--paper); } }
+.canvas-card-head { display: flex; align-items: center; gap: 5px; font-size: calc(11px * var(--ui)); line-height: 1.4; color: var(--ink-3); min-width: 0; }
+.canvas-card-head .i { width: 12px; height: 12px; flex: none; }
+.canvas-card-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-weight: 500; }
+.canvas-card-tag { padding: 0 5px; border-radius: 4px; background: var(--fill); color: var(--ref); font-size: calc(10.5px * var(--ui)); flex: none; }
+.canvas-here-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+.canvas-lost-pill { margin-left: auto; padding: 1px 6px; border-radius: 999px; background: var(--finding-bg); color: var(--finding); font-size: calc(10.5px * var(--ui)); font-weight: 500; white-space: nowrap; flex: none; }
+.canvas-card-body { min-width: 0; }
+.canvas-card.has-height .canvas-card-body { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; }
+.canvas-card.has-height .canvas-card-rich { max-height: none; overflow: visible; }
+.canvas-card.has-height .canvas-card-rich figure img,
+.canvas-card.has-height .canvas-fig-tray img { max-height: none; width: 100%; }
+.canvas-card.has-height .canvas-card-editor { height: 100%; min-height: 40px; resize: none; }
+.canvas-card-text { margin: 0; font: calc(13px * var(--ui))/1.72 var(--serif); color: var(--ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; white-space: pre-wrap; }
+.canvas-card-rich { font: calc(13px * var(--ui))/1.72 var(--serif); color: var(--ink); overflow-wrap: anywhere; max-height: 280px; overflow: hidden; }
+.canvas-card-rich p { margin: 0; }
+.canvas-card-rich p + p { margin-top: 0.45em; }
+.canvas-card-rich :is(h1, h2, h3, h4, h5, h6) { font-family: var(--sans); font-weight: 600; line-height: 1.45; margin: 0 0 0.35em; }
+.canvas-card-rich h1 { font-size: 1.25em; }
+.canvas-card-rich h2 { font-size: 1.1em; }
+.canvas-card-rich :is(h3, h4, h5, h6) { font-size: 1em; }
+.canvas-card-rich :is(ul, ol) { margin: 0.25em 0; padding-left: 1.4em; }
+.canvas-card-rich li > * { margin: 0; }
+.canvas-card-rich blockquote { margin: 0.3em 0; padding-left: 0.9em; border-left: 2px solid var(--line-strong); color: var(--ink-2); }
+.canvas-card-rich a { color: var(--ref); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.canvas-card-rich hr { border: 0; border-top: 1px solid var(--line-strong); margin: 0.7em 0; }
+.canvas-card-rich code { font: 0.84em/1.6 var(--mono); }
+.canvas-card-rich :not(pre) > code { background: var(--fill); padding: 1px 4px; border-radius: 3px; }
+.canvas-card-rich pre.code { padding: 7px 10px; margin: 0.35em 0; font-size: 0.82em; }
+.canvas-card-rich .raw { padding: 6px 9px; font-size: 0.78em; }
+.canvas-card-rich .math-block { margin: 0.3em 0; padding: 0; overflow-x: auto; }
+.canvas-card-rich .katex { font-size: 1.02em; }
+.canvas-card-rich figure { margin: 0.35em 0; }
+.canvas-card-rich figure img { max-height: 140px; object-fit: contain; }
+.canvas-card-rich table { font-size: 0.85em; width: 100%; margin: 0.3em 0; }
+.canvas-card-rich :is(th, td) { padding: 2px 8px; }
+.canvas-card-rich .div { margin: 0.25em 0; padding: 2px 0 2px 0.8em; }
+.canvas-card-rich .div-label { font-size: calc(11px * var(--ui)); margin-bottom: 2px; }
+.canvas-card-text.is-placeholder { color: var(--ink-3); font-family: var(--sans); font-size: calc(12px * var(--ui)); }
+.canvas-card-editor { display: block; width: 100%; min-height: 68px; padding: 0; border: 0; outline: none; background: transparent; color: var(--ink); font: calc(13px * var(--ui))/1.72 var(--serif); caret-color: var(--accent); user-select: text; -webkit-user-select: text; }
+.canvas-card-editor:focus-visible { outline: none; }
+.canvas-card-prosemirror .card-manuscript { min-height: 68px; padding: 0; outline: none; font: calc(13.5px * var(--ui))/1.72 var(--serif); color: var(--ink); caret-color: var(--accent); user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
+.canvas-card-prosemirror .card-manuscript p { margin: 0; }
+.canvas-card-prosemirror .card-manuscript p + p { margin-top: 0.45em; }
+.canvas-card-prosemirror .card-manuscript p.is-blank::before { content: attr(data-placeholder); color: var(--ink-3); font-family: var(--sans); font-size: calc(12px * var(--ui)); pointer-events: none; float: left; height: 0; }
+.canvas-card-prosemirror .card-manuscript :is(h1, h2, h3, h4, h5, h6) { font-family: var(--sans); font-weight: 600; line-height: 1.45; margin: 0 0 0.35em; }
+.canvas-card-prosemirror .card-manuscript h1 { font-size: 1.25em; }
+.canvas-card-prosemirror .card-manuscript h2 { font-size: 1.1em; }
+.canvas-card-prosemirror .card-manuscript :is(h3, h4, h5, h6) { font-size: 1em; }
+.canvas-card-prosemirror .card-manuscript :is(ul, ol) { margin: 0.25em 0; padding-left: 1.4em; }
+.canvas-card-prosemirror .card-manuscript li > * { margin: 0; }
+.canvas-card-prosemirror .card-manuscript blockquote { margin: 0.3em 0; padding-left: 0.9em; border-left: 2px solid var(--line-strong); color: var(--ink-2); }
+.canvas-card-prosemirror .card-manuscript pre.code { padding: 7px 10px; margin: 0.35em 0; font-size: 0.82em; }
+.canvas-card-prosemirror .card-manuscript .math-block { margin: 0.3em 0; padding: 2px 0; overflow-x: auto; }
+.canvas-card-prosemirror .card-manuscript .katex { font-size: 1.02em; }
+.canvas-card-prosemirror .card-manuscript figure { margin: 0.35em 0; }
+.canvas-card-prosemirror .card-manuscript figure img { max-height: 140px; object-fit: contain; }
+.canvas-card-prosemirror .card-manuscript table { font-size: 0.85em; width: 100%; margin: 0.3em 0; }
+.canvas-card-prosemirror .card-manuscript :is(th, td) { padding: 2px 8px; }
+.canvas-card-prosemirror .card-manuscript .div { margin: 0.25em 0; padding: 2px 0 2px 0.8em; }
+.canvas-card-prosemirror .card-manuscript .div-label { font-size: calc(11px * var(--ui)); margin-bottom: 2px; }
+.canvas-card-prosemirror .card-manuscript .tag { font-size: calc(10.5px * var(--ui)); }
+.canvas-fig-img-wrap { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+.canvas-fig-body { display: grid; gap: 5px; }
+.canvas-fig-tray { position: relative; padding: 6px; border-radius: 6px; background: var(--figure); border: 1px solid var(--line); display: grid; place-items: center; }
+.canvas-fig-tray img { max-width: 100%; max-height: 180px; object-fit: contain; display: block; }
+.canvas-fig-zoom { position: absolute; right: 6px; bottom: 6px; z-index: 4; width: 26px; height: 26px; border-radius: 7px; background: color-mix(in srgb, var(--raised) 90%, transparent); border: 1px solid var(--line-strong); color: var(--ink); box-shadow: 0 2px 6px color-mix(in srgb, var(--ink) 18%, transparent); opacity: 0.86; transition: opacity 100ms ease, transform 100ms ease; }
+.canvas-fig-zoom:hover { opacity: 1; transform: scale(1.06); background: var(--raised); border-color: var(--accent); color: var(--accent); }
+.canvas-fig-cap { margin: 0; font-size: calc(11.5px * var(--ui)); color: var(--ink-2); overflow-wrap: anywhere; }
+.canvas-lightbox { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 28px; background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: blur(8px); }
+.canvas-lightbox-inner { position: relative; max-width: min(92vw, 1280px); max-height: 90vh; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line-strong); box-shadow: var(--shadow); }
+.canvas-lightbox-close { position: absolute; top: 8px; right: 8px; z-index: 2; background: var(--raised); border: 1px solid var(--line); }
+.canvas-lightbox-frame { display: grid; place-items: center; padding: 10px; border-radius: 8px; background: var(--figure); max-width: 100%; max-height: calc(86vh - 54px); overflow: auto; }
+.canvas-lightbox-frame img { display: block; max-width: 100%; max-height: calc(82vh - 64px); object-fit: contain; }
+.canvas-lightbox-cap { margin: 0; font: calc(12.5px * var(--ui))/1.6 var(--sans); color: var(--ink-2); text-align: center; max-width: 72ch; }
+.canvas-lost-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; margin-top: 4px; }
+.canvas-card-acts { position: absolute; top: -34px; right: 0; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 8px; opacity: 0; pointer-events: none; z-index: 6; transition: opacity 100ms ease; }
+/* カードとフローティング操作帯の隙間を埋めてホバーが切れないようにする */
+.canvas-card-acts::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 10px; }
+.canvas-card:hover .canvas-card-acts, .canvas-card.is-selected .canvas-card-acts, .canvas-card-acts:hover, .canvas-card-acts:focus-within { opacity: 1; pointer-events: auto; }
+/* 4辺・4隅のリサイズハンドル（ポートと干渉しない位置に広い掴み幅を確保） */
+.canvas-card-resize { position: absolute; z-index: 3; }
+.canvas-card-resize.is-e { top: 10px; bottom: 10px; right: -6px; width: 12px; cursor: ew-resize; }
+.canvas-card-resize.is-w { top: 10px; bottom: 10px; left: -6px; width: 12px; cursor: ew-resize; }
+.canvas-card-resize.is-n { left: 10px; right: 10px; top: -6px; height: 12px; cursor: ns-resize; }
+.canvas-card-resize.is-s { left: 10px; right: 10px; bottom: -6px; height: 12px; cursor: ns-resize; }
+.canvas-card-resize.is-nw { top: -7px; left: -7px; width: 14px; height: 14px; cursor: nwse-resize; z-index: 4; }
+.canvas-card-resize.is-ne { top: -7px; right: -7px; width: 14px; height: 14px; cursor: nesw-resize; z-index: 4; }
+.canvas-card-resize.is-sw { bottom: -7px; left: -7px; width: 14px; height: 14px; cursor: nesw-resize; z-index: 4; }
+.canvas-card-resize.is-se { bottom: -7px; right: -7px; width: 14px; height: 14px; cursor: nwse-resize; z-index: 4; }
+/* 選択・ホバー時に四隅のつまみを静かに見せる（右下はホバーだけで見える） */
+.canvas-card-resize:is(.is-nw, .is-ne, .is-sw, .is-se)::after { content: ''; position: absolute; inset: 3px; border-radius: 2px; background: var(--paper); border: 1.5px solid var(--accent); opacity: 0; transition: opacity 100ms ease, transform 100ms ease; }
+.canvas-card.is-selected .canvas-card-resize:is(.is-nw, .is-ne, .is-sw, .is-se)::after { opacity: 0.95; }
+.canvas-card:hover .canvas-card-resize.is-se::after { opacity: 0.7; }
+.canvas-card-resize:is(.is-nw, .is-ne, .is-sw, .is-se):hover::after { opacity: 1; transform: scale(1.18); background: var(--accent); }
+
+/* 4辺の接続ポート（リサイズ帯より上に置き、中央の丸を確実に掴めるようにする） */
+.canvas-port { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--raised); border: 1.5px solid var(--accent); opacity: 0; cursor: crosshair; z-index: 5; transition: opacity 100ms ease, transform 100ms ease; }
+.canvas-card:hover .canvas-port, .canvas-card.is-selected .canvas-port { opacity: 0.9; }
+.canvas-port:hover { transform: scale(1.25); background: var(--accent); }
+.canvas-port.is-n { top: -5px; left: calc(50% - 5px); }
+.canvas-port.is-s { bottom: -5px; left: calc(50% - 5px); }
+.canvas-port.is-e { right: -5px; top: calc(50% - 5px); }
+.canvas-port.is-w { left: -5px; top: calc(50% - 5px); }
+
+/* フローティングUI */
+.canvas-tools { position: absolute; top: 12px; left: 12px; z-index: 6; display: flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 4px 5px; border-radius: 9px; }
+.canvas-tools .seg, .canvas-edge-pop .seg { background: color-mix(in srgb, var(--bg) 72%, var(--fill)); box-shadow: inset 0 0 0 1px var(--line); }
+.canvas-tools .seg button { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; font-size: calc(12px * var(--ui)); color: var(--ink-3); }
+.canvas-edge-pop .seg button { color: var(--ink-3); }
+.canvas-tools .seg button.is-on, .canvas-edge-pop .seg button.is-on { background: var(--accent); color: var(--on-accent); font-weight: 500; box-shadow: none; }
+.canvas-tools .arrow-glyph { width: 13px; height: 13px; }
+.canvas-sep { width: 1px; height: 16px; background: var(--line); margin: 0 3px; }
+.canvas-history { position: absolute; left: 12px; bottom: 12px; z-index: 6; display: flex; gap: 2px; padding: 3px; border-radius: 8px; }
+.canvas-stage .zoom { position: absolute; right: 12px; bottom: 12px; z-index: 6; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 8px; }
+.canvas-stage .zoom .btn { min-width: 44px; font-variant-numeric: tabular-nums; }
+.canvas-alert { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 12px; border-radius: 8px; color: var(--error); font-size: calc(12.5px * var(--ui)); }
+.canvas-edge-pop { position: absolute; transform: translate(-50%, calc(-100% - 14px)); z-index: 7; width: 256px; padding: 8px; border-radius: 10px; display: grid; gap: 7px; }
+.canvas-edge-pop input { width: 100%; }
+.canvas-edge-pop-row { display: flex; align-items: center; gap: 6px; }
+.canvas-edge-pop-row .seg { margin-right: auto; }
+.canvas-marquee { position: absolute; z-index: 5; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
+
+/* ピッカー & グループメニュー */
+.canvas-picker { position: absolute; top: 52px; left: 12px; z-index: 8; width: 310px; max-height: 62%; display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; }
+.canvas-picker-head { display: grid; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); }
+.canvas-picker-head input { width: 100%; height: 28px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--paper); padding: 0 8px; color: var(--ink); }
+.canvas-picker-list { overflow-y: auto; padding: 4px; display: grid; gap: 2px; }
+.canvas-picker-item { display: grid; gap: 2px; width: 100%; padding: 6px 8px; border-radius: 6px; text-align: left; color: var(--ink); font-size: calc(12.5px * var(--ui)); }
+.canvas-picker-item small { color: var(--ink-3); font-size: calc(11px * var(--ui)); }
+.canvas-picker-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-picker-item.is-action { display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 500; }
+.canvas-picker-item:disabled { opacity: 0.45; cursor: default; }
+@media (hover: hover) { .canvas-picker-item:not(:disabled):hover { background: var(--fill); } }
+.canvas-group-menu { position: absolute; top: 52px; left: 12px; z-index: 8; min-width: 210px; max-width: 280px; padding: 4px; border-radius: 10px; display: grid; gap: 2px; }
+.canvas-group-menu button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; text-align: left; color: var(--ink); font-size: calc(12.5px * var(--ui)); }
+.canvas-group-menu .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-group-menu small { color: var(--ink-3); }
+@media (hover: hover) { .canvas-group-menu button:hover { background: var(--fill); } }
+
+/* 空状態 */
+.canvas-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; gap: 6px; padding: 24px; pointer-events: none; }
+.canvas-empty p { margin: 0; font-size: calc(13.5px * var(--ui)); color: var(--ink-2); }
+.canvas-empty .quiet { font-size: calc(12.5px * var(--ui)); color: var(--ink-3); }
+.canvas-empty-acts { display: flex; gap: 8px; margin-top: 10px; pointer-events: auto; }
+
+/* 原稿へのドロップ & 論理上の配置範囲（境界線は名無しで視覚だけで示す） */
+.canvas-drop-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.canvas-valid-band { position: absolute; border-radius: 7px; background: color-mix(in srgb, var(--evidence-bg) 42%, transparent); }
+.canvas-valid-bar { position: absolute; width: 4px; border-radius: 2px; background: var(--evidence); opacity: 0.82; }
+.canvas-bound-tick { position: absolute; border-top: 1px dashed color-mix(in srgb, var(--evidence) 62%, transparent); height: 0; }
+.canvas-bound-tick.is-inverted { border-top-color: color-mix(in srgb, var(--finding) 62%, transparent); }
+.canvas-insert-line { position: absolute; height: 2px; margin-top: -1px; background: var(--accent); border-radius: 1px; }
+.canvas-insert-line::before, .canvas-insert-line::after { content: ''; position: absolute; top: -2.5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.canvas-insert-line::before { left: -3.5px; }
+.canvas-insert-line::after { right: -3.5px; }
+.canvas-insert-line.is-outside { background: var(--ink-3); }
+.canvas-insert-line.is-outside::before, .canvas-insert-line.is-outside::after { background: var(--ink-3); }
+.canvas-pill { position: fixed; top: 56px; transform: translateX(-50%); z-index: 30; display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px; border-radius: 999px; font-size: calc(12px * var(--ui)); color: var(--ink-2); pointer-events: none; max-width: 90vw; text-align: center; }
+.canvas-pill-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--evidence); flex: none; }
+.canvas-pill.is-inverted .canvas-pill-dot { background: var(--finding); }
+.canvas-drag-ghost { position: fixed; z-index: 35; pointer-events: none; padding: 8px 11px; border-radius: 9px; max-width: 260px; font: calc(12.5px * var(--ui))/1.65 var(--serif); color: var(--ink); border: 1.5px dashed var(--accent); }
+.canvas-drag-ghost span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .frontmatter-form { display: grid; gap: 8px; width: 100%; }
 .frontmatter-form .fm-row { display: grid; gap: 4px; color: var(--ink-2); font-size: calc(12px * var(--ui)); }
 .frontmatter-form .fm-row :is(input, textarea) { box-sizing: border-box; width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; font-size: calc(13px * var(--ui)); resize: vertical; }

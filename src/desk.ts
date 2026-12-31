@@ -25,18 +25,31 @@ import { blockAt, findBlock, flatten, quoteIn } from './editor/flatten'
 import { refs } from './editor/render'
 import { schema } from './editor/schema'
 import { onTap } from './editor/tap'
-import type { Ref } from './logic/graph'
+import { CANVAS_FILE, canvasRef, isCanvasRef, refKey, type Logic, type Ref } from './logic/graph'
+import { CanvasInteractionStore } from './canvas/drag'
+import {
+  archivedKeyToRef,
+  placeEvidenceCard,
+  placeFigureCard,
+  placeNoteCard,
+  placeParagraphCard,
+  placeSourceFileCard,
+  type CanvasData,
+  type PlaceCardResult,
+} from './canvas/model'
+import { fileName } from './evidence/name'
 import type { Backend, ProjectInfo } from './platform/backend'
 import { unitAt, wordingAt, Project, type Chapter, type Lifted } from './project'
 import { outlineOf } from './book'
 import { countDrafts, liftDrafts } from './qmd/drafts'
 import { parseAttrs, retarget } from './qmd/attrs'
 import { renameKey } from './qmd/markdown'
-import { parse, parseInline } from './qmd/parse'
+import { parse, parseInline, type Json } from './qmd/parse'
 import type { Problem } from './review/refs'
 import { relativePath, resolvePath } from './qmd/paths'
 import { remember, settings } from './settings'
-import type { DraftKind, Finding, Note, Place, Sidecar } from './sidecar/types'
+import { plain } from './sidecar/match'
+import type { DraftKind, Evidence, Finding, Note, Place, Sidecar } from './sidecar/types'
 import { getBookLang, t } from './i18n'
 import { slipsOf, type Slip } from './review/terms'
 import { punctuate } from './editor/punctuate'
@@ -171,7 +184,7 @@ export class Desk {
   cover: CoverStore | null = null
   covering = false
   /** 描いている図。`bid` は、原稿にある図。新しい図なら、`after` の段落の後ろに入れる。 */
-  drawing: { store: FigureStore; bid: string | null; after: string | null; name: string; /** 原稿の図ではなく、資料として描いている。 */ source?: true } | null = null
+  drawing: { store: FigureStore; bid: string | null; after: string | null; name: string; /** 原稿の図ではなく、資料として描いている。 */ source?: true; /** キャンバスカードなど、原稿以外へ入れるときの受け口。 */ onDone?: (src: string, label: string) => void } | null = null
   /** 描き終えて、まだ資料の欄で開いていない資料。 */
   newSource: string | null = null
   /** 原稿の場所を見せた回数。 */
@@ -195,6 +208,14 @@ export class Desk {
     this.view.dispatch(this.state.tr.setSelection(TextSelection.create(this.state.doc, selection.to)))
   }
 
+  /** キャンバスのドラッグ・配置・フォーカス要求状態（この Desk インスタンス固有）。 */
+  readonly canvasUI = new CanvasInteractionStore()
+  /** キャンバスカード内エディタの EditorView → 基準ファイルパスの対応。 */
+  private cardViews = new WeakMap<EditorView, string>()
+  registerCardView(view: EditorView, file: string) {
+    this.cardViews.set(view, file)
+  }
+
   /** 参照先の一覧（`refs`）は、開いている本で共有する。閉じた本が書き換えないよう、知らせを止める。 */
   private unsubscribe: () => void
   private constructor(readonly project: Project) {
@@ -212,7 +233,7 @@ export class Desk {
       refs.update({ labels: project.labels, bib: project.bib, citeStyle: project.citeStyle, citeNumbers: project.citeNumbers() })
       this.changed()
     })
-    const from = (view: EditorView) => this.columns.find((c) => c.editor.view === view)?.path ?? this.path
+    const from = (view: EditorView) => this.cardViews.get(view) ?? this.columns.find((c) => c.editor.view === view)?.path ?? this.path
     // 並べた2つの版は、参照先も「定理」などの言葉も違う。カーソルのないほうを描くあいだだけ、入れ替える。
     refs.within = (view, f) => {
       const path = from(view)
@@ -228,7 +249,7 @@ export class Desk {
     refs.image = (href, view) => this.image(href, from(view))
     refs.stamp = (href, view) => this.stamps.get(resolvePath(from(view), href) ?? '') ?? 0
     refs.drawn = (href, view) => this.isDrawn(href, from(view))
-    refs.draw = (bid) => void this.drawFigure(bid)
+    refs.draw = (bid, src, view) => void this.drawFigure(bid, undefined, src, view ? from(view) : undefined)
     refs.go = (label) => {
       const to = project.labels.get(label)
       if (to) this.reveal(to.path, { block: to.block, quote: null })
@@ -410,7 +431,11 @@ export class Desk {
   }
 
   show(path: string) {
-    if (path === this.path) return
+    if (path === CANVAS_FILE) {
+      this.openCanvas()
+      return
+    }
+    if (!this.project.chapters.has(path) || path === this.path) return
     this.landed()
     // もう片方の列にタブがあれば、そちらで出す。
     const there = this.columnOf(path) ?? (this.split ? this.tabbed(path) : undefined)
@@ -519,6 +544,11 @@ export class Desk {
   }
   /** いまの章のタブを残したまま、章を新しいタブで開く。もうタブがあれば、そこへ移る。 */
   openTab(path: string, col = this.split ? this.on : this.main) {
+    if (path === CANVAS_FILE) {
+      this.open(path)
+      return
+    }
+    if (!this.project.chapters.has(path)) return
     if (this.split && !this.tabbed(path)) this.enter(col)
     this.keepTab(col.tabs.glance)
     this.open(path)
@@ -998,11 +1028,11 @@ export class Desk {
   // ───── 図 ─────
 
   /** 図の画面を開く。`bid` の図が fude で描いたものならその続きを、場所がまだなければ新しい図を描く。 */
-  async drawFigure(bid: string | null = null) {
+  async drawFigure(bid: string | null = null, onDone?: (src: string, label: string) => void, explicitSrc?: string, fromPath = this.path) {
     const { backend, macros, info } = this.project
     const { FigureStore } = await import('./figure/store')
-    const src = bid ? String(findBlock(this.state.doc, bid)?.node.attrs.src ?? '') : ''
-    const path = src ? resolvePath(this.path, src) : null
+    const src = explicitSrc || (bid ? String(findBlock(this.state.doc, bid)?.node.attrs.src ?? '') : '')
+    const path = src ? resolvePath(fromPath, src) : null
     // 言語版で初めて手を入れる図は、元の本の図を写してから開く。元の図は変わらない。
     const main = path && mainFigure(this.project, path)
     if (main && (await backend.readText(path).catch(() => null)) === null) {
@@ -1013,7 +1043,7 @@ export class Desk {
     if (path && !known) return this.say(t('この画像は、ほかのアプリで作成されたため、fude では編集できません'))
     const { $from } = this.state.selection
     const here = $from.depth ? ($from.node(1).attrs.bid as string | null) : null
-    this.drawing = { store: known ?? FigureStore.fresh(backend, macros, info.path), bid, after: here, name: this.figureName() }
+    this.drawing = { store: known ?? FigureStore.fresh(backend, macros, info.path), bid, after: here, name: this.figureName(), ...(onDone ? { onDone } : {}) }
     this.changed()
   }
   /** 資料にする図を描く。`path` があれば、その続き。 */
@@ -1078,6 +1108,11 @@ export class Desk {
     this.freshImage(path)
     const src = relativePath(this.path, path)
     const label = `fig-${path.split('/').at(-1)!.replace(/\.svg$/, '')}`
+    if (drawing.onDone) {
+      this.changed()
+      drawing.onDone(src, label)
+      return
+    }
     const hit = bid && findBlock(this.state.doc, bid)
     if (hit) {
       const attrs = /^\{?#?(fig-)?\}?$/.test(hit.node.attrs.attrs.trim()) ? `{#${label}}` : hit.node.attrs.attrs
@@ -1112,10 +1147,11 @@ export class Desk {
     this.changed()
   }
   cancelFigure() {
+    const stay = !!this.drawing?.onDone
     this.drawing?.store.discard()
     this.drawing = null
     this.changed()
-    this.uncover()
+    if (!stay) this.uncover()
   }
   /** 書き換えた画像を、原稿に出し直す。 */
   private stamps = new Map<string, number>()
@@ -1167,14 +1203,19 @@ export class Desk {
   /** 本人が選んで、ほかの章を開く。 */
   open(path: string) {
     this.closeCover()
-    if (path === this.path) return
+    if (path === CANVAS_FILE) {
+      this.openCanvas()
+      return
+    }
+    if (!this.project.chapters.has(path) || path === this.path) return
     this.mark()
     this.show(path)
   }
 
   private step(from: { path: string; spot: Spot }[], to: { path: string; spot: Spot }[]) {
     if (this.covering || this.drawing) return this.closeCover()
-    const next = from.pop()
+    let next = from.pop()
+    while (next && !this.project.chapters.has(next.path)) next = from.pop()
     if (!next) return
     to.push({ path: this.path, spot: this.spot() })
     this.show(next.path)
@@ -1244,7 +1285,7 @@ export class Desk {
   }
 
   /** 画像を `figures/` に置き、その場所を返す。同じものがもうあれば、それを使う。PDF の図は、EPUB・Web・Word 用の PNG も並べて作る。 */
-  private async keepFigure(file: File, into = this.path): Promise<string> {
+  async keepFigure(file: File, into = this.path): Promise<string> {
     const { backend } = this.project
     const folder = this.figuresFor(into)
     const { name, data } = await prepared(file, 'figure')
@@ -1258,7 +1299,7 @@ export class Desk {
     return saved
   }
   /** ファイルの名前から付ける、まだ使っていないラベル。日本語の名前なら、本人が決める。 */
-  private figureLabel(path: string, doc = this.state.doc): string {
+  figureLabel(path: string, doc = this.state.doc): string {
     const stem = path.split('/').at(-1)!.replace(/\.[^.]*$/, '')
     if (!/^[\w-]+$/.test(stem)) return 'fig-'
     // 入れたばかりの図は、まだ本のラベルの一覧にない。
@@ -1289,9 +1330,11 @@ export class Desk {
     }).catch((e) => this.say(t('画像を追加できません: {why}', { why: e instanceof Error ? e.message : String(e) })))
   }
 
-  /** `from` の原稿から見た場所の画像。PDF の図は1ページ目を PNG に描いて見せる。 */
+  /** `from` の原稿から見た場所の画像。見つからなければ本のルート基準でも探す（キャンバスカード向け）。PDF の図は1ページ目を PNG に描いて見せる。 */
   image(href: string, from = this.path): Promise<string | null> {
-    const path = resolvePath(from, href)
+    const primary = resolvePath(from, href)
+    const rootFallback = resolvePath('index.qmd', href.replace(/^(\.\.\/)+/, ''))
+    const path = primary ?? rootFallback
     const ext = path?.split('.').at(-1)!.toLowerCase()
     const isPdf = ext === 'pdf'
     const mime = path && (isPdf ? 'image/png' : MIME[ext!])
@@ -1302,6 +1345,7 @@ export class Desk {
       const main = mainFigure(this.project, path)
       const load = readBytes(path)
         .catch((e) => (main ? readBytes(main) : Promise.reject(e)))
+        .catch((e) => (rootFallback && rootFallback !== path ? readBytes(rootFallback) : Promise.reject(e)))
         .then(async (bytes) => {
           if (isPdf) {
             const png = await renderPdfToPng(bytes)
@@ -1320,6 +1364,12 @@ export class Desk {
   /** 段落（と引用）を画面の中ほどに出し、少しの間だけ光らせる。`focus` でなければ、打鍵はいまの欄に残す。 */
   reveal(path: string, place: Place, focus = true) {
     this.closeCover()
+    if (path === CANVAS_FILE) {
+      this.canvasUI.requestFocusCard(place.block)
+      this.openCanvas()
+      return true
+    }
+    if (!this.project.chapters.has(path)) return false
     this.shown++
     this.mark()
     const moved = path !== this.path
@@ -1443,6 +1493,7 @@ export class Desk {
   }
   /** 1つの段落を、過去の表現に戻す。 */
   rewrite(ref: Ref, src: string): boolean {
+    if (isCanvasRef(ref) || !this.project.chapters.has(ref.file)) return false
     this.show(ref.file)
     const hit = findBlock(this.state.doc, ref.block)
     if (!hit) return false
@@ -1454,6 +1505,7 @@ export class Desk {
    * 執筆メモをもう移してある章では、過去の版の執筆メモを原稿に戻さない。余白にないものだけをメモにする。その数を返す。
    */
   rewriteChapter(path: string, qmd: string): number {
+    if (!this.project.chapters.has(path)) return 0
     this.open(path)
     const { doc } = this.state
     const chapter = this.project.chapter(path)
@@ -1539,6 +1591,52 @@ export class Desk {
     if (kept.a.topics) (Object.assign(b.sidecar, { topics: { ...b.sidecar.topics, ...picked(kept.a.topics, true) } }), Object.assign(a.sidecar, { topics: picked(kept.a.topics, false) }))
     const ref = (r: Ref): Ref => (r.file === from && ids.has(r.block) ? { ...r, file: to } : r)
     project.relink((e) => ({ ...e, from: ref(e.from), to: ref(e.to) }))
+    const movedNotes = new Set(mine(kept.a.notes).map((n) => n.id))
+    const movedEvidence = new Set(mine(kept.a.evidence).map((e) => e.id))
+    const shiftArchived = (archived: CanvasData['archivedOrigins'], src: string, dst: string) => {
+      if (!archived) return archived
+      let changed = false
+      const out: NonNullable<CanvasData['archivedOrigins']> = {}
+      for (const [k, v] of Object.entries(archived)) {
+        const parsed = archivedKeyToRef(k)
+        if (parsed && parsed.file === src && ids.has(parsed.block)) {
+          out[refKey({ file: dst, block: parsed.block })] = v
+          changed = true
+        } else {
+          out[k] = v
+        }
+      }
+      return changed ? out : archived
+    }
+    const shiftCanvas = (canvas: CanvasData, src: string, dst: string, noteIds: ReadonlySet<string>, evIds: ReadonlySet<string>): CanvasData => {
+      const nextArchived = shiftArchived(canvas.archivedOrigins, src, dst)
+      const nextCards = canvas.cards.map((c) => {
+        if ((c.kind === 'paragraph' || c.kind === 'figure') && c.ref?.file === src && ids.has(c.ref.block)) return { ...c, ref: { ...c.ref, file: dst } }
+        if (c.kind === 'note' && c.file === src && noteIds.has(c.noteId)) return { ...c, file: dst }
+        if (c.kind === 'source' && c.file === src && c.evidenceId && evIds.has(c.evidenceId)) return { ...c, file: dst }
+        return c
+      })
+      const next = { ...canvas, cards: nextCards, ...(nextArchived ? { archivedOrigins: nextArchived } : {}) }
+      return JSON.stringify(next) === JSON.stringify(canvas) ? canvas : next
+    }
+    const shiftLogic = (logic: Logic, src: string, dst: string): Logic => {
+      const mapRef = (r: Ref): Ref => (r.file === src && ids.has(r.block) ? { ...r, file: dst } : r)
+      let changed = false
+      const edges = logic.edges.map((e) => {
+        const nf = mapRef(e.from)
+        const nt = mapRef(e.to)
+        if (nf === e.from && nt === e.to) return e
+        changed = true
+        return { ...e, from: nf, to: nt }
+      })
+      return changed ? { ...logic, edges } : logic
+    }
+    const nextCanvas = shiftCanvas(project.canvas, from, to, movedNotes, movedEvidence)
+    if (nextCanvas !== project.canvas) project.setCanvas(nextCanvas, from, to)
+    project.canvasStore.rebase(
+      (c) => shiftCanvas(c, from, to, movedNotes, movedEvidence),
+      (l) => shiftLogic(l, from, to),
+    )
     const content = moved(cut, from, to, top)
     done.push(...this.amend([to], (state) => (top ? state.tr.replaceWith(0, state.doc.content.size, content) : state.tr.insert(state.doc.content.size, content)).setMeta('addToHistory', false)))
     for (const c of this.columns) if (c.path === from || c.path === to) this.resetPins(c)
@@ -1569,6 +1667,15 @@ export class Desk {
       a.dirty = b.dirty = true
       const home = (r: Ref): Ref => (r.file === to && ids.has(r.block) ? { ...r, file: from } : r)
       project.relink((e) => ({ ...e, from: home(e.from), to: home(e.to) }))
+      // 移動後に作られたメモ・根拠カードも、元の章へ戻す対象に含める。
+      const returningNotes = new Set([...movedNotes, ...now.b.notes.filter((n) => ids.has(n.block)).map((n) => n.id)])
+      const returningEvidence = new Set([...movedEvidence, ...now.b.evidence.filter((e) => ids.has(e.block)).map((e) => e.id)])
+      const backCanvas = shiftCanvas(project.canvas, to, from, returningNotes, returningEvidence)
+      if (backCanvas !== project.canvas) project.setCanvas(backCanvas, from, to)
+      project.canvasStore.rebase(
+        (c) => shiftCanvas(c, to, from, returningNotes, returningEvidence),
+        (l) => shiftLogic(l, to, from),
+      )
       for (const c of this.columns) if (c.path === from || c.path === to) this.resetPins(c)
       project.reindex()
       project.changed()
@@ -1620,6 +1727,171 @@ export class Desk {
       this.changed()
     }
   }
+  /**
+   * キャンバス上の着想カードを原稿の段落へ変換する。
+   * 指定位置に段落を挿入し、カードは座標とIDを保ったまま段落カードへ差し替え、論理関係も付け替える。
+   */
+  convertIdeaToParagraph(cardId: string, insertPos: number, targetFile = this.path): Ref | null {
+    const { project } = this
+    const card = project.canvas.cards.find((c) => c.id === cardId)
+    if (!card || card.kind !== 'idea' || !project.chapters.has(targetFile)) return null
+    const rebaseFigures = (node: Node): Node => {
+      if (node.type.name === 'figure' && typeof node.attrs.src === 'string' && node.attrs.src && !/^(https?:|data:)/.test(node.attrs.src)) {
+        const resolved = resolvePath(this.path, node.attrs.src)
+        const rebased = resolved ? relativePath(targetFile, resolved) : node.attrs.src
+        if (rebased !== node.attrs.src) return node.type.create({ ...node.attrs, src: rebased }, node.content, node.marks)
+      }
+      if (!node.childCount) return node
+      let changed = false
+      const children: Node[] = []
+      node.forEach((child) => {
+        const next = rebaseFigures(child)
+        if (next !== child) changed = true
+        children.push(next)
+      })
+      return changed ? node.type.create(node.attrs, Fragment.fromArray(children), node.marks) : node
+    }
+    const parsed = (parse(card.text).doc.content ?? []).filter((n) => n.type !== 'frontmatter').map((n) => rebaseFigures(schema.nodeFromJSON(n)))
+    const { paragraph } = schema.nodes
+    const rawNodes = parsed.length
+      ? parsed
+      : [paragraph.create(null, card.text.trim() ? schema.text(card.text.trim()) : undefined)]
+    const bid = newId()
+    const nodes = rawNodes.map((n, i) => n.type.create({ ...n.attrs, bid: i === 0 ? bid : newId() }, n.content, n.marks))
+
+    const oldRef = canvasRef(card.id)
+    const oldSight = project.sightOf(oldRef).seen
+    const done = this.amend([targetFile], (state) => {
+      const pos = Math.max(0, Math.min(insertPos, state.doc.content.size))
+      const tr = state.tr.insert(pos, nodes)
+      return tr.setSelection(Selection.near(tr.doc.resolve(Math.min(pos + 1, tr.doc.content.size)))).scrollIntoView()
+    })
+    if (!done.length) return null
+
+    const newRef: Ref = { file: targetFile, block: bid }
+    const { canvas: nextCanvas, logic: nextLogic } = project.convertIdeaToBlock(card.id, newRef, oldSight)
+
+    const manuscriptIntact = () => done.every(({ path, after }) => project.chapters.get(path)?.doc.eq(after))
+    const undoConvert = () => {
+      if (!manuscriptIntact()) return
+      this.crossing = null
+      const left = this.unamend(done)
+      // 原稿側の差し戻しが成功し、かつ変換後にキャンバスへ別の編集が入っていなければ、キャンバスも同時に元へ戻す。
+      if (left === 0 && project.canvas === nextCanvas && project.logic === nextLogic) project.canvasStore.undo()
+    }
+    this.crossing = {
+      intact: () => manuscriptIntact() && project.canvas === nextCanvas && project.logic === nextLogic && this.path === targetFile,
+      undo: undoConvert,
+    }
+
+    this.say(
+      t('原稿に入れました'),
+      {
+        name: t('元に戻す'),
+        run: undoConvert,
+      },
+      10_000,
+    )
+    return newRef
+  }
+
+  private finishCanvasPlacement(res: PlaceCardResult, options?: { focus?: boolean; open?: boolean }): PlaceCardResult {
+    if (res.added) this.project.canvasStore.commit(res.canvas)
+    if (options?.focus ?? !res.added) this.canvasUI.requestFocusCard(res.cardId)
+    if (options?.open) this.openCanvas()
+    return res
+  }
+
+  /** 原稿ブロック（段落または図）をキャンバスに置く（既存カードがあれば重複追加せずそのカードを返す）。 */
+  placeBlockOnCanvas(ref: Ref, options?: { at?: { x: number; y: number }; focus?: boolean; open?: boolean }): PlaceCardResult {
+    const node = this.project.block(ref)
+    const res =
+      node?.type.name === 'figure'
+        ? placeFigureCard(this.project.canvas, ref, String(node.attrs.src ?? ''), node.textContent.trim(), newId(), options?.at)
+        : placeParagraphCard(
+            this.project.canvas,
+            ref,
+            node ? plain(node.toJSON() as Json) : this.project.lastText(ref),
+            newId(),
+            options?.at,
+          )
+    return this.finishCanvasPlacement(res, options)
+  }
+
+  /** メモをキャンバスに置く（既存カードがあれば重複追加せずそのカードを返す）。 */
+  placeNoteOnCanvas(
+    file: string,
+    note: Pick<Note, 'id' | 'body'>,
+    options?: { at?: { x: number; y: number }; focus?: boolean; open?: boolean },
+  ): PlaceCardResult {
+    const res = placeNoteCard(this.project.canvas, file, note.id, note.body, newId(), options?.at)
+    return this.finishCanvasPlacement(res, options)
+  }
+
+  /** 根拠リンク（evidence）をキャンバスに置く（既存カードがあれば重複追加せずそのカードを返す）。 */
+  placeEvidenceOnCanvas(
+    file: string,
+    ev: Evidence,
+    options?: { at?: { x: number; y: number }; focus?: boolean; open?: boolean },
+  ): PlaceCardResult {
+    const snapshot = ev.comment || (ev.target.kind === 'text' ? ev.target.quote.exact : '') || fileName(ev.source)
+    const res = placeEvidenceCard(this.project.canvas, file, ev.id, ev.source, snapshot, newId(), options?.at)
+    return this.finishCanvasPlacement(res, options)
+  }
+
+  /** 資料ファイル全体をキャンバスに置く（既存カードがあれば重複追加せずそのカードを返す）。 */
+  placeSourceOnCanvas(source: string, options?: { at?: { x: number; y: number }; focus?: boolean; open?: boolean }): PlaceCardResult {
+    const res = placeSourceFileCard(this.project.canvas, source, newId(), options?.at)
+    return this.finishCanvasPlacement(res, options)
+  }
+
+  /** `unamend` で戻した 1 章分の編集を ProseMirror 履歴でやり直す。 */
+  private reamend(item: Amended): boolean {
+    if (!this.project.chapters.get(item.path)?.doc.eq(item.before)) return false
+    const col = this.columnOf(item.path)
+    if (col) {
+      redo(col.editor.state, col.editor.view.dispatch)
+    } else {
+      let state = this.resting(item.path)
+      redo(state, (tr) => void (state = state.apply(tr)))
+      this.rest(item.path, state)
+    }
+    this.project.changed()
+    return true
+  }
+
+  /** キャンバスの段落カードから原稿の段落本文を直接編集する（ライブミラー編集）。見出し・コードブロック・複数ブロックにも対応する。 */
+  editParagraphText(ref: Ref, markdown: string): boolean {
+    if (!this.project.chapters.has(ref.file)) return false
+    let oldLabel = ''
+    let newLabel = ''
+    const done = this.amend([ref.file], (state) => {
+      const hit = findBlock(state.doc, ref.block)
+      if (!hit) return null
+      oldLabel = parseAttrs(String(hit.node.attrs.attrs ?? '')).id ?? ''
+      const blocks = (parse(markdown).doc.content ?? []).filter((n) => n.type !== 'frontmatter')
+      const rawNodes = blocks.length
+        ? blocks.map((b) => schema.nodeFromJSON(b))
+        : [schema.nodes.paragraph.create()]
+      // 先頭ブロックに元の bid を引き継ぎ、アンカー・メモ・論理関係を保つ。2ブロック目以降には一意な bid を割り当てる。
+      const nodes = rawNodes.map((n, i) => n.type.create({ ...n.attrs, bid: i === 0 ? ref.block : newId() }, n.content, n.marks))
+      newLabel = parseAttrs(String(nodes[0].attrs.attrs ?? '')).id ?? ''
+      return state.tr.replaceWith(hit.pos, hit.pos + hit.node.nodeSize, Fragment.fromArray(nodes))
+    })
+    if (done.length) {
+      let renamed: Amended[] = []
+      if (oldLabel && newLabel && oldLabel !== newLabel) {
+        renamed = this.rename(oldLabel, newLabel, this.project.editionOf(ref.file).shelf)
+      }
+      const all = [...done, ...renamed]
+      this.project.canvasStore.recordExternal(
+        () => this.unamend([...all].reverse()) === 0,
+        () => all.every((item) => this.reamend(item)),
+      )
+    }
+    return done.length > 0
+  }
+
   /** ほかの端末で同時に書かれたメモなどを足す。 */
   absorb(file: string, text: string): boolean {
     this.syncAll()
@@ -1744,6 +2016,7 @@ export class Desk {
   }
   /** 校正のパネルを開く。画面の側が決める。 */
   showReview = () => {}
+  openCanvas = () => {}
   openSettings = () => {}
   /** AI に頼めるか。頼めなければ、設定へ案内する。 */
   async aiReady(): Promise<boolean> {
@@ -1789,6 +2062,7 @@ export class Desk {
   }
   /** 参照の打ち間違いを直す。 */
   mend(problem: Problem): boolean {
+    if (!this.project.chapters.has(problem.path)) return false
     this.show(problem.path)
     const range = problem.quote && locate(this.state.doc, problem)
     if (!range || problem.suggestion === null) return false
@@ -1846,6 +2120,7 @@ export class Desk {
 
   /** 修正案を原稿に入れる。取り消し（⌘Z）で戻せる。 */
   accept(path: string, finding: Finding): boolean {
+    if (!this.project.chapters.has(path)) return false
     this.show(path)
     const pin = annotations.getState(this.state)?.pins.get(finding.id)
     if (!pin || pin.lost || !pin.quote || finding.suggestion === null) return false
@@ -1950,7 +2225,7 @@ export class Desk {
   /** ほかの道具が原稿を直していたら読み直す。こちらにも編集があれば、知らせて待つ。 */
   async checkDisk() {
     if (this.status.kind === 'conflict') return
-    await this.project.refreshLogic().catch(() => {})
+    await this.project.refreshSharedMeta().catch(() => {})
     await this.project.readTerms().catch(() => {})
     await this.project.refreshBib().catch(() => {})
     for (const [path, was] of this.watchedFigures) {
@@ -2039,6 +2314,7 @@ export class Desk {
   }
 
   destroy() {
+    this.canvasUI.reset()
     this.arriving?.()
     this.unsubscribe()
     this.remember()

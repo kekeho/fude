@@ -62,9 +62,13 @@ export function Past({ git, keeper, pinned, pin }: { git: GitView; keeper: Keepe
     return () => void (live = false)
   }, [now?.src, now?.type, ready])
 
+  const origins = useMemo(() => (pinned ? project.originWordings(pinned) : []), [pinned, project, project.version])
+
   if (!pinned) return <p className="empty">{t('段落にカーソルを置くと、その段落の過去の表現が表示されます。')}</p>
   const current = found.list[0]?.src === now?.src ? found.list[0] : null
-  const past = current ? found.list.slice(1) : found.list
+  const gitPast = current ? found.list.slice(1) : found.list
+  const seenGit = new Set(gitPast.map((w) => w.src))
+  const past = [...gitPast, ...origins.filter((o) => !seenGit.has(o.src))]
   const elsewhere = here && here.block !== pinned.block
   const restore = (src: string, whole: boolean) => {
     if (desk.rewrite(pinned, src)) desk.sayUndoable(whole ? t('過去の表現に戻しました') : t('該当箇所を元に戻しました'))
@@ -105,7 +109,7 @@ export function Past({ git, keeper, pinned, pin }: { git: GitView; keeper: Keepe
             <header>
               <i className={w.from.auto ? 'is-auto' : ''} />
               {span(w.from.date, w.to.date)}
-              <b>{w.from.auto ? t('自動スナップショット') : w.from.message.split('\n', 1)[0]}</b>
+              <b>{w.origin ? w.from.message : w.from.auto ? t('自動スナップショット') : w.from.message.split('\n', 1)[0]}</b>
               {w.far && <small>{t('このあと大幅に書き換え')}</small>}
             </header>
             {stepwise ? <Steps type={now.type} before={past[i + 1]?.src} after={w.src} /> : <Beside type={now.type} now={now.src} then={w.src} take={(src) => restore(src, false)} />}
