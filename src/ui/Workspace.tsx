@@ -505,8 +505,11 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
   )
   useEffect(() => () => desk.canvasUI.reset(), [desk, project])
   useEffect(() => {
-    if (pane === 'canvas' || (pane === 'logic' && logicView !== 'table')) desk.canvasUI.setActiveSurface('canvas')
-    else desk.canvasUI.setActiveSurface('manuscript')
+    if (pane === 'canvas' || (pane === 'logic' && logicView !== 'table')) {
+      if (!desk.columns.some((c) => c.editor.view.hasFocus())) desk.canvasUI.setActiveSurface('canvas')
+    } else {
+      desk.canvasUI.setActiveSurface('manuscript')
+    }
   }, [desk, pane, logicView])
   const toggleSide = () => (docked ? setSide(false) : side || paneWidth ? setPeek(!over) : setSide(true))
 
@@ -520,6 +523,7 @@ export function Workspace({ book, settings, leaving }: { book: ReactNode; settin
       return
     }
     if (active?.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="range"])')) document.execCommand(which)
+    else if (desk.columns.some((c) => c.editor.view.hasFocus())) desk[which]()
     else if ((pane === 'canvas' || (pane === 'logic' && logicView !== 'table')) && (active?.closest('.side-pane') || desk.canvasUI.state.activeSurface === 'canvas')) project.canvasStore[which]()
     else desk[which]()
   }

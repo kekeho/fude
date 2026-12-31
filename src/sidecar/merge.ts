@@ -341,6 +341,10 @@ export function reconcileLogicWithCanvas(
       prev.note = joinEdgeLabels(prev.note, e.note)
       continue
     }
+    if (consequences(edges, mappedTo).has(refKey(mappedFrom))) {
+      changed = true
+      continue
+    }
     const next = mappedFrom === e.from && mappedTo === e.to ? e : { ...e, from: mappedFrom, to: mappedTo }
     byPair.set(pk, next)
     edges.push(next)

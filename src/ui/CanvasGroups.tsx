@@ -33,7 +33,7 @@ export function CanvasGroupLayer({
   selectedGroup: string | null
   editingGroup: string | null
   onStartEdit: (groupId: string) => void
-  onStopEdit: () => void
+  onStopEdit: (restoreFocus?: boolean) => void
   onPointerDown: (e: ReactPointerEvent<HTMLDivElement>, group: CanvasGroup) => void
   onResizeDown: (e: ReactPointerEvent<HTMLDivElement>, group: CanvasGroup, dir: ResizeDir) => void
   onChangeTitle: (groupId: string, title: string) => void
@@ -67,13 +67,13 @@ export function CanvasGroupLayer({
                   autoFocus
                   value={g.title}
                   onChange={(e) => onChangeTitle(g.id, e.target.value)}
-                  onBlur={onStopEdit}
+                  onBlur={() => onStopEdit(false)}
                   onKeyDown={(e) => {
                     if ((e.key === 'Enter' || e.key === 'Escape') && !composing(e)) {
                       e.preventDefault()
                       e.stopPropagation()
                       e.nativeEvent.stopPropagation()
-                      onStopEdit()
+                      onStopEdit(true)
                     }
                   }}
                 />

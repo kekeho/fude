@@ -25,7 +25,7 @@ import { blockAt, findBlock, flatten, quoteIn } from './editor/flatten'
 import { refs } from './editor/render'
 import { schema } from './editor/schema'
 import { onTap } from './editor/tap'
-import { CANVAS_FILE, canvasRef, isCanvasRef, refKey, type Ref } from './logic/graph'
+import { CANVAS_FILE, canvasRef, isCanvasRef, refKey, type Logic, type Ref } from './logic/graph'
 import { CanvasInteractionStore } from './canvas/drag'
 import {
   archivedKeyToRef,
@@ -34,7 +34,7 @@ import {
   placeNoteCard,
   placeParagraphCard,
   placeSourceFileCard,
-  type CanvasCard,
+  type CanvasData,
   type PlaceCardResult,
 } from './canvas/model'
 import { fileName } from './evidence/name'
@@ -249,7 +249,7 @@ export class Desk {
     refs.image = (href, view) => this.image(href, from(view))
     refs.stamp = (href, view) => this.stamps.get(resolvePath(from(view), href) ?? '') ?? 0
     refs.drawn = (href, view) => this.isDrawn(href, from(view))
-    refs.draw = (bid, src) => void this.drawFigure(bid, undefined, src)
+    refs.draw = (bid, src, view) => void this.drawFigure(bid, undefined, src, view ? from(view) : undefined)
     refs.go = (label) => {
       const to = project.labels.get(label)
       if (to) this.reveal(to.path, { block: to.block, quote: null })
@@ -1028,11 +1028,11 @@ export class Desk {
   // ───── 図 ─────
 
   /** 図の画面を開く。`bid` の図が fude で描いたものならその続きを、場所がまだなければ新しい図を描く。 */
-  async drawFigure(bid: string | null = null, onDone?: (src: string, label: string) => void, explicitSrc?: string) {
+  async drawFigure(bid: string | null = null, onDone?: (src: string, label: string) => void, explicitSrc?: string, fromPath = this.path) {
     const { backend, macros, info } = this.project
     const { FigureStore } = await import('./figure/store')
     const src = explicitSrc || (bid ? String(findBlock(this.state.doc, bid)?.node.attrs.src ?? '') : '')
-    const path = src ? resolvePath(this.path, src) : null
+    const path = src ? resolvePath(fromPath, src) : null
     // 言語版で初めて手を入れる図は、元の本の図を写してから開く。元の図は変わらない。
     const main = path && mainFigure(this.project, path)
     if (main && (await backend.readText(path).catch(() => null)) === null) {
@@ -1593,16 +1593,10 @@ export class Desk {
     project.relink((e) => ({ ...e, from: ref(e.from), to: ref(e.to) }))
     const movedNotes = new Set(mine(kept.a.notes).map((n) => n.id))
     const movedEvidence = new Set(mine(kept.a.evidence).map((e) => e.id))
-    const shiftCard = (c: CanvasCard, src: string, dst: string): CanvasCard => {
-      if ((c.kind === 'paragraph' || c.kind === 'figure') && c.ref?.file === src && ids.has(c.ref.block)) return { ...c, ref: { ...c.ref, file: dst } }
-      if (c.kind === 'note' && c.file === src && movedNotes.has(c.noteId)) return { ...c, file: dst }
-      if (c.kind === 'source' && c.file === src && c.evidenceId && movedEvidence.has(c.evidenceId)) return { ...c, file: dst }
-      return c
-    }
-    const shiftArchived = (archived: typeof project.canvas.archivedOrigins, src: string, dst: string) => {
+    const shiftArchived = (archived: CanvasData['archivedOrigins'], src: string, dst: string) => {
       if (!archived) return archived
       let changed = false
-      const out: NonNullable<typeof archived> = {}
+      const out: NonNullable<CanvasData['archivedOrigins']> = {}
       for (const [k, v] of Object.entries(archived)) {
         const parsed = archivedKeyToRef(k)
         if (parsed && parsed.file === src && ids.has(parsed.block)) {
@@ -1614,13 +1608,35 @@ export class Desk {
       }
       return changed ? out : archived
     }
-    const nextArchived = shiftArchived(project.canvas.archivedOrigins, from, to)
-    const nextCanvas = {
-      ...project.canvas,
-      cards: project.canvas.cards.map((c) => shiftCard(c, from, to)),
-      ...(nextArchived ? { archivedOrigins: nextArchived } : {}),
+    const shiftCanvas = (canvas: CanvasData, src: string, dst: string, noteIds: ReadonlySet<string>, evIds: ReadonlySet<string>): CanvasData => {
+      const nextArchived = shiftArchived(canvas.archivedOrigins, src, dst)
+      const nextCards = canvas.cards.map((c) => {
+        if ((c.kind === 'paragraph' || c.kind === 'figure') && c.ref?.file === src && ids.has(c.ref.block)) return { ...c, ref: { ...c.ref, file: dst } }
+        if (c.kind === 'note' && c.file === src && noteIds.has(c.noteId)) return { ...c, file: dst }
+        if (c.kind === 'source' && c.file === src && c.evidenceId && evIds.has(c.evidenceId)) return { ...c, file: dst }
+        return c
+      })
+      const next = { ...canvas, cards: nextCards, ...(nextArchived ? { archivedOrigins: nextArchived } : {}) }
+      return JSON.stringify(next) === JSON.stringify(canvas) ? canvas : next
     }
-    if (JSON.stringify(nextCanvas) !== JSON.stringify(project.canvas)) project.setCanvas(nextCanvas, from, to)
+    const shiftLogic = (logic: Logic, src: string, dst: string): Logic => {
+      const mapRef = (r: Ref): Ref => (r.file === src && ids.has(r.block) ? { ...r, file: dst } : r)
+      let changed = false
+      const edges = logic.edges.map((e) => {
+        const nf = mapRef(e.from)
+        const nt = mapRef(e.to)
+        if (nf === e.from && nt === e.to) return e
+        changed = true
+        return { ...e, from: nf, to: nt }
+      })
+      return changed ? { ...logic, edges } : logic
+    }
+    const nextCanvas = shiftCanvas(project.canvas, from, to, movedNotes, movedEvidence)
+    if (nextCanvas !== project.canvas) project.setCanvas(nextCanvas, from, to)
+    project.canvasStore.rebase(
+      (c) => shiftCanvas(c, from, to, movedNotes, movedEvidence),
+      (l) => shiftLogic(l, from, to),
+    )
     const content = moved(cut, from, to, top)
     done.push(...this.amend([to], (state) => (top ? state.tr.replaceWith(0, state.doc.content.size, content) : state.tr.insert(state.doc.content.size, content)).setMeta('addToHistory', false)))
     for (const c of this.columns) if (c.path === from || c.path === to) this.resetPins(c)
@@ -1654,19 +1670,12 @@ export class Desk {
       // 移動後に作られたメモ・根拠カードも、元の章へ戻す対象に含める。
       const returningNotes = new Set([...movedNotes, ...now.b.notes.filter((n) => ids.has(n.block)).map((n) => n.id)])
       const returningEvidence = new Set([...movedEvidence, ...now.b.evidence.filter((e) => ids.has(e.block)).map((e) => e.id)])
-      const shiftBack = (c: CanvasCard): CanvasCard => {
-        if ((c.kind === 'paragraph' || c.kind === 'figure') && c.ref?.file === to && ids.has(c.ref.block)) return { ...c, ref: { ...c.ref, file: from } }
-        if (c.kind === 'note' && c.file === to && returningNotes.has(c.noteId)) return { ...c, file: from }
-        if (c.kind === 'source' && c.file === to && c.evidenceId && returningEvidence.has(c.evidenceId)) return { ...c, file: from }
-        return c
-      }
-      const backArchived = shiftArchived(project.canvas.archivedOrigins, to, from)
-      const backCanvas = {
-        ...project.canvas,
-        cards: project.canvas.cards.map(shiftBack),
-        ...(backArchived ? { archivedOrigins: backArchived } : {}),
-      }
-      if (JSON.stringify(backCanvas) !== JSON.stringify(project.canvas)) project.setCanvas(backCanvas, from, to)
+      const backCanvas = shiftCanvas(project.canvas, to, from, returningNotes, returningEvidence)
+      if (backCanvas !== project.canvas) project.setCanvas(backCanvas, from, to)
+      project.canvasStore.rebase(
+        (c) => shiftCanvas(c, to, from, returningNotes, returningEvidence),
+        (l) => shiftLogic(l, to, from),
+      )
       for (const c of this.columns) if (c.path === from || c.path === to) this.resetPins(c)
       project.reindex()
       project.changed()
@@ -1836,6 +1845,21 @@ export class Desk {
     return this.finishCanvasPlacement(res, options)
   }
 
+  /** `unamend` で戻した 1 章分の編集を ProseMirror 履歴でやり直す。 */
+  private reamend(item: Amended): boolean {
+    if (!this.project.chapters.get(item.path)?.doc.eq(item.before)) return false
+    const col = this.columnOf(item.path)
+    if (col) {
+      redo(col.editor.state, col.editor.view.dispatch)
+    } else {
+      let state = this.resting(item.path)
+      redo(state, (tr) => void (state = state.apply(tr)))
+      this.rest(item.path, state)
+    }
+    this.project.changed()
+    return true
+  }
+
   /** キャンバスの段落カードから原稿の段落本文を直接編集する（ライブミラー編集）。見出し・コードブロック・複数ブロックにも対応する。 */
   editParagraphText(ref: Ref, markdown: string): boolean {
     if (!this.project.chapters.has(ref.file)) return false
@@ -1854,8 +1878,16 @@ export class Desk {
       newLabel = parseAttrs(String(nodes[0].attrs.attrs ?? '')).id ?? ''
       return state.tr.replaceWith(hit.pos, hit.pos + hit.node.nodeSize, Fragment.fromArray(nodes))
     })
-    if (done.length && oldLabel && newLabel && oldLabel !== newLabel) {
-      this.rename(oldLabel, newLabel, this.project.editionOf(ref.file).shelf)
+    if (done.length) {
+      let renamed: Amended[] = []
+      if (oldLabel && newLabel && oldLabel !== newLabel) {
+        renamed = this.rename(oldLabel, newLabel, this.project.editionOf(ref.file).shelf)
+      }
+      const all = [...done, ...renamed]
+      this.project.canvasStore.recordExternal(
+        () => this.unamend([...all].reverse()) === 0,
+        () => all.every((item) => this.reamend(item)),
+      )
     }
     return done.length > 0
   }

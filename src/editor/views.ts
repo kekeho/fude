@@ -139,7 +139,7 @@ const wrapper =
       const attr = (e.target as HTMLElement).closest<HTMLElement>('[data-attr]')?.dataset.attr
       const pos = getPos()
       e.preventDefault()
-      if ((e.target as HTMLElement).closest('[data-draw]') && view.editable) return refs.draw((current.attrs.bid as string | null) ?? null, String(current.attrs.src ?? ''))
+      if ((e.target as HTMLElement).closest('[data-draw]') && view.editable) return refs.draw((current.attrs.bid as string | null) ?? null, String(current.attrs.src ?? ''), view)
       if (attr && pos !== undefined) editField(view, pos, attr)
     })
     return {

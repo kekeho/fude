@@ -1648,6 +1648,7 @@ export class Project {
           if (!this.hasPendingRefs(emptyCanvas(), res.reconciledSnap, savingPath, blocked)) {
             effectiveLogicSnap = res.reconciledSnap
             if (this.logic === res.reconciledSnap) this.logicDirty = false
+            touched.logic = true
             shouldWriteLogic = true
           } else {
             this.logicDirty = true

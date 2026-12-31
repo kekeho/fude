@@ -41,11 +41,20 @@ export function UnitCard({ block, focus, edge, fresh, onFocus, onOpenCanvas }: {
           </button>
         )}
         {isIdea ? (
-          onOpenCanvas && (
-            <button type="button" className="btn is-small" onClick={() => (desk.canvasUI.requestFocusCard(block.block), onOpenCanvas())}>
-              {t('キャンバスで表示')}
-            </button>
-          )
+          <button
+            type="button"
+            className="btn is-small"
+            onClick={() => {
+              if (onOpenCanvas) {
+                desk.canvasUI.requestFocusCard(block.block)
+                onOpenCanvas()
+              } else {
+                desk.reveal(block.file, { block: block.block, quote: null })
+              }
+            }}
+          >
+            {t('キャンバスで表示')}
+          </button>
         ) : (
           <>
             <button type="button" className="btn is-small" onClick={() => desk.reveal(block.file, { block: block.block, quote: null })}>

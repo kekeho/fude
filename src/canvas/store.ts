@@ -4,11 +4,20 @@ import { removeCards, removeGroup, type CanvasData } from './model'
 const MAX_HISTORY = 300
 const JOIN_MS = 900
 
-export interface CanvasSnapshot {
-  canvas: CanvasData
-  /** この操作で論理関係も変更した場合のみ保持。null なら Undo/Redo 時に現在の logic を温存する。 */
-  logic: Logic | null
-}
+export type CanvasSnapshot =
+  | {
+      kind?: 'snapshot'
+      canvas: CanvasData
+      /** この操作で論理関係も変更した場合のみ保持。null なら Undo/Redo 時に現在の logic を温存する。 */
+      logic: Logic | null
+    }
+  | {
+      kind: 'external'
+      /** 原稿側履歴（段落カードのライブミラー編集など）への委譲 Undo。 */
+      undo: () => boolean
+      /** 原稿側履歴への委譲 Redo。 */
+      redo: () => boolean
+    }
 
 export interface CanvasHost {
   readonly canvas: CanvasData
@@ -51,14 +60,23 @@ export class CanvasStore {
     const continuous = key.startsWith('drag') || key.startsWith('resize')
     const joined = !!key && key === this.last.key && (continuous || now - this.last.at < JOIN_MS)
     if (!joined) {
-      this.past.push({ canvas: this.host.canvas, logic: logicChanged ? this.host.logic : null })
+      this.past.push({ kind: 'snapshot', canvas: this.host.canvas, logic: logicChanged ? this.host.logic : null })
       if (this.past.length > MAX_HISTORY) this.past.shift()
-    } else if (logicChanged && this.past.length && this.past[this.past.length - 1].logic === null) {
-      this.past[this.past.length - 1].logic = this.host.logic
+    } else if (logicChanged && this.past.length) {
+      const top = this.past[this.past.length - 1]
+      if (top.kind !== 'external' && top.logic === null) top.logic = this.host.logic
     }
     this.last = { key, at: now }
     this.future = []
     this.host.applyCanvasSnapshot(nextCanvas, nextLogic)
+  }
+
+  /** 段落カードのライブミラー編集など、原稿側履歴が実体を持つ確定操作をキャンバス履歴の時系列に記録する。 */
+  recordExternal(undo: () => boolean, redo: () => boolean) {
+    this.pause()
+    this.past.push({ kind: 'external', undo, redo })
+    if (this.past.length > MAX_HISTORY) this.past.shift()
+    this.future = []
   }
 
   /** ドラッグ終了や入力確定時に呼び、次の操作を別履歴として積む。 */
@@ -69,8 +87,12 @@ export class CanvasStore {
   undo(): boolean {
     const prev = this.past.pop()
     if (!prev) return false
-    this.future.push({ canvas: this.host.canvas, logic: prev.logic !== null ? this.host.logic : null })
     this.pause()
+    if (prev.kind === 'external') {
+      if (prev.undo()) this.future.push(prev)
+      return true
+    }
+    this.future.push({ kind: 'snapshot', canvas: this.host.canvas, logic: prev.logic !== null ? this.host.logic : null })
     this.host.applyCanvasSnapshot(prev.canvas, prev.logic ?? this.host.logic)
     return true
   }
@@ -78,8 +100,12 @@ export class CanvasStore {
   redo(): boolean {
     const next = this.future.pop()
     if (!next) return false
-    this.past.push({ canvas: this.host.canvas, logic: next.logic !== null ? this.host.logic : null })
     this.pause()
+    if (next.kind === 'external') {
+      if (next.redo()) this.past.push(next)
+      return true
+    }
+    this.past.push({ kind: 'snapshot', canvas: this.host.canvas, logic: next.logic !== null ? this.host.logic : null })
     this.host.applyCanvasSnapshot(next.canvas, next.logic ?? this.host.logic)
     return true
   }
@@ -111,14 +137,15 @@ export class CanvasStore {
   }
 
   /**
-   * 外部編集のマージを取り込んだとき、Undo/Redo 履歴の各スナップショットにも同じマージを適用する。
-   * リトライ中などのローカル編集を Undo しても外部の変更が消えないようにする。
+   * 外部編集のマージや節移動を取り込んだとき、Undo/Redo 履歴の各スナップショットにも同じ変換を適用する。
+   * リトライ中などのローカル編集を Undo しても外部の変更や章参照の付け替えが消えないようにする。
    */
   rebase(transform: (canvas: CanvasData) => CanvasData, reconcile?: (logic: Logic, canvas: CanvasData) => Logic) {
     const mapSnap = (s: CanvasSnapshot): CanvasSnapshot => {
+      if (s.kind === 'external') return s
       const canvas = transform(s.canvas)
       const logic = s.logic !== null && reconcile ? reconcile(s.logic, canvas) : s.logic
-      return { canvas, logic }
+      return { kind: 'snapshot', canvas, logic }
     }
     this.past = this.past.map(mapSnap)
     this.future = this.future.map(mapSnap)
@@ -127,7 +154,8 @@ export class CanvasStore {
 
   /** 外部編集の論理関係マージを取り込んだとき、Undo/Redo 履歴内の論理スナップショットも対になるキャンバス基準でリベースする。 */
   rebaseLogic(transform: (logic: Logic, canvas: CanvasData) => Logic) {
-    const mapSnap = (s: CanvasSnapshot): CanvasSnapshot => (s.logic === null ? s : { canvas: s.canvas, logic: transform(s.logic, s.canvas) })
+    const mapSnap = (s: CanvasSnapshot): CanvasSnapshot =>
+      s.kind === 'external' || s.logic === null ? s : { kind: 'snapshot', canvas: s.canvas, logic: transform(s.logic, s.canvas) }
     this.past = this.past.map(mapSnap)
     this.future = this.future.map(mapSnap)
     this.pause()

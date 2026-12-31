@@ -272,7 +272,7 @@ export function CanvasEdgePopover({
   onChangeText: (value: string) => void
   onSwitchKind: (kind: ArrowKind) => void
   onRemove: () => void
-  onClose: () => void
+  onClose: (restoreFocus?: boolean) => void
 }) {
   return (
     <div
@@ -292,7 +292,7 @@ export function CanvasEdgePopover({
             e.preventDefault()
             e.stopPropagation()
             e.nativeEvent.stopPropagation()
-            onClose()
+            onClose(true)
           }
         }}
       />
@@ -318,7 +318,7 @@ export function CanvasEdgePopover({
         <button type="button" className="btn is-small is-danger" onClick={onRemove}>
           {t('解除')}
         </button>
-        <button type="button" className="btn is-small" onClick={onClose}>
+        <button type="button" className="btn is-small" onClick={() => onClose(true)}>
           {t('閉じる')}
         </button>
       </div>

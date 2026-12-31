@@ -61,7 +61,7 @@ export function CanvasCardView({
   onResizeReset: () => void
   onPortDown: (e: ReactPointerEvent<HTMLSpanElement>, side: PortSide) => void
   onStartEdit: () => void
-  onStopEdit: () => void
+  onStopEdit: (restoreFocus?: boolean) => void
   onRemove: () => void
   onRevertOrphan: (fallback: string) => void
 }) {
@@ -118,11 +118,11 @@ export function CanvasCardView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, card.id])
 
-  const commitEdit = (qmd: string) => {
+  const commitEdit = (qmd: string, byKeyboard: boolean) => {
     const latestCanvas = project.canvas
     const latestCard = latestCanvas.cards.find((c) => c.id === card.id)
     if (!latestCard) {
-      onStopEdit()
+      onStopEdit(byKeyboard)
       return
     }
     if (latestCard.kind === 'idea') {
@@ -132,7 +132,7 @@ export function CanvasCardView({
     } else if (latestCard.kind === 'paragraph' && project.block(latestCard.ref)) {
       desk.editParagraphText(latestCard.ref, qmd)
     }
-    onStopEdit()
+    onStopEdit(byKeyboard)
   }
 
   const ideaHtml = useMemo(() => {

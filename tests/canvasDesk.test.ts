@@ -16,10 +16,11 @@ import {
 } from '../src/canvas/model'
 import { Desk } from '../src/desk'
 import { validateCanvasLogicCommit } from '../src/history/commitGuard'
-import { CANVAS_FILE, canvasRef } from '../src/logic/graph'
-import { sidecarPath } from '../src/project'
-import { mergeCanvas } from '../src/sidecar/merge'
+import { CANVAS_FILE, canvasRef, LOGIC_FILE, readLogic, writeLogic } from '../src/logic/graph'
+import { Project, sidecarPath } from '../src/project'
+import { mergeCanvas, reconcileLogicWithCanvas } from '../src/sidecar/merge'
 import { readSidecar } from '../src/sidecar/types'
+import { emptyCanvas as makeEmpty, writeCanvas } from '../src/canvas/model'
 import { memory } from './helpers'
 
 globalThis.ResizeObserver ??= class {
@@ -331,6 +332,139 @@ describe('Desk のキャンバス連携（editParagraphText / convertIdeaToParag
         titleOf: (ch) => project.title(ch),
       })
       expect(guardErr).toContain('メモ・論理関係')
+    } finally {
+      desk.destroy()
+    }
+  })
+
+  it('reconcileLogicWithCanvas は変換済みカードの付け替えで循環が生まれる矢印を取り除く', () => {
+    const pRef = { file: 'ch1.qmd', block: 'b-p' }
+    const bRef = { file: 'ch1.qmd', block: 'b-b' }
+    const canvas = {
+      ...makeEmpty(),
+      cards: [{ id: 'idea-a', kind: 'paragraph' as const, x: 0, y: 0, ref: pRef, snapshot: 'P' }],
+    }
+    const logic = {
+      version: 1 as const,
+      edges: [
+        { id: 'e1', from: pRef, to: bRef, note: 'P→B' },
+        { id: 'e2', from: bRef, to: canvasRef('idea-a'), note: 'B→A' },
+      ],
+    }
+    const reconciled = reconcileLogicWithCanvas(logic, canvas)
+    expect(reconciled.edges.map((e) => e.id)).toEqual(['e1'])
+  })
+
+  it('writeSharedMeta は canvas 競合マージで新たに発生した logic 修復の書き込みが失敗しても logicDirty を保ち、再試行で保存できる', async () => {
+    const baseCanvas = addCard(addCard(emptyCanvas(), idea('a', 'A')), idea('c', 'C', 10, 20))
+    const baseLogic = {
+      version: 1 as const,
+      edges: [{ id: 'e-ab', from: canvasRef('a'), to: { file: 'ch1.qmd', block: 'b1' }, note: 'A→B' }],
+    }
+    const m = memory({
+      '_quarto.yml': 'book:\n  title: テスト本\n  chapters:\n    - index.qmd\n    - ch1.qmd\n',
+      'index.qmd': '# まえがき\n\nはじめの段落。\n',
+      'ch1.qmd': '# 第1章\n\n本文。\n',
+      [CANVAS_FILE]: writeCanvas(baseCanvas),
+      [LOGIC_FILE]: writeLogic(baseLogic),
+    })
+    const origWrite = m.backend.writeText.bind(m.backend)
+    let failNextLogicWrite = false
+    m.backend.writeText = async (path, text, expected) => {
+      if (path === LOGIC_FILE && failNextLogicWrite) {
+        failNextLogicWrite = false
+        throw new Error('simulated logic write failure')
+      }
+      return origWrite(path, text, expected)
+    }
+
+    const p = await Project.open(m.backend, m.info)
+    // ローカルではカード C を移動しただけ（logicDirty = false）、リモートではカード A を削除
+    p.canvasStore.commit(moveCards(p.canvas, new Set(['c']), 50, 0))
+    m.files.set(CANVAS_FILE, writeCanvas({ ...baseCanvas, cards: [idea('c', 'C', 10, 20)] }))
+
+    failNextLogicWrite = true
+    await expect(p.saveAll()).rejects.toThrow('simulated logic write failure')
+    // 修復予定だった logic が未保存のまま dirty として残る
+    expect(p.dirty).toBe(true)
+
+    // 再試行で修復済みの logic.json がディスクへ書き込まれる
+    await p.saveAll()
+    expect(p.dirty).toBe(false)
+    expect(readLogic(m.files.get(LOGIC_FILE) ?? null).edges).toEqual([])
+  })
+
+  it('Desk.moveSection と undoMove は CanvasStore の Undo スナップショット内の章参照も追従させる', async () => {
+    const m = memory({
+      '_quarto.yml': 'book:\n  title: テスト本\n  chapters:\n    - index.qmd\n    - ch1.qmd\n',
+      'index.qmd': '# まえがき\n\nはじめの段落。\n',
+      'ch1.qmd': '# 第1章\n\n残る段落。\n\n## 移動する節\n\n移動する段落。\n',
+    })
+    const desk = await Desk.open(m.backend, m.info)
+    const { project } = desk
+    try {
+      const ch1 = project.chapter('ch1.qmd')
+      const sectionBid = ch1.doc.child(2).attrs.bid as string
+      const paraBid = ch1.doc.child(3).attrs.bid as string
+      const placed = desk.placeBlockOnCanvas({ file: 'ch1.qmd', block: paraBid })
+      // カードを移動して Undo スナップショットに ch1.qmd 参照を残す
+      project.canvasStore.commit(moveCards(project.canvas, new Set([placed.cardId]), 80, 40))
+
+      const undoMove = desk.moveSection(sectionBid, 'ch1.qmd', 'index.qmd')
+      expect(undoMove).not.toBeNull()
+      expect(project.canvas.cards.find((c) => c.id === placed.cardId)).toMatchObject({
+        kind: 'paragraph',
+        ref: { file: 'index.qmd', block: paraBid },
+      })
+
+      // キャンバス Undo で座標は戻るが、移動先の章参照（index.qmd）は保たれる
+      expect(project.canvasStore.undo()).toBe(true)
+      const afterUndo = project.canvas.cards.find((c) => c.id === placed.cardId)
+      expect(afterUndo).toMatchObject({
+        kind: 'paragraph',
+        ref: { file: 'index.qmd', block: paraBid },
+      })
+
+      // 節移動を取り消すと、ライブ状態と Redo スナップショットの章参照も ch1.qmd へ戻る
+      expect(undoMove!()).toBe(0)
+      expect(project.canvas.cards.find((c) => c.id === placed.cardId)).toMatchObject({
+        kind: 'paragraph',
+        ref: { file: 'ch1.qmd', block: paraBid },
+      })
+      expect(project.canvasStore.redo()).toBe(true)
+      expect(project.canvas.cards.find((c) => c.id === placed.cardId)).toMatchObject({
+        kind: 'paragraph',
+        ref: { file: 'ch1.qmd', block: paraBid },
+      })
+    } finally {
+      desk.destroy()
+    }
+  })
+
+  it('段落カード編集後のキャンバス Undo/Redo は原稿の段落編集を取り消し・やり直し、先のカード移動を壊さない', async () => {
+    const { desk, project } = await makeDesk()
+    try {
+      const paraBid = project.chapter('ch1.qmd').doc.child(1).attrs.bid as string
+      const placed = desk.placeBlockOnCanvas({ file: 'ch1.qmd', block: paraBid })
+      project.canvasStore.commit(moveCards(project.canvas, new Set([placed.cardId]), 120, 0))
+      const movedX = project.canvas.cards.find((c) => c.id === placed.cardId)!.x
+
+      expect(desk.editParagraphText({ file: 'ch1.qmd', block: paraBid }, 'キャンバスから書き換えた段落。')).toBe(true)
+      expect(project.block({ file: 'ch1.qmd', block: paraBid })?.textContent).toBe('キャンバスから書き換えた段落。')
+
+      // 1回目のキャンバス Undo: 段落編集だけが原稿履歴で戻り、カード移動は維持される
+      expect(project.canvasStore.undo()).toBe(true)
+      expect(project.block({ file: 'ch1.qmd', block: paraBid })?.textContent).toBe('最初の段落です。')
+      expect(project.canvas.cards.find((c) => c.id === placed.cardId)?.x).toBe(movedX)
+
+      // キャンバス Redo: 段落編集がやり直される
+      expect(project.canvasStore.redo()).toBe(true)
+      expect(project.block({ file: 'ch1.qmd', block: paraBid })?.textContent).toBe('キャンバスから書き換えた段落。')
+
+      // 2回連続 Undo: 段落編集 → カード移動の順に戻る
+      expect(project.canvasStore.undo()).toBe(true)
+      expect(project.canvasStore.undo()).toBe(true)
+      expect(project.canvas.cards.find((c) => c.id === placed.cardId)?.x).toBe(movedX - 120)
     } finally {
       desk.destroy()
     }

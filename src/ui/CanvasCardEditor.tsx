@@ -39,7 +39,7 @@ export function CanvasCardEditor({
   ariaLabel: string
   /** 挿入する図の相対パスの基準ファイル（段落カードならその章、カードのみなら現在の章）。 */
   targetFile?: string
-  onCommit: (qmd: string) => void
+  onCommit: (qmd: string, byKeyboard: boolean) => void
   addReference?: (query: string) => void
   openReferences?: (key?: string) => void
 }) {
@@ -52,12 +52,12 @@ export function CanvasCardEditor({
   onCommitRef.current = onCommit
   const [viewState, setViewState] = useState<EditorState | null>(null)
 
-  const finish = () => {
+  const finish = (byKeyboard = false) => {
     if (committedRef.current) return
     committedRef.current = true
     const ed = editorRef.current
     const qmd = ed ? toQmd(ed.state.doc).replace(/\n+$/, '') : initialQmd
-    onCommitRef.current(qmd)
+    onCommitRef.current(qmd, byKeyboard)
   }
 
   useEffect(() => {
@@ -86,7 +86,7 @@ export function CanvasCardEditor({
           if (e.key === 'Enter' && cmdKey(e)) {
             e.preventDefault()
             e.stopPropagation()
-            finish()
+            finish(true)
             return true
           }
           if (e.key === 'Escape') {
@@ -94,7 +94,7 @@ export function CanvasCardEditor({
             if (editing(view.state) || document.querySelector('.float.menu, .float.field, .float.cite-picker')) return false
             e.preventDefault()
             e.stopPropagation()
-            finish()
+            finish(true)
             return true
           }
           return false

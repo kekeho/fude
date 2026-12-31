@@ -746,7 +746,9 @@ export function CanvasPane({
   // ───── キーボードショートカット ─────
   const onStageKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (composing(e)) return
-    if ((e.target as HTMLElement).matches('input, textarea') || (e.target as HTMLElement).closest('.canvas-card-prosemirror')) return
+    const target = e.target as HTMLElement
+    if (target.closest('input, textarea, select, [contenteditable="true"], .canvas-card-prosemirror')) return
+    if (target.closest('button, a, [role="menuitem"], [role="tab"]') && e.key !== 'Escape') return
     const key = e.key.toLowerCase()
     if (cmdKey(e) && key === 'a') {
       e.preventDefault()
@@ -856,6 +858,10 @@ export function CanvasPane({
     setMessage('')
   }
 
+  const focusStage = () => {
+    requestAnimationFrame(() => stageRef.current?.focus({ preventScroll: true }))
+  }
+
   const gridSpacing = 24 * vp.zoom
   const gridOffsetX = ((vp.x % gridSpacing) + gridSpacing) % gridSpacing
   const gridOffsetY = ((vp.y % gridSpacing) + gridSpacing) % gridSpacing
@@ -907,7 +913,11 @@ export function CanvasPane({
           selectedGroup={selectedGroup}
           editingGroup={editingGroup}
           onStartEdit={setEditingGroup}
-          onStopEdit={() => (canvasStore.pause(), setEditingGroup(null))}
+          onStopEdit={(restoreFocus) => {
+            canvasStore.pause()
+            setEditingGroup(null)
+            if (restoreFocus) focusStage()
+          }}
           onPointerDown={onGroupPointerDown}
           onResizeDown={onGroupResizeDown}
           onChangeTitle={(groupId, title) => canvasStore.commit(updateGroup(canvas, groupId, { title }), logic, `edit:group:${groupId}`)}
@@ -955,7 +965,11 @@ export function CanvasPane({
             onResizeReset={() => onCardResizeReset(card)}
             onPortDown={(e, side) => onPortPointerDown(e, card, side)}
             onStartEdit={() => setEditingCard(card.id)}
-            onStopEdit={() => (canvasStore.pause(), setEditingCard(null))}
+            onStopEdit={(restoreFocus) => {
+              canvasStore.pause()
+              setEditingCard(null)
+              if (restoreFocus) focusStage()
+            }}
             onRemove={() => {
               canvasStore.removeCardIds(new Set([card.id]))
               setSelectedCards((prev) => {
@@ -978,7 +992,10 @@ export function CanvasPane({
             }}
             onSwitchKind={switchEdgeKind}
             onRemove={() => removeEdge({ kind: edgePopover.kind, id: edgePopover.edge.id })}
-            onClose={() => setSelectedEdge(null)}
+            onClose={(restoreFocus) => {
+              setSelectedEdge(null)
+              if (restoreFocus) focusStage()
+            }}
           />
         )}
 
